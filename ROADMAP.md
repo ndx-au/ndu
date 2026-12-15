@@ -1,11 +1,13 @@
 # NDU roadmap
 
-Plan 1.0 · [Requirements](PRD.md) · [Delivery](AGENTS.md) · [Mesh draft](protocol/README.md)
+**Resume.** Verify P01 in [#20](https://github.com/ndx-au/ndu/issues/20), then continue M0. Compose P02 together with the P07 constraints below. Keep P06 open until fleet evidence is reviewed.
+
+Plan 1.1 · [Requirements](PRD.md) · [Delivery](AGENTS.md) · [Mesh draft](protocol/README.md)
 
 
 ## M0 · Suite delivery
 
-P00–P06 · [Product requirements](PRD.md). Start at P00. At phase entry, search live issues and compose the phase’s Pnn-Snn mappings with dependencies, observable acceptance and independent verification. Keep earlier external gates open. Continue independent work when a trial or sibling blocks integration. Use pinned fixtures first, then record live versions, negative controls, platform limits and operator evidence separately. No visibility changes, production deployment, trial restarts or live workload actions during development.
+P00–P06 · [Product requirements](PRD.md). For a fresh installation start at P00. At phase entry, search live issues and compose the phase’s Pnn-Snn mappings with dependencies, observable acceptance and independent verification. Keep earlier external gates open. Continue independent work when a trial or sibling blocks integration. Use pinned fixtures first, then record live versions, negative controls, platform limits and operator evidence separately. No visibility changes, production deployment, trial restarts or live workload actions during development.
 
 ## P00 · Installer ownership and release continuity
 
@@ -98,3 +100,23 @@ External qualifications, not required slices and not closable by CI/Linux: live 
 **Outcome.** Audit installation from anonymous public sources with no private dependencies. Publish a release checklist and rollback rehearsal. Record licenses, provenance, redaction review and compatibility evidence for every product.
 
 **Exit gates.** Require human release and visibility decisions, reproducible checksums, real platform evidence and cold install, upgrade and removal from clean accounts. Preserve closed alpha access rules until promotion.
+
+## M1 · Reliable telemetry on constrained links
+
+Short SSH polls timed out on a constrained WAN while LAN polling succeeded. A compact persistent prototype delivered 12 of 12 updates. Use this as motivation for controlled comparisons. Live mesh qualification remains open. Keep mesh off by default. At phase entry, reconcile existing issues before mapping new slices. Run independent fixture checks while live dependencies are pending. Record sanitized evidence and exact revisions separately for simulations and real hosts. Preserve existing trial, release and human visibility gates.
+
+## P07 · Transport budgets and compatibility vectors
+
+**M1 entry.** Extend P02 using existing issues #11–#14. Resume P01 verification in [#20](https://github.com/ndx-au/ndu/issues/20) separately. Publish fixtures before requiring a daemon.
+
+**Outcome.** Define the version, optional capabilities, reset and full snapshot rules, sequence handling and monotonic age across providers. Compare persistent compact frames with bounded compression and deltas. Keep the simplest encoding that meets the budget. Reject unsupported majors and oversized decoded data. Never replay a backlog.
+
+**Exit gates.** Publish versioned vectors for 5 s sampling, three missed intervals, twelve missed intervals, exact boundaries, delayed provider data, message loss and restart. Test eight peers including one stalled and one malformed. Set a provisional target of ≤512 B/s per healthy peer in both directions combined over ten minutes at 5 s cadence. Count wire traffic including discovery, keepalives and retries. Report startup separately. Record any budget change with measured rationale.
+
+## P08 · Constrained fleet acceptance
+
+**M1 entry.** Use P03–P04 and P07 for live trials. Build a deterministic impairment harness as soon as P07 vectors exist. Feed results into P06 before promotion.
+
+**Outcome.** Exercise persistent sessions, latest-only delivery, bounded exponential reconnect with jitter and explicit low-bandwidth profiles. Record versions, CPU, RSS, wire bytes, age percentiles, missed samples and recovery time. Keep LAN and tailnet opt-in, passive and scoped to selected interfaces.
+
+**Exit gates.** Compare clean LAN with 256 kbit/s, 600 ms RTT, 2% loss and a 90 s outage. A healthy peer must continue updating while another stalls. After restoration recover within the documented backoff cap plus two sample periods. Prove zero traffic when disabled and no residual workers. Repeat with pinned Linux and macOS artifacts and both viewers. Keep simulation, SSH, LAN and tailnet results separate.

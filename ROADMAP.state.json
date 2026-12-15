@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndu",
-  "reconciled_at": "2026-12-15T04:46:56Z",
-  "roadmap_sha256": "5cad7541a8c84b87084bec3098c95b0533d348b8e4884e6db5995e77ac724adb",
+  "reconciled_at": "2026-12-15T06:32:09Z",
+  "roadmap_sha256": "83d0cd49800c564c1d67584f138fbc35cdaba6a6edcf6a0e3e2232c64107f02d",
   "phases": {
     "P00": {
       "planned": true,
@@ -264,6 +264,24 @@
       ]
     },
     "P06": {
+      "planned": false,
+      "complete": false,
+      "slices": [],
+      "integrated_review": false,
+      "alerts": [
+        "Missing mappings"
+      ]
+    },
+    "P07": {
+      "planned": false,
+      "complete": false,
+      "slices": [],
+      "integrated_review": false,
+      "alerts": [
+        "Missing mappings"
+      ]
+    },
+    "P08": {
       "planned": false,
       "complete": false,
       "slices": [],

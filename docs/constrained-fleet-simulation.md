@@ -21,3 +21,34 @@ The workload runs for 600 seconds after the initial handshakes start, with sampl
 Counters record **attempted modeled application bytes** in each direction, including packets lost after enqueue. The report separates the initial handshake bytes from telemetry, discovery, keepalive and reconnect attempts. It includes only packets whose modeled serialization starts before the 600-second boundary. The profile models payload packetization without TCP retransmissions, congestion control, headers or OS scheduling. Process CPU and RSS are unknown and encoded as null. Preserve these simulation reports as a separate evidence row from disposable packaged daemon, SSH, physical LAN, and tailnet runs.
 
 The trace checker validates packet timing, the seeded loss schedule, connection transitions, decoded-frame identity and freshness, retries, reported bytes, and disabled behavior. The tests challenge the same gate with wrong profile values, missing or delayed outage, wrong packet timing and loss, duplicate delivery, stopped healthy path, delayed recovery, hidden traffic, and disabled activity or workers.
+
+## Isolated packaged process comparison
+
+Use the installed meshd executable and signed disposable manifest from the [P04 package test](fleet-integration.md#optional-package). Copy their bytes into private scratch while the fixture is available. The runner compares the binary digest to the selected manifest pin. The P04 installer verifies the signature during installation. Set `NDU_P08_MESHD` and `NDU_P08_MANIFEST` to the copied absolute paths, and set the temporary variables to private `/mnt/build` scratch.
+
+```sh
+export NDU_P08_BASE_NET_NS="$(readlink /proc/self/ns/net)"
+for profile in clean constrained disabled; do
+  unshare -Urn sh -ec '
+    ip link set dev lo up multicast on
+    ip route add 224.0.0.0/4 dev lo
+    ip link add p08-unused type veth peer name p08-other
+    ip link set dev p08-unused addrgenmode none
+    ip link set dev p08-other addrgenmode none
+    ip link set dev p08-unused up
+    ip link set dev p08-other up
+    python3 -B protocol/packaged_impairment.py run "$1" \
+      --meshd "$NDU_P08_MESHD" --manifest "$NDU_P08_MANIFEST" \
+      --runtime "$TMPDIR/process-$1-runtime"
+  ' sh "$profile" > "$TMPDIR/process-$profile.json"
+done
+python3 -B protocol/packaged_impairment.py check "$TMPDIR/process-clean.json"
+python3 -B protocol/packaged_impairment.py check "$TMPDIR/process-constrained.json" --controls
+python3 -B protocol/packaged_impairment.py check "$TMPDIR/process-disabled.json"
+```
+
+The runner checks the namespace before opening sockets. Each profile observes 225 seconds with matched 5-second fixture cadence. Two persistent TCP readers reach the installed daemon through separate userspace relay paths. Each successful frame passes through the Ops Mon or Ops Man fixture-viewer subprocess. The constrained relay applies the profile's serialization cap and 300 ms propagation per direction to its UDP payload chunks. It discards the selected first arrival in each 50-packet block and carries the replacement after one profile RTT. Its impaired TCP path closes at 60 seconds and defers connection attempts for the remaining outage, using the P07 retry schedule. The actual TCP connection reopens after restoration.
+
+The report separates startup interface counters, steady bidirectional interface counters, UDP relay transfer/retry bytes and observed mDNS payload bytes. It records CPU time and sampled RSS for the daemon process, elapsed wall time, delivered samples, missing cadence slots, source-age-plus-relay observation percentiles and actual reconnect timings. This profile does not enable transport keepalives. Suppressed TCP dials send no wire bytes. The successful TCP dial contributes to the aggregate interface counters, without per-stage TCP header attribution. The relay bounds payload dispatch and observes reconstructed messages, while Linux retains normal TCP behavior on loopback. Keep these results distinct from a kernel packet-loss experiment, a native viewer run and physical network qualification.
+
+The disabled profile invokes only the installed status entry point and checks that it left no worker, endpoint or traffic. Enabled profiles confirm unselected-interface silence, explicit daemon exit and endpoint removal, and provider fixture preservation. Challenge controls seed stale delivery, a packet on the unselected interface, missing recovery and a surviving worker into copies of a real constrained report.

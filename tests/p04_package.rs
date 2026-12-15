@@ -49,7 +49,16 @@ impl Fixture {
             &stubs.join("gh"),
             "printf 'unauthorized gh\\n' >> \"$P04_MANAGER_LOG\"; exit 99",
         );
-        script(&stubs.join("uv"), "case $1 in\n  venv) mkdir -p \"$5/bin\"; cp /bin/true \"$5/bin/python\" ;;\n  pip) cp /bin/true \"${5%/*}/sleepi\" ;;\n  *) exit 99 ;;\nesac");
+        script(
+            &stubs.join("uv"),
+            r#"case $1 in
+  venv) executable="$5/bin/python"; mkdir -p "$5/bin" ;;
+  pip) executable="${5%/*}/sleepi" ;;
+  *) exit 99 ;;
+esac
+printf '#!/bin/sh\nexit 0\n' > "$executable"
+chmod 700 "$executable""#,
+        );
         Self {
             root,
             home,

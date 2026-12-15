@@ -164,8 +164,18 @@ impl Network {
         report
     }
 
-    pub fn active(&self) -> bool {
-        self.links.iter().any(Link::active)
+    pub fn has_viewer(&self) -> bool {
+        self.links
+            .iter()
+            .any(|link| link.readers.iter().any(Reader::active))
+    }
+
+    pub fn has_subscriber(&self) -> bool {
+        self.links.iter().any(|link| {
+            link.readers
+                .iter()
+                .any(|reader| reader.subscribed && reader.active())
+        })
     }
 
     pub fn update(&mut self, now: Instant) {
@@ -177,9 +187,9 @@ impl Network {
         self.poll_routes(now);
     }
 
-    pub fn publish(&mut self, now: Instant, snapshot: Option<&Snapshot>) {
+    pub fn publish(&mut self, snapshot: Option<&Snapshot>) {
         for link in &mut self.links {
-            link.publish(now, snapshot);
+            link.publish(snapshot);
         }
     }
 
@@ -293,10 +303,6 @@ impl Link {
                     .is_some_and(|directory| directory.healthy))
     }
 
-    pub fn active(&self) -> bool {
-        !self.readers.is_empty()
-    }
-
     fn update(&mut self, now: Instant, registry: &mut Registry) {
         if now >= self.next_check {
             self.next_check = now + INTERFACE_CHECK;
@@ -353,6 +359,8 @@ impl Link {
                 }
             }
         }
+        self.readers
+            .retain_mut(|reader| reader.receive(now).unwrap_or(false));
     }
 
     fn discovery(&mut self, now: Instant, registry: &mut Registry) {
@@ -367,9 +375,9 @@ impl Link {
         }
     }
 
-    pub fn publish(&mut self, now: Instant, snapshot: Option<&Snapshot>) {
+    pub fn publish(&mut self, snapshot: Option<&Snapshot>) {
         self.readers
-            .retain_mut(|reader| reader.step(now, snapshot).unwrap_or(false));
+            .retain_mut(|reader| reader.publish(snapshot).unwrap_or(false));
     }
 }
 
@@ -395,6 +403,7 @@ struct Reader {
     sent: usize,
     last: Option<u64>,
     next: bool,
+    subscribed: bool,
     closing: bool,
     deadline: Instant,
 }
@@ -411,12 +420,17 @@ impl Reader {
             sent: 0,
             last: None,
             next: false,
+            subscribed: false,
             closing: false,
             deadline: now + REQUEST_TIMEOUT,
         })
     }
 
-    fn step(&mut self, now: Instant, snapshot: Option<&Snapshot>) -> io::Result<bool> {
+    fn active(&self) -> bool {
+        !self.closing && (self.next || self.last.is_some())
+    }
+
+    fn receive(&mut self, now: Instant) -> io::Result<bool> {
         if now >= self.deadline {
             return Ok(false);
         }
@@ -430,6 +444,8 @@ impl Reader {
                     self.socket.consume(count);
                     if end.is_some() && self.input == b"next\n" {
                         self.next = true;
+                        // A second request distinguishes a viewer from a discovery probe.
+                        self.subscribed |= self.last.is_some();
                         self.input.clear();
                         self.deadline = now + REQUEST_TIMEOUT;
                     } else if end.is_some() || self.input.len() >= 5 {
@@ -441,6 +457,10 @@ impl Reader {
                 Err(error) => return Err(error),
             }
         }
+        Ok(true)
+    }
+
+    fn publish(&mut self, snapshot: Option<&Snapshot>) -> io::Result<bool> {
         if let Some(snapshot) =
             snapshot.filter(|snapshot| self.next && self.last != Some(snapshot.sequence()))
         {

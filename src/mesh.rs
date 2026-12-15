@@ -2,6 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 const MAX_FRAME_BYTES: usize = 16384;
+const MAX_DECODED_BYTES: usize = 4096;
+const MAX_DECODED_DEPTH: usize = 32;
 const STALE_AFTER_MS: i64 = 15000;
 const EXPIRY_AFTER_MS: i64 = 60000;
 const MAX_AGE_MS: i64 = 86400000;
@@ -32,6 +34,7 @@ enum JVal {
     Null,
     Bool(bool),
     Int(i64),
+    WideInt(String),
     Float(f64),
     Str(String),
     Arr(Vec<JVal>),
@@ -39,6 +42,18 @@ enum JVal {
 }
 
 impl JVal {
+    fn decoded_size(&self) -> usize {
+        8 + match self {
+            JVal::Str(text) => text.len(),
+            JVal::Arr(items) => items.iter().map(JVal::decoded_size).sum(),
+            JVal::Obj(entries) => entries
+                .iter()
+                .map(|(key, value)| 8 + key.len() + value.decoded_size())
+                .sum(),
+            _ => 0,
+        }
+    }
+
     fn to_canonical_json(&self) -> String {
         let mut out = String::new();
         self.write_json(&mut out);
@@ -50,6 +65,7 @@ impl JVal {
             JVal::Null => out.push_str("null"),
             JVal::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
             JVal::Int(i) => out.push_str(&i.to_string()),
+            JVal::WideInt(i) => out.push_str(i),
             JVal::Float(f) => {
                 // Match serde_json/Python float formatting
                 let mut buf = serde_json::to_string(f).unwrap_or_else(|_| "0.0".to_string());
@@ -118,7 +134,7 @@ impl<'a> Parser<'a> {
         if self.pos >= self.bytes.len() {
             return Err(DecodeError::new("malformed"));
         }
-        let val = self.parse_val()?;
+        let val = self.parse_val(0)?;
         self.skip_ws();
         if self.pos != self.bytes.len() {
             return Err(DecodeError::new("malformed"));
@@ -126,31 +142,24 @@ impl<'a> Parser<'a> {
         Ok(val)
     }
 
-    fn parse_val(&mut self) -> Result<JVal, DecodeError> {
+    fn parse_val(&mut self, depth: usize) -> Result<JVal, DecodeError> {
+        if depth > MAX_DECODED_DEPTH {
+            return Err(DecodeError::new("oversized"));
+        }
         self.skip_ws();
         let b = self.peek().ok_or_else(|| DecodeError::new("malformed"))?;
         match b {
-            b'{' => self.parse_obj(),
-            b'[' => self.parse_arr(),
+            b'{' => self.parse_obj(depth),
+            b'[' => self.parse_arr(depth),
             b'"' => self.parse_str().map(JVal::Str),
             b't' => self.expect_lit(b"true", JVal::Bool(true)),
             b'f' => self.expect_lit(b"false", JVal::Bool(false)),
             b'n' => self.expect_lit(b"null", JVal::Null),
-            b'N' => {
-                if self.bytes[self.pos..].starts_with(b"NaN") {
-                    return Err(DecodeError::new("bad-unit"));
-                }
-                Err(DecodeError::new("malformed"))
-            }
-            b'I' => {
-                if self.bytes[self.pos..].starts_with(b"Infinity") {
-                    return Err(DecodeError::new("bad-unit"));
-                }
-                Err(DecodeError::new("malformed"))
-            }
+            b'N' => self.expect_lit(b"NaN", JVal::Float(f64::NAN)),
+            b'I' => self.expect_lit(b"Infinity", JVal::Float(f64::INFINITY)),
             b'-' | b'0'..=b'9' => {
                 if self.bytes[self.pos..].starts_with(b"-Infinity") {
-                    return Err(DecodeError::new("bad-unit"));
+                    return self.expect_lit(b"-Infinity", JVal::Float(f64::NEG_INFINITY));
                 }
                 self.parse_num()
             }
@@ -214,7 +223,9 @@ impl<'a> Parser<'a> {
         while self.pos < self.bytes.len() && self.bytes[self.pos].is_ascii_digit() {
             self.pos += 1;
         }
-        if self.pos == digit_start {
+        if self.pos == digit_start
+            || (self.pos - digit_start > 1 && self.bytes[digit_start] == b'0')
+        {
             return Err(DecodeError::new("malformed"));
         }
         if self.peek() == Some(b'.') {
@@ -244,22 +255,18 @@ impl<'a> Parser<'a> {
         }
         let raw = std::str::from_utf8(&self.bytes[start..self.pos])
             .map_err(|_| DecodeError::new("malformed"))?;
-        // Validate standard JSON number syntax via serde_json
-        let _: serde_json::Number =
-            serde_json::from_str(raw).map_err(|_| DecodeError::new("malformed"))?;
         if is_float {
             let f: f64 = raw.parse().map_err(|_| DecodeError::new("malformed"))?;
-            if !f.is_finite() {
-                return Err(DecodeError::new("bad-unit"));
-            }
             Ok(JVal::Float(f))
         } else {
-            let i: i64 = raw.parse().map_err(|_| DecodeError::new("unbounded"))?;
-            Ok(JVal::Int(i))
+            Ok(match raw.parse() {
+                Ok(value) => JVal::Int(value),
+                Err(_) => JVal::WideInt(raw.to_string()),
+            })
         }
     }
 
-    fn parse_arr(&mut self) -> Result<JVal, DecodeError> {
+    fn parse_arr(&mut self, depth: usize) -> Result<JVal, DecodeError> {
         self.pos += 1; // '['
         self.skip_ws();
         let mut items = Vec::new();
@@ -268,7 +275,7 @@ impl<'a> Parser<'a> {
             return Ok(JVal::Arr(items));
         }
         loop {
-            items.push(self.parse_val()?);
+            items.push(self.parse_val(depth + 1)?);
             self.skip_ws();
             match self.peek() {
                 Some(b',') => self.pos += 1,
@@ -281,7 +288,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn parse_obj(&mut self) -> Result<JVal, DecodeError> {
+    fn parse_obj(&mut self, depth: usize) -> Result<JVal, DecodeError> {
         self.pos += 1; // '{'
         self.skip_ws();
         let mut map = BTreeMap::new();
@@ -291,6 +298,9 @@ impl<'a> Parser<'a> {
         }
         loop {
             self.skip_ws();
+            if depth == MAX_DECODED_DEPTH {
+                return Err(DecodeError::new("oversized"));
+            }
             let key = self.parse_str()?;
             if map.contains_key(&key) {
                 return Err(DecodeError::new("duplicate-id"));
@@ -300,7 +310,7 @@ impl<'a> Parser<'a> {
                 return Err(DecodeError::new("malformed"));
             }
             self.pos += 1;
-            let val = self.parse_val()?;
+            let val = self.parse_val(depth + 1)?;
             map.insert(key, val);
             self.skip_ws();
             match self.peek() {
@@ -315,7 +325,10 @@ impl<'a> Parser<'a> {
     }
 }
 
-fn parse_json_strict(raw: &[u8]) -> Result<JVal, DecodeError> {
+fn parse_versioned_frame(raw: &[u8]) -> Result<BTreeMap<String, JVal>, DecodeError> {
+    if raw.strip_suffix(b"\n").unwrap_or(raw).len() > MAX_FRAME_BYTES {
+        return Err(DecodeError::new("oversized"));
+    }
     if raw.starts_with(&[0xEF, 0xBB, 0xBF]) || raw.contains(&0) {
         return Err(DecodeError::new("malformed"));
     }
@@ -323,8 +336,18 @@ fn parse_json_strict(raw: &[u8]) -> Result<JVal, DecodeError> {
     if text.trim().is_empty() {
         return Err(DecodeError::new("malformed"));
     }
-    let mut parser = Parser::new(text);
-    parser.parse_root()
+    let root = Parser::new(text).parse_root()?;
+    let decoded_size = root.decoded_size();
+    let JVal::Obj(obj) = root else {
+        return Err(DecodeError::new("malformed"));
+    };
+    if !matches!(obj.get("version"), Some(JVal::Int(1))) {
+        return Err(DecodeError::new("unknown-version"));
+    }
+    if decoded_size > MAX_DECODED_BYTES {
+        return Err(DecodeError::new("oversized"));
+    }
+    Ok(obj)
 }
 
 fn is_uuid(s: &str) -> bool {
@@ -385,24 +408,7 @@ fn capability_status(cap: &str) -> Option<&'static str> {
 }
 
 fn decode_summary_inner(raw: &[u8]) -> Result<(JVal, JVal), DecodeError> {
-    let root = parse_json_strict(raw)?;
-    let obj = match root {
-        JVal::Obj(m) => m,
-        _ => return Err(DecodeError::new("malformed")),
-    };
-
-    match obj.get("version") {
-        Some(JVal::Int(1)) => {}
-        _ => return Err(DecodeError::new("unknown-version")),
-    }
-
-    let trimmed_len = raw
-        .iter()
-        .rposition(|&b| b != b'\n')
-        .map_or(0, |idx| idx + 1);
-    if trimmed_len > MAX_FRAME_BYTES {
-        return Err(DecodeError::new("unbounded"));
-    }
+    let obj = parse_versioned_frame(raw)?;
 
     for k in obj.keys() {
         if is_command_key(k) {
@@ -431,6 +437,7 @@ fn decode_summary_inner(raw: &[u8]) -> Result<(JVal, JVal), DecodeError> {
             }
             *i
         }
+        Some(JVal::WideInt(_)) => return Err(DecodeError::new("unbounded")),
         _ => return Err(DecodeError::new("malformed")),
     };
     let providers = match obj.get("providers") {
@@ -480,6 +487,9 @@ fn decode_summary_inner(raw: &[u8]) -> Result<(JVal, JVal), DecodeError> {
                 }
                 *a
             }
+            Some(JVal::WideInt(a)) if !a.starts_with('-') => {
+                return Err(DecodeError::new("unbounded"));
+            }
             Some(_) => return Err(DecodeError::new("bad-unit")),
         };
 
@@ -493,6 +503,9 @@ fn decode_summary_inner(raw: &[u8]) -> Result<(JVal, JVal), DecodeError> {
             }
             if let Some(mem) = pdata.get("memory_available_bytes") {
                 match mem {
+                    JVal::WideInt(m) if !m.starts_with('-') => {
+                        return Err(DecodeError::new("unbounded"));
+                    }
                     JVal::Int(m) if *m >= 0 => {
                         if *m > MAX_SEQ {
                             return Err(DecodeError::new("unbounded"));
@@ -512,6 +525,9 @@ fn decode_summary_inner(raw: &[u8]) -> Result<(JVal, JVal), DecodeError> {
             for cnt_key in ["awake", "asleep"] {
                 if let Some(cnt) = pdata.get(cnt_key) {
                     match cnt {
+                        JVal::WideInt(c) if !c.starts_with('-') => {
+                            return Err(DecodeError::new("unbounded"));
+                        }
                         JVal::Int(c) if *c >= 0 => {
                             if *c > MAX_SLEEPI_COUNT {
                                 return Err(DecodeError::new("unbounded"));
@@ -558,24 +574,7 @@ pub fn decode_summary(raw: &[u8]) -> Result<String, DecodeError> {
 }
 
 pub fn decode_subscription(raw: &[u8]) -> Result<String, DecodeError> {
-    let root = parse_json_strict(raw)?;
-    let obj = match root {
-        JVal::Obj(m) => m,
-        _ => return Err(DecodeError::new("malformed")),
-    };
-
-    match obj.get("version") {
-        Some(JVal::Int(1)) => {}
-        _ => return Err(DecodeError::new("unknown-version")),
-    }
-
-    let trimmed_len = raw
-        .iter()
-        .rposition(|&b| b != b'\n')
-        .map_or(0, |idx| idx + 1);
-    if trimmed_len > MAX_FRAME_BYTES {
-        return Err(DecodeError::new("unbounded"));
-    }
+    let obj = parse_versioned_frame(raw)?;
 
     let op_out = match obj.get("op") {
         Some(JVal::Str(s)) => match s.as_str() {
@@ -650,7 +649,8 @@ pub fn decode_stream(raw: &[u8]) -> Result<String, DecodeError> {
         return Err(DecodeError::new("malformed"));
     }
 
-    let mut state: BTreeMap<String, (String, i64, String)> = BTreeMap::new();
+    let mut state: BTreeMap<String, (String, i64, &[u8])> = BTreeMap::new();
+    let mut retired: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut delivered: Vec<JVal> = Vec::new();
     let mut discarded: i64 = 0;
 
@@ -659,7 +659,6 @@ pub fn decode_stream(raw: &[u8]) -> Result<String, DecodeError> {
             return Err(DecodeError::new("malformed"));
         }
         let (_, meta) = decode_summary_inner(line)?;
-        let canon = meta.to_canonical_json();
         let (peer, session, seq) = match &meta {
             JVal::Obj(m) => {
                 let p = match m.get("peer") {
@@ -679,12 +678,23 @@ pub fn decode_stream(raw: &[u8]) -> Result<String, DecodeError> {
             _ => unreachable!(),
         };
 
-        if let Some((prev_sess, prev_seq, prev_canon)) = state.get(&peer) {
+        if retired
+            .get(&peer)
+            .is_some_and(|sessions| sessions.contains(&session))
+        {
+            discarded += 1;
+        } else if let Some((prev_sess, prev_seq, prev_payload)) = state.get(&peer) {
             if session != *prev_sess || seq > *prev_seq {
-                state.insert(peer, (session, seq, canon));
+                if session != *prev_sess {
+                    retired
+                        .entry(peer.clone())
+                        .or_default()
+                        .insert(prev_sess.clone());
+                }
+                state.insert(peer, (session, seq, line));
                 delivered.push(meta);
             } else if seq == *prev_seq {
-                if canon == *prev_canon {
+                if line == *prev_payload {
                     discarded += 1;
                 } else {
                     return Err(DecodeError::new("duplicate-id"));
@@ -693,7 +703,7 @@ pub fn decode_stream(raw: &[u8]) -> Result<String, DecodeError> {
                 discarded += 1;
             }
         } else {
-            state.insert(peer, (session, seq, canon));
+            state.insert(peer, (session, seq, line));
             delivered.push(meta);
         }
     }

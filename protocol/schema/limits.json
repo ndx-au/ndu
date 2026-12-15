@@ -1,5 +1,9 @@
 {
   "max_frame_bytes": 16384,
+  "max_decoded_bytes": 4096,
+  "max_decoded_depth": 32,
+  "max_queue_depth": 1,
+  "max_seq": 9007199254740991,
   "sample_interval_ms": 5000,
   "stale_after_ms": 15000,
   "expiry_after_ms": 60000,

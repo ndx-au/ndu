@@ -5,7 +5,7 @@ This specification defines the Mesh v1 telemetry frame format, transport framing
 ## Transport
 
 - One UTF-8 JSON object per frame. Streams are NDJSON: each frame is a single line ending in `\n`.
-- Maximum frame size is `16384` UTF-8 bytes, excluding the trailing NDJSON `\n`.
+- The raw limit is `16384` UTF-8 bytes, excluding one trailing NDJSON `\n`. The decoded tree budget is `4096` bytes and its maximum depth is 32. See [the byte-counting rules](COMPATIBILITY.md#raw-and-decoded-limits).
 - Reject a UTF-8 BOM (`0xEF 0xBB 0xBF`), any NUL byte (`0x00`), non-UTF-8 bytes, a second JSON value on the same line, and trailing junk.
 - Retain one latest frame per subscriber. Backlogs are never replayed after a stall or reconnect.
 
@@ -13,7 +13,7 @@ This specification defines the Mesh v1 telemetry frame format, transport framing
 
 - `peer` and `session` are lowercase UUID labels matching `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$` (length 36). They are opaque labels, **not** authentication. The schema has no signature, token, or key field.
 - `seq` is an integer from `0` through `9007199254740991` (`2^53 - 1`).
-- Within one `session`, a later frame is applied only when its `seq` is strictly greater than the last applied `seq`. A new `session` value resets that high-water mark.
+- Within one `session`, a later frame is applied only when its `seq` is strictly greater than the last applied `seq`. A new `session` value resets that high-water mark and replaces the full snapshot. Discard frames from retired sessions.
 - An equal `seq` with a byte-identical payload is a duplicate: deliver once and discard the repeat.
 - An equal `seq` with a different payload, or the same `peer` with two different payloads in one batch, is `duplicate-id` (reject; do not keep the last writer).
 - A lower `seq` within the same `session` is discarded as stale and is not a second delivery.
@@ -49,12 +49,13 @@ All numeric limits are sourced from [schema/limits.json](schema/limits.json).
 - Seeded jitter selects a deterministic integer in the inclusive range `[delay // 2, delay]`.
 - The same seed always yields the exact same sequence. No delay exceeds `60000` ms.
 
-## Failure classes (priority order, first match wins)
+## Failure classes
 
 1. `unknown-version`: `version` missing, not an integer, or not `1`.
 2. `duplicate-id`: duplicate JSON keys, conflicting duplicate `seq` or `peer` payloads.
 3. `malformed`: truncated JSON, wrong container/field types, non-UTF-8, BOM, NUL, trailing junk, missing required fields.
-4. `unbounded`: frame longer than `16384` UTF-8 bytes, string past `maxLength`, or `age_ms > 86400000`.
-5. `private-field`: any property outside the closed field set, including `hostname`, `host`, `address`, `ip`, `path`, `argv`, `token`, `secret`, `journal`, `service`, `service_name`, `env`, `environment`, `pid`, `url`, `port`, `cmdline`, `log`, `filename`, `username`, and `cmd`. Reject the whole frame; never redact and forward.
-6. `bad-unit`: `cpu_percent` outside `0..100`, numeric string, `NaN`, or `Infinity`; `memory_available_bytes` not an integer byte count; `pressure` outside `["normal"]`; negative counters or negative/non-integer `age_ms`.
-7. `command`: a `cmd`, `command`, or `op` action field on a frame.
+4. `oversized`: raw frame or decoded tree exceeds its byte or depth limit. The raw limit is checked before decoding.
+5. `unbounded`: field exceeds its value or length limit, such as `age_ms > 86400000`.
+6. `private-field`: any property outside the closed field set, including `hostname`, `host`, `address`, `ip`, `path`, `argv`, `token`, `secret`, `journal`, `service`, `service_name`, `env`, `environment`, `pid`, `url`, `port`, `cmdline`, `log`, `filename`, `username`, and `cmd`. Reject the whole frame; never redact and forward.
+7. `bad-unit`: `cpu_percent` outside `0..100`, numeric string, `NaN`, or `Infinity`; `memory_available_bytes` not an integer byte count; `pressure` outside `["normal"]`; negative counters or negative/non-integer `age_ms`.
+8. `command`: a `cmd`, `command`, or `op` action field on a frame.

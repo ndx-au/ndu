@@ -18,7 +18,7 @@ PY_DECODE = PROTOCOL_DIR / "decode.py"
 
 def get_rust_decoder() -> Path:
     subprocess.run(
-        ["cargo", "build", "--quiet", "--bin", "mesh-decode"],
+        ["cargo", "build", "--locked", "--quiet", "--bin", "mesh-decode"],
         cwd=REPO_ROOT,
         check=True,
     )
@@ -72,6 +72,7 @@ class DecoderParityTests(unittest.TestCase):
                     self.assertEqual(py_proc.returncode, 2)
                     self.assertEqual(py_proc.stdout, b"")
                     self.assertEqual(py_proc.stderr, expected_err)
+                    self.assertEqual(json.loads(exp_bytes), {"decision": "reject", "reason": entry["reason"]})
 
 
 if __name__ == "__main__":

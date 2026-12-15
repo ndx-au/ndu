@@ -23,6 +23,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import check_manual_links
+
 loader = importlib.machinery.SourceFileLoader(
     "installer", str(Path(__file__).with_name("ndx-dev-utils"))
 )
@@ -1356,6 +1358,27 @@ class P05BrandingTests(unittest.TestCase):
                     self.assert_mark("#" * (width + 1) + "\n" + ascii_mark, width, "#")
                 with self.assertRaises(AssertionError):
                     self.assert_mark(ascii_mark.replace("#", "\x1b", 1), width, "#")
+
+
+class P05ManualTests(unittest.TestCase):
+    def test_suite_manual_links_and_release_metadata(self):
+        manual = check_manual_links.MANUAL
+        tag = json.loads((check_manual_links.ROOT / "scripts/fixtures/alpha3-pins.json").read_text())["bootstrap"]["tag"]
+        check_manual_links.check_links(manual, tag)
+        source = manual.read_text()
+        for original, changed, expected in (
+            ("](ndx-dev-utils.md)", "](missing-manual.md)", "Missing local manual link"),
+            (f"resource-cop/releases/tag/{tag}", "resource-cop/releases/tag/v0.0.0", "Expected exact release link"),
+        ):
+            with self.subTest(changed=changed):
+                self.assertIn(original, source)
+                with patch.object(Path, "read_text", return_value=source.replace(original, changed)):
+                    with self.assertRaisesRegex(ValueError, expected):
+                        check_manual_links.check_links(manual, tag)
+        release = {"tag_name": tag, "draft": False, "published_at": "2026-12-15T02:09:07Z"}
+        check_manual_links.check_release(release, tag)
+        with self.assertRaisesRegex(ValueError, "does not confirm published"):
+            check_manual_links.check_release(release | {"tag_name": "v0.0.0"}, tag)
 
 
 if __name__ == "__main__":

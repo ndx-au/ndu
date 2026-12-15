@@ -16,7 +16,7 @@ This runs development installer logic against published component releases. It c
 
 ## Distribution
 
-[Released installer](docs/ndx-dev-utils.md) · [Product requirements](PRD.md) · [Suite contract](protocol/README.md) · [Neon wiki assignment](docs/neon.md) · [Agent handoff](docs/full-auto.md)
+[Released installer](docs/ndx-dev-utils.md) · [Suite manuals](docs/operator-manuals.md) · [Product requirements](PRD.md) · [Suite contract](protocol/README.md) · [Neon wiki assignment](docs/neon.md) · [Agent handoff](docs/full-auto.md)
 
 The website publishes a reviewed copy of `install.sh` at release time. Alpha.3 remains available from the original publishers. NDU now owns future installer work. The mesh daemon and native Rust installer are planned. Applications keep working independently.
 

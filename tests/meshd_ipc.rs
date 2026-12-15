@@ -1,7 +1,7 @@
 #![cfg(any(target_os = "linux", target_os = "macos"))]
 
 use std::fs::{self, DirBuilder};
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -99,7 +99,9 @@ fn exchange(runtime: &Runtime, request: &[u8]) -> Vec<u8> {
     stream.write_all(&line).unwrap();
     stream.write_all(b"\n").unwrap();
     let mut response = Vec::new();
-    stream.read_to_end(&mut response).unwrap();
+    BufReader::new(stream)
+        .read_until(b'\n', &mut response)
+        .unwrap();
     response
 }
 
@@ -212,4 +214,129 @@ fn hostile_requests_fail_closed_and_valid_client_recovers() {
     let oversized = vec![b' '; 16_385];
     assert_eq!(exchange(&runtime, &oversized), b"reason=unbounded\n");
     assert_eq!(exchange(&runtime, REQUEST), RESPONSE);
+}
+
+fn request(stream: &mut UnixStream, operation: &str, capabilities: &[&str]) {
+    let mut line = serde_json::json!({
+        "version": 1,
+        "op": operation,
+        "client": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+        "capabilities": capabilities,
+    })
+    .to_string();
+    line.push('\n');
+    stream.write_all(line.as_bytes()).unwrap();
+}
+
+fn frame(stream: &mut BufReader<UnixStream>) -> serde_json::Value {
+    let mut line = String::new();
+    stream.read_line(&mut line).unwrap();
+    serde_json::from_str(&line).unwrap()
+}
+
+fn subscribe(runtime: &Runtime, capabilities: &[&str]) -> BufReader<UnixStream> {
+    let mut stream = connect(runtime);
+    request(&mut stream, "subscribe", capabilities);
+    let mut reader = BufReader::new(stream);
+    assert_eq!(frame(&mut reader)["op"], "subscribed");
+    reader
+}
+
+#[test]
+fn shared_samples_continue_with_one_stalled_reader() {
+    let runtime = Runtime::new();
+    let fixtures = runtime.0.join("fixtures");
+    fs::create_dir(&fixtures).unwrap();
+    fs::write(
+        fixtures.join("ops-mon.json"),
+        b"{\"age_ms\":123,\"cpu_percent\":44.5}",
+    )
+    .unwrap();
+    fs::write(
+        fixtures.join("resource-cop.json"),
+        b"{\"age_ms\":5,\"pressure\":\"normal\",\"token\":\"private\"}",
+    )
+    .unwrap();
+    let mut daemon = Daemon(
+        runtime
+            .command()
+            .arg("--fixture-dir")
+            .arg(&fixtures)
+            .args(["--fixture-interval-ms", "30"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let mut left = subscribe(&runtime, &["ops-mon.sample", "resource-cop.pressure"]);
+    let mut right = subscribe(&runtime, &["ops-mon.sample"]);
+    let mut a = frame(&mut left);
+    let b = frame(&mut right);
+    while a["seq"].as_u64().unwrap() < b["seq"].as_u64().unwrap() {
+        a = frame(&mut left);
+    }
+    assert_eq!(a, b, "independent viewers receive the same sampler output");
+    assert_eq!(a["providers"]["ops-mon"]["cpu_percent"], 44.5);
+    assert!(a["providers"].get("sleepi").is_none());
+    assert!(a["providers"].get("resource-cop").is_none());
+    assert!(a["providers"]["ops-mon"]["age_ms"].as_u64().unwrap() >= 123);
+
+    // Leave right's socket unread while requiring six actual healthy deliveries.
+    let mut sequence = a["seq"].as_u64().unwrap();
+    for _ in 0..6 {
+        let next = frame(&mut left)["seq"].as_u64().unwrap();
+        assert!(next > sequence);
+        sequence = next;
+    }
+    let pending = frame(&mut right)["seq"].as_u64().unwrap();
+    let latest = frame(&mut right)["seq"].as_u64().unwrap();
+    assert!(
+        latest > pending + 2,
+        "slow reader got replayed intermediate samples"
+    );
+    assert!(
+        latest + 1 >= sequence,
+        "slow reader failed to recover to a current sample"
+    );
+
+    drop(right);
+    let mut new = subscribe(&runtime, &["ops-mon.sample"]);
+    assert!(frame(&mut new)["seq"].as_u64().unwrap() >= latest);
+    drop(new);
+    request(left.get_mut(), "unsubscribe", &["ops-mon.sample"]);
+    loop {
+        if frame(&mut left)["op"] == "unsubscribed" {
+            break;
+        }
+    }
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while daemon.0.try_wait().unwrap().is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "ephemeral daemon retained a worker after final unsubscribe"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!runtime.socket().exists());
+}
+
+#[test]
+fn abrupt_final_client_exit_removes_endpoint() {
+    let runtime = Runtime::new();
+    let mut daemon = runtime.start();
+    let mut viewer = subscribe(&runtime, &["ops-man.inspect"]);
+    assert!(frame(&mut viewer)["providers"]
+        .as_object()
+        .unwrap()
+        .is_empty());
+    drop(viewer);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while daemon.0.try_wait().unwrap().is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "ephemeral daemon retained a worker after final client exited"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!runtime.socket().exists());
 }

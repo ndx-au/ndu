@@ -96,6 +96,25 @@ External qualifications, not required slices and not closable from P02: live `me
 
 **Exit gates.** Test two clients, one sampler, abrupt exits, interface removal, conflicting identities, overlapping networks, disabled defaults, hostile frames and a slow reader. Verify withdrawal, expiry and zero residual ephemeral workers. Measure per-peer overhead and document exposure.
 
+### Workslice mappings
+
+Composed at P03 entry. P02 is independently verified in [#24](https://github.com/ndx-au/ndu/issues/24).
+
+Earliest eligible implementation slice: [P03-S01](https://github.com/ndx-au/ndu/issues/33). [P03-S08](https://github.com/ndx-au/ndu/issues/41) owns the independent phase-exit review and remains open for its reviewer.
+
+Use the daemon entry points on isolated processes and controlled networks with fixture providers. Real sibling release compatibility, operator-approved LAN and tailnet sessions and native headless persistence remain P04/P08 qualifications.
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P03-S01](https://github.com/ndx-au/ndu/issues/33) | User-scoped single-instance IPC, safe endpoint recovery and fail-closed local requests | Verified P02 |
+| [P03-S02](https://github.com/ndx-au/ndu/issues/34) | Shared passive sampler, bounded latest-only fan-out, abrupt exits and ephemeral cleanup | [P03-S01](https://github.com/ndx-au/ndu/issues/33) |
+| [P03-S03](https://github.com/ndx-au/ndu/issues/35) | Explicit enable, disable, stop, human/JSON status and peers, and stubbed user-service persistence | [P03-S01](https://github.com/ndx-au/ndu/issues/33), [P03-S02](https://github.com/ndx-au/ndu/issues/34) |
+| [P03-S04](https://github.com/ndx-au/ndu/issues/36) | Scoped read-only publisher, peer overlap and conflicts, route withdrawal and expiry | [P03-S01](https://github.com/ndx-au/ndu/issues/33), [P03-S02](https://github.com/ndx-au/ndu/issues/34) |
+| [P03-S05](https://github.com/ndx-au/ndu/issues/38) | LAN mDNS/DNS-SD opt-in, interface scope and removal | [P03-S04](https://github.com/ndx-au/ndu/issues/36) |
+| [P03-S06](https://github.com/ndx-au/ndu/issues/39) | Tailnet participant directory opt-in, scope and unavailability | [P03-S04](https://github.com/ndx-au/ndu/issues/36) |
+| [P03-S07](https://github.com/ndx-au/ndu/issues/40) | Daemon per-peer overhead measurements and exposure documentation | [P03-S02](https://github.com/ndx-au/ndu/issues/34), [P03-S03](https://github.com/ndx-au/ndu/issues/35), [P03-S04](https://github.com/ndx-au/ndu/issues/36), [P03-S05](https://github.com/ndx-au/ndu/issues/38), [P03-S06](https://github.com/ndx-au/ndu/issues/39) |
+| [P03-S08](https://github.com/ndx-au/ndu/issues/41) | Independent phase-exit verification of every P03 gate | [P03-S01](https://github.com/ndx-au/ndu/issues/33), [P03-S02](https://github.com/ndx-au/ndu/issues/34), [P03-S03](https://github.com/ndx-au/ndu/issues/35), [P03-S04](https://github.com/ndx-au/ndu/issues/36), [P03-S05](https://github.com/ndx-au/ndu/issues/38), [P03-S06](https://github.com/ndx-au/ndu/issues/39), [P03-S07](https://github.com/ndx-au/ndu/issues/40) |
+
 ## P04 · Fleet integration and distribution
 
 **M0 entry.** P03 and P01 for packaging. Use fixture consumers until versioned sibling releases exist.

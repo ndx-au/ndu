@@ -44,6 +44,7 @@ impl Fixture {
             &stubs.join("launchctl"),
             "printf '%s\\n' \"$*\" >> \"$P04_MANAGER_LOG\"",
         );
+        script(&stubs.join("pgrep"), "exit 1");
         script(
             &stubs.join("gh"),
             "printf 'unauthorized gh\\n' >> \"$P04_MANAGER_LOG\"; exit 99",
@@ -94,7 +95,7 @@ impl Fixture {
             artifact(Path::new(UPDATER), format!("ndx-dev-utils-{host}")),
         )]));
         for (tool, files) in [
-            ("resource-cop", &["rcop"][..]),
+            ("resource-cop", &["rcop", "resource-copd"][..]),
             ("ops-mon", &["ops-mon"][..]),
             ("ops-man", &["ops-man"][..]),
         ] {
@@ -180,13 +181,7 @@ impl Fixture {
         let public_key = hex::encode(SigningKey::from_bytes(&[41; 32]).verifying_key().to_bytes());
         self.command(UPDATER)
             .current_dir(release)
-            .args([
-                "--no-services",
-                "--manifest",
-                "manifest.json",
-                "--pinned-key",
-                &public_key,
-            ])
+            .args(["--manifest", "manifest.json", "--pinned-key", &public_key])
             .args(additional)
             .output()
             .unwrap()
@@ -237,9 +232,14 @@ impl Fixture {
             .home
             .join(".config/systemd/user/ndu-meshd.service")
             .exists());
+        let manager_calls = fs::read_to_string(&self.log).unwrap_or_default();
         assert!(
-            !self.log.exists(),
-            "installer must not call a service manager"
+            !manager_calls.contains("meshd"),
+            "installer invoked the Mesh service manager"
+        );
+        assert!(
+            !manager_calls.contains("unauthorized gh"),
+            "local fixture contacted the release CLI"
         );
     }
 }
@@ -316,6 +316,12 @@ fn signed_optional_mesh_release_preserves_off_defaults_and_rolls_back() {
     let legacy = fixture.write_release("legacy", "0.2.2", Bundle::Absent);
     success(fixture.install(&v1, &[]));
     fixture.quiet_mesh();
+    assert!(
+        fs::read_to_string(&fixture.log)
+            .unwrap()
+            .contains("resource-copd"),
+        "exercise ordinary sibling service handling through the stub manager"
+    );
     assert_eq!(fixture.linked_mesh_version(), "0.2.0");
     let before = fs::read_link(fixture.current()).unwrap();
     let noop = success(fixture.install(&v1, &[]));
@@ -356,7 +362,7 @@ fn upgrade_and_removal_preserve_only_user_owned_mesh_state() {
     fs::write(&provider_data, b"provider-owned state").unwrap();
     let history_digest = sha256_file(&provider_data).unwrap();
 
-    success(fixture.install(&v1, &["--replace"]));
+    success(fixture.install(&v1, &["--replace", "--no-services"]));
     fixture.quiet_mesh();
     success(
         fixture
@@ -372,10 +378,13 @@ fn upgrade_and_removal_preserve_only_user_owned_mesh_state() {
     )));
     let calls = fs::read_to_string(&fixture.log).unwrap();
     assert!(calls.contains("--user enable --now ndu-meshd.service"));
-    success(fixture.install(&v2, &[]));
+    success(fixture.install(&v2, &["--no-services"]));
     assert_eq!(fs::read_to_string(&unit).unwrap(), opt_in);
     assert_eq!(fs::read_to_string(&fixture.log).unwrap(), calls);
-    failure(fixture.install(&legacy, &[]), "Disable the installed meshd");
+    failure(
+        fixture.install(&legacy, &["--no-services"]),
+        "Disable the installed meshd",
+    );
     assert_eq!(fixture.linked_mesh_version(), "0.2.1");
     success(fixture.uninstall());
     assert_eq!(
@@ -389,7 +398,7 @@ fn upgrade_and_removal_preserve_only_user_owned_mesh_state() {
         .contains("--user disable --now ndu-meshd.service"));
 
     fs::write(&unit, format!("{opt_in}# locally edited\n")).unwrap();
-    success(fixture.install(&v1, &["--replace"]));
+    success(fixture.install(&v1, &["--replace", "--no-services"]));
     fs::remove_file(fixture.installed("meshd")).unwrap();
     fs::write(fixture.installed("meshd"), b"new user contents").unwrap();
     let manager_before = fs::read_to_string(&fixture.log).unwrap();
@@ -411,7 +420,7 @@ fn packaged_daemon_passes_eight_peer_loopback_fleet() {
     let fixture = Fixture::new("fleet");
     fixture.package();
     let release = fixture.write_release("fleet", "0.2.0", Bundle::Present);
-    success(fixture.install(&release, &[]));
+    success(fixture.install(&release, &["--no-services"]));
     fixture.quiet_mesh();
     let result = success(
         fixture

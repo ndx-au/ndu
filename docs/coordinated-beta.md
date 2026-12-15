@@ -37,3 +37,9 @@ python3 -B scripts/test_beta_evidence.py InventoryTests PackageTests
 ```
 
 The package rehearsal runs `scripts/package-release.sh` twice with the same pinned prebuilt fixture, separate empty output directories and clean process environments. It compares all artifact bytes, the packaging manifest and the checksums. The clean contexts and pinned data exercise the packaging and source-audit logic for the current host target. Candidate compilation, real anonymous source access and native account qualification require separate evidence on [P06-S06](https://github.com/ndx-au/ndu/issues/61).
+
+## Offline lifecycle rehearsal
+
+Run `python3 -B scripts/test_beta_evidence.py LifecycleTests` to exercise the supported Python fallback through normal CLI calls in disposable homes. Set `NDU_BETA_RUST_BIN` to the exact tested Rust updater binary to exercise that entry point too. On a Linux host that supports unprivileged namespaces, use `unshare -Urn --` before the Python command to run with an isolated network. The fixture provides local release metadata, artifacts and service-manager stubs.
+
+The rehearsal seeds a regular pre-suite command file, a pre-suite symlink and a provider-owned configuration file. It cold-installs a synthetic alpha.1, then attempts a corrupt alpha.2 and checks that the active manifest and files still match alpha.1. The corrected alpha.2 input permits a retry. `ndx-dev-utils --rollback` selects the prior verified manifest and files. `ndx-dev-utils -rm` with explicit confirmation restores the pre-suite file/symlink and preserves provider data, all against the disposable fixture. The same check fails when the rollback command is omitted. A separate synthetic pending-member case refuses alpha access before a download or managed filesystem change.

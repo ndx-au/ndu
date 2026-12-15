@@ -567,11 +567,29 @@ fn isolated_lan_discovery_observes_goodbye_and_interface_loss() {
     let a = Runtime::new();
     let b = Runtime::new();
     let c = Runtime::new();
-    let mut one = start_network(&a, "lo=127.0.0.1:0", &["--lan"]);
     let mut cold = start_network(&c, "lo=127.0.0.1:0", &[]);
+    assert!(!fs::read_to_string("/proc/net/udp")
+        .unwrap()
+        .lines()
+        .any(|line| {
+            line.split_whitespace()
+                .nth(1)
+                .is_some_and(|address| address.ends_with(":14E9"))
+        }));
+    let mut one = start_network(&a, "lo=127.0.0.1:0", &["--lan"]);
     let mut two = start_network(&b, "lo=127.0.0.1:0", &["--lan"]);
     let first = wait_peers(&a, 1);
     assert_eq!(first[0]["transport"], "lan");
+    let human = Command::new(env!("CARGO_BIN_EXE_meshd"))
+        .arg("peers")
+        .env("XDG_RUNTIME_DIR", &a.0)
+        .output()
+        .unwrap();
+    assert!(human.status.success());
+    let printed = String::from_utf8(human.stdout).unwrap();
+    assert!(printed.contains(first[0]["peer"].as_str().unwrap()));
+    assert!(printed.contains("lan"));
+    assert!(!printed.contains("No discovered peers."));
     wait_peers(&b, 1);
     wait_peers(&c, 0);
     stop_cli(&b);
@@ -632,7 +650,7 @@ fn isolated_tailnet_directory_rejects_unlisted_and_out_of_scope_peers() {
     let session = "e40a491c-ade4-4410-b2c6-244dd561e208";
     let target = fixture.local_addr().unwrap().to_string();
     let hidden = unannounced.local_addr().unwrap().to_string();
-    let cold = start_network(&runtime, "lo=127.0.0.1:0", &[]);
+    let cold = start_network(&runtime, "lo=127.0.0.1:0", &["--lan"]);
     directory.set_nonblocking(true).unwrap();
     thread::sleep(Duration::from_millis(100));
     assert_eq!(

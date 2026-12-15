@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndu",
-  "reconciled_at": "2026-12-15T15:53:37Z",
+  "reconciled_at": "2026-12-15T15:58:38Z",
   "roadmap_sha256": "043e42b1c435de33bf0903604b7149d4bf4813a584f7cf06cca8c779e3b8e963",
   "phases": {
     "P00": {
@@ -409,16 +409,17 @@
           "required": true,
           "issue": 34,
           "url": "https://github.com/ndx-au/ndu/issues/34",
-          "state": "closed",
-          "state_reason": "completed",
-          "updated_at": "2026-12-15T15:37:04Z",
+          "state": "open",
+          "state_reason": "reopened",
+          "updated_at": "2026-12-15T15:56:03Z",
           "evidence": [
             "https://github.com/ndx-au/ndu/issues/34#issuecomment-7740385869",
             "https://github.com/ndx-au/ndu/issues/34#issuecomment-7740410186"
           ],
           "comments": [
             "https://github.com/ndx-au/ndu/issues/34#issuecomment-7740385869",
-            "https://github.com/ndx-au/ndu/issues/34#issuecomment-7740410186"
+            "https://github.com/ndx-au/ndu/issues/34#issuecomment-7740410186",
+            "https://github.com/ndx-au/ndu/issues/34#issuecomment-7740996021"
           ]
         },
         {
@@ -443,16 +444,17 @@
           "required": true,
           "issue": 36,
           "url": "https://github.com/ndx-au/ndu/issues/36",
-          "state": "closed",
-          "state_reason": "completed",
-          "updated_at": "2026-12-15T15:53:23Z",
+          "state": "open",
+          "state_reason": "reopened",
+          "updated_at": "2026-12-15T15:56:06Z",
           "evidence": [
             "https://github.com/ndx-au/ndu/issues/36#issuecomment-7740821355",
             "https://github.com/ndx-au/ndu/issues/36#issuecomment-7740914359"
           ],
           "comments": [
             "https://github.com/ndx-au/ndu/issues/36#issuecomment-7740821355",
-            "https://github.com/ndx-au/ndu/issues/36#issuecomment-7740914359"
+            "https://github.com/ndx-au/ndu/issues/36#issuecomment-7740914359",
+            "https://github.com/ndx-au/ndu/issues/36#issuecomment-7740997733"
           ]
         },
         {
@@ -513,11 +515,14 @@
           "url": "https://github.com/ndx-au/ndu/issues/41",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-15T15:52:32Z",
-          "evidence": [],
+          "updated_at": "2026-12-15T15:58:05Z",
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/41#issuecomment-7741058889"
+          ],
           "comments": [
             "https://github.com/ndx-au/ndu/issues/41#issuecomment-7740838283",
-            "https://github.com/ndx-au/ndu/issues/41#issuecomment-7740888724"
+            "https://github.com/ndx-au/ndu/issues/41#issuecomment-7740888724",
+            "https://github.com/ndx-au/ndu/issues/41#issuecomment-7741058889"
           ]
         }
       ],
@@ -949,9 +954,13 @@
           "url": "https://github.com/ndx-au/ndu/issues/64",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-15T15:40:31Z",
-          "evidence": [],
-          "comments": []
+          "updated_at": "2026-12-15T15:58:20Z",
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/64#issuecomment-7741066866"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/64#issuecomment-7741066866"
+          ]
         },
         {
           "id": "P08-S02",
@@ -960,9 +969,13 @@
           "url": "https://github.com/ndx-au/ndu/issues/65",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-15T15:40:33Z",
-          "evidence": [],
-          "comments": []
+          "updated_at": "2026-12-15T15:58:21Z",
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/65#issuecomment-7741067788"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/65#issuecomment-7741067788"
+          ]
         },
         {
           "id": "P08-S03",

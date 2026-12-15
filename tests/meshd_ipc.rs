@@ -561,6 +561,118 @@ fn network_listening_is_explicit_and_provides_only_validated_snapshots() {
 }
 
 #[cfg(target_os = "linux")]
+fn tcp_viewer(runtime: &Runtime) -> BufReader<std::net::TcpStream> {
+    let status = cli_json(runtime, "status");
+    let socket = std::net::TcpStream::connect(status["listen"].as_str().unwrap()).unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    BufReader::new(socket)
+}
+
+#[cfg(target_os = "linux")]
+fn tcp_sample(reader: &mut BufReader<std::net::TcpStream>) -> u64 {
+    reader.get_mut().write_all(b"next\n").unwrap();
+    let mut line = String::new();
+    assert_ne!(
+        reader.read_line(&mut line).unwrap(),
+        0,
+        "meshd closed the active TCP viewer"
+    );
+    ndx_dev_utils::mesh::decode_summary(line.as_bytes()).unwrap();
+    serde_json::from_str::<serde_json::Value>(&line).unwrap()["seq"]
+        .as_u64()
+        .unwrap()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn mixed_viewers_keep_ephemeral_daemon_until_final_disconnect() {
+    let runtime = Runtime::new();
+    let fixtures = runtime.0.join("fixtures");
+    fs::create_dir(&fixtures).unwrap();
+    let mut daemon = start_network(
+        &runtime,
+        "lo=127.0.0.1:0",
+        &[
+            "--fixture-dir",
+            fixtures.to_str().unwrap(),
+            "--fixture-interval-ms",
+            "30",
+        ],
+    );
+    let mut local = subscribe(&runtime, &["ops-mon.sample"]);
+    assert_eq!(frame(&mut local)["version"], 1);
+    let mut remote = tcp_viewer(&runtime);
+    let first = tcp_sample(&mut remote);
+    drop(local);
+
+    // The first validated pull already holds the armed session, even if
+    // the second request comes after the original local-only grace.
+    thread::sleep(Duration::from_millis(650));
+    assert!(tcp_sample(&mut remote) > first);
+    drop(remote);
+
+    // A new viewer during the reconnect grace gets the current session.
+    thread::sleep(Duration::from_millis(180));
+    let mut reconnected = tcp_viewer(&runtime);
+    let first = tcp_sample(&mut reconnected);
+    let deadline = Instant::now() + Duration::from_millis(650);
+    let mut latest = first;
+    while Instant::now() < deadline {
+        let next = tcp_sample(&mut reconnected);
+        assert!(next > latest);
+        latest = next;
+    }
+    assert!(latest > first);
+    drop(reconnected);
+    wait_stopped(&mut daemon, &runtime);
+    assert!(daemon.0.wait().unwrap().success());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sustained_tcp_viewer_arms_ephemeral_cleanup_and_pending_requests_do_not_hold_it() {
+    let runtime = Runtime::new();
+    let fixtures = runtime.0.join("fixtures");
+    fs::create_dir(&fixtures).unwrap();
+    let mut daemon = start_network(
+        &runtime,
+        "lo=127.0.0.1:0",
+        &[
+            "--fixture-dir",
+            fixtures.to_str().unwrap(),
+            "--fixture-interval-ms",
+            "30",
+        ],
+    );
+    let mut probe = tcp_viewer(&runtime);
+    tcp_sample(&mut probe);
+    drop(probe);
+    thread::sleep(Duration::from_millis(650));
+    assert!(
+        daemon.0.try_wait().unwrap().is_none(),
+        "a one-shot probe armed ephemeral shutdown"
+    );
+
+    let mut viewer = tcp_viewer(&runtime);
+    let current = tcp_sample(&mut viewer);
+    assert!(tcp_sample(&mut viewer) > current);
+    let mut partial = tcp_viewer(&runtime);
+    partial.get_mut().write_all(b"nex").unwrap();
+    let _silent = tcp_viewer(&runtime);
+    let mut rejected = tcp_viewer(&runtime);
+    rejected.get_mut().write_all(b"stop\n").unwrap();
+    let mut response = String::new();
+    rejected.read_line(&mut response).unwrap();
+    assert_eq!(response, "reason=malformed\n");
+    drop(viewer);
+
+    wait_stopped(&mut daemon, &runtime);
+    assert!(daemon.0.wait().unwrap().success());
+}
+
+#[cfg(target_os = "linux")]
 #[test]
 #[ignore = "run inside the disposable network namespace documented for meshd"]
 fn isolated_lan_discovery_observes_goodbye_and_interface_loss() {

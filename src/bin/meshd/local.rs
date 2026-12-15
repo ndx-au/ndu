@@ -615,10 +615,14 @@ pub fn serve(options: Options) -> io::Result<()> {
             }
         }
         let local_viewers = clients.iter().any(|client| client.subscription.is_some());
-        if local_viewers && !options.persistent {
+        let network_viewers = network.as_ref().is_some_and(Network::has_viewer);
+        let serving_ephemeral = local_viewers
+            || network.as_ref().is_some_and(Network::has_subscriber)
+            || (ephemeral_deadline.is_some() && network_viewers);
+        if !options.persistent && serving_ephemeral {
             ephemeral_deadline = Some(now + EPHEMERAL_GRACE);
         }
-        if local_viewers || network.as_ref().is_some_and(Network::active) {
+        if local_viewers || network_viewers {
             sampler.tick(now);
             if let Some(snapshot) = &sampler.latest {
                 clients.retain_mut(|client| client.publish(snapshot, now).unwrap_or(false));
@@ -626,11 +630,11 @@ pub fn serve(options: Options) -> io::Result<()> {
         } else {
             sampler.deactivate();
         }
-        if !local_viewers && ephemeral_deadline.is_some_and(|deadline| deadline <= now) {
+        if ephemeral_deadline.is_some_and(|deadline| deadline <= now) {
             break;
         }
         if let Some(network) = network.as_mut() {
-            network.publish(now, sampler.latest.as_ref());
+            network.publish(sampler.latest.as_ref());
         }
     }
     Ok(())

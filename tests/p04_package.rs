@@ -28,6 +28,7 @@ impl Fixture {
     fn new(label: &str) -> Self {
         let root = std::env::temp_dir().join(format!("p04-{}-{label}", std::process::id()));
         fs::create_dir(&root).unwrap();
+        let root = root.canonicalize().unwrap();
         let home = root.join("home");
         let runtime = root.join("run");
         let stubs = root.join("bin");

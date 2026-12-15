@@ -1,0 +1,1 @@
+{"decision":"accept","freshness":{"ops-mon":"fresh","resource-cop":"stale","sleepi":"expired"},"reason":null,"values":{"ops-mon":{"cpu_percent":22.0},"resource-cop":{"pressure":"normal"},"sleepi":{}}}

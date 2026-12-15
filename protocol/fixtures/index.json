@@ -1,0 +1,313 @@
+{
+  "version": 1,
+  "fixtures": [
+    {
+      "path": "protocol/examples/summary.json",
+      "kind": "summary",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/summary-example.json"
+    },
+    {
+      "path": "protocol/fixtures/valid/summary-ops-mon-age-only.json",
+      "kind": "summary",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/summary-ops-mon-age-only.json"
+    },
+    {
+      "path": "protocol/fixtures/valid/summary-empty-providers.json",
+      "kind": "summary",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/summary-empty-providers.json"
+    },
+    {
+      "path": "protocol/fixtures/valid/summary-sleepi-zeroes.json",
+      "kind": "summary",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/summary-sleepi-zeroes.json"
+    },
+    {
+      "path": "protocol/fixtures/valid/summary-omitted-cpu.json",
+      "kind": "summary",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/summary-omitted-cpu.json"
+    },
+    {
+      "path": "protocol/fixtures/valid/summary-fresh-15000.json",
+      "kind": "summary",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/summary-fresh-15000.json"
+    },
+    {
+      "path": "protocol/fixtures/valid/summary-stale-15001.json",
+      "kind": "summary",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/summary-stale-15001.json"
+    },
+    {
+      "path": "protocol/fixtures/valid/summary-stale-20000.json",
+      "kind": "summary",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/summary-stale-20000.json"
+    },
+    {
+      "path": "protocol/fixtures/valid/summary-stale-60000.json",
+      "kind": "summary",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/summary-stale-60000.json"
+    },
+    {
+      "path": "protocol/fixtures/valid/summary-expired-60001.json",
+      "kind": "summary",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/summary-expired-60001.json"
+    },
+    {
+      "path": "protocol/fixtures/valid/summary-expired-70000.json",
+      "kind": "summary",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/summary-expired-70000.json"
+    },
+    {
+      "path": "protocol/fixtures/valid/summary-expired-86400000.json",
+      "kind": "summary",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/summary-expired-86400000.json"
+    },
+    {
+      "path": "protocol/fixtures/valid/summary-delayed-provider.json",
+      "kind": "summary",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/summary-delayed-provider.json"
+    },
+    {
+      "path": "protocol/fixtures/valid/subscription-ops-mon-and-command.json",
+      "kind": "subscription",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/subscription-ops-mon-and-command.json"
+    },
+    {
+      "path": "protocol/fixtures/valid/stream-identical-duplicate-seq.ndjson",
+      "kind": "stream",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/stream-identical-duplicate-seq.json"
+    },
+    {
+      "path": "protocol/fixtures/valid/stream-stale-lower-seq.ndjson",
+      "kind": "stream",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/stream-stale-lower-seq.json"
+    },
+    {
+      "path": "protocol/fixtures/valid/stream-seq-gap.ndjson",
+      "kind": "stream",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/stream-seq-gap.json"
+    },
+    {
+      "path": "protocol/fixtures/valid/stream-session-restart.ndjson",
+      "kind": "stream",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/expected/stream-session-restart.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/unknown-version/summary-version-2.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "unknown-version",
+      "expected": "protocol/fixtures/expected/reject-unknown-version-summary-version-2.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/unknown-version/summary-version-string.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "unknown-version",
+      "expected": "protocol/fixtures/expected/reject-unknown-version-summary-version-string.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/unknown-version/subscription-version-2.json",
+      "kind": "subscription",
+      "decision": "reject",
+      "reason": "unknown-version",
+      "expected": "protocol/fixtures/expected/reject-unknown-version-subscription-version-2.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/duplicate-id/summary-duplicate-peer-key.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "duplicate-id",
+      "expected": "protocol/fixtures/expected/reject-duplicate-id-summary-duplicate-peer-key.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/duplicate-id/stream-duplicate-peer-conflict.ndjson",
+      "kind": "stream",
+      "decision": "reject",
+      "reason": "duplicate-id",
+      "expected": "protocol/fixtures/expected/reject-duplicate-id-stream-duplicate-peer-conflict.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/duplicate-id/stream-same-session-seq-conflict.ndjson",
+      "kind": "stream",
+      "decision": "reject",
+      "reason": "duplicate-id",
+      "expected": "protocol/fixtures/expected/reject-duplicate-id-stream-same-session-seq-conflict.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/duplicate-id/subscription-duplicate-cap.json",
+      "kind": "subscription",
+      "decision": "reject",
+      "reason": "duplicate-id",
+      "expected": "protocol/fixtures/expected/reject-duplicate-id-subscription-duplicate-cap.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/malformed/summary-truncated.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "malformed",
+      "expected": "protocol/fixtures/expected/reject-malformed-summary-truncated.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/malformed/summary-providers-array.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "malformed",
+      "expected": "protocol/fixtures/expected/reject-malformed-summary-providers-array.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/malformed/summary-trailing-junk.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "malformed",
+      "expected": "protocol/fixtures/expected/reject-malformed-summary-trailing-junk.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/malformed/summary-non-utf8.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "malformed",
+      "expected": "protocol/fixtures/expected/reject-malformed-summary-non-utf8.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/unbounded/summary-oversize-16385.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "unbounded",
+      "expected": "protocol/fixtures/expected/reject-unbounded-summary-oversize-16385.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/unbounded/summary-age-86400001.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "unbounded",
+      "expected": "protocol/fixtures/expected/reject-unbounded-summary-age-86400001.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/unbounded/subscription-cap-65.json",
+      "kind": "subscription",
+      "decision": "reject",
+      "reason": "unbounded",
+      "expected": "protocol/fixtures/expected/reject-unbounded-subscription-cap-65.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/private-field/summary-hostname.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "private-field",
+      "expected": "protocol/fixtures/expected/reject-private-field-summary-hostname.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/private-field/summary-token.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "private-field",
+      "expected": "protocol/fixtures/expected/reject-private-field-summary-token.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/private-field/summary-path.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "private-field",
+      "expected": "protocol/fixtures/expected/reject-private-field-summary-path.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/private-field/summary-argv.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "private-field",
+      "expected": "protocol/fixtures/expected/reject-private-field-summary-argv.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/bad-unit/summary-cpu-101.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "bad-unit",
+      "expected": "protocol/fixtures/expected/reject-bad-unit-summary-cpu-101.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/bad-unit/summary-cpu-string.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "bad-unit",
+      "expected": "protocol/fixtures/expected/reject-bad-unit-summary-cpu-string.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/bad-unit/summary-mem-string.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "bad-unit",
+      "expected": "protocol/fixtures/expected/reject-bad-unit-summary-mem-string.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/bad-unit/summary-age-negative.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "bad-unit",
+      "expected": "protocol/fixtures/expected/reject-bad-unit-summary-age-negative.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/bad-unit/summary-pressure-high.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "bad-unit",
+      "expected": "protocol/fixtures/expected/reject-bad-unit-summary-pressure-high.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/bad-unit/summary-nan.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "bad-unit",
+      "expected": "protocol/fixtures/expected/reject-bad-unit-summary-nan.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/command/subscription-op-command.json",
+      "kind": "subscription",
+      "decision": "reject",
+      "reason": "command",
+      "expected": "protocol/fixtures/expected/reject-command-subscription-op-command.json"
+    },
+    {
+      "path": "protocol/fixtures/invalid/command/summary-cmd-field.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "command",
+      "expected": "protocol/fixtures/expected/reject-command-summary-cmd-field.json"
+    }
+  ]
+}

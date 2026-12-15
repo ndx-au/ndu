@@ -1,0 +1,2 @@
+{"peer":"7c2a9cb6-8b39-4e58-a69e-b2cb3648d799","providers":{"ops-mon":{"age_ms":100,"cpu_percent":15.0}},"seq":10,"session":"e40a491c-ade4-4410-b2c6-244dd561e208","version":1}
+{"peer":"7c2a9cb6-8b39-4e58-a69e-b2cb3648d799","providers":{"ops-mon":{"age_ms":100,"cpu_percent":14.0}},"seq":9,"session":"e40a491c-ade4-4410-b2c6-244dd561e208","version":1}

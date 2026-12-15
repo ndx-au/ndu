@@ -246,7 +246,7 @@ Real LAN, tailnet and native evidence requires operator-approved participants, a
 
 | Workslice | Outcome and gate coverage | Dependencies |
 | --- | --- | --- |
-| [P09-S01](https://github.com/ndx-au/ndu/issues/75) | CLI delegation, worker selection, outputs and isolated real SSH | [NDU Build P01 independent review](https://github.com/ndx-au/ndu/issues/5) |
+| [P09-S01](https://github.com/ndx-au/ndu/issues/75) | CLI delegation, worker selection, outputs and isolated real SSH | [NDU Build P01 independent review](https://github.com/ndx-au/ndu-build/issues/5) |
 | [P09-S02](https://github.com/ndx-au/ndu/issues/76) | Packaging lifecycle, operator setup and installer channel guidance | [P09-S01](https://github.com/ndx-au/ndu/issues/75) |
 | [P09-S03](https://github.com/ndx-au/ndu/issues/77) | Independent verification of the packaged build path | [P09-S01](https://github.com/ndx-au/ndu/issues/75), [P09-S02](https://github.com/ndx-au/ndu/issues/76) |
 

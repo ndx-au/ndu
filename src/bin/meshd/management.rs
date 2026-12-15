@@ -41,10 +41,21 @@ pub fn inspect(operation: &str, json: bool) -> io::Result<()> {
         } else {
             interfaces.join(", ")
         };
+        println!("Mesh {state}. Discovery scope: {scope}.");
         if operation == "peers" {
-            println!("Mesh {state}. No discovered peers. Discovery scope: {scope}.");
-        } else {
-            println!("Mesh {state}. Discovery scope: {scope}.");
+            let peers = result["peers"].as_array().map_or(&[][..], Vec::as_slice);
+            if peers.is_empty() {
+                println!("No discovered peers.");
+            }
+            for peer in peers {
+                let id = peer["peer"].as_str().unwrap_or("unknown");
+                let state = peer["state"].as_str().unwrap_or("unknown");
+                if let Some(transport) = peer["transport"].as_str() {
+                    println!("{id}  {transport}  {state}");
+                } else {
+                    println!("{id}  {state}");
+                }
+            }
         }
     }
     Ok(())

@@ -1,5 +1,7 @@
 # ndx-dev-utils
 
+[Suite manuals and release links](operator-manuals.md)
+
 One user install for Resource Cop, Sleepi, Ops Man and Ops Mon. The installer and its [source](../scripts/ndx-dev-utils) live in NDU. The published alpha.3 bootstrap still fetches its pinned copy from Ops Man. Each project publishes its own GitHub Release assets. The terminal banner adapts the [NDX logo](https://ndx.au/NDX-logo-white.svg).
 
 ## Before installing
@@ -48,7 +50,7 @@ The commands in `~/.local/bin` use a shared `current` link under `~/.local/share
 
 ## Services
 
-After activation the installer sets up user systemd units on Linux and WSL 2 or LaunchAgents in a macOS GUI login. No root access is required. Resource Cop runs with `--disable-governor`. Sleepi requires a valid, nonempty [configuration](https://github.com/ndx-au/sleepi/blob/main/docs/configuration.md). If absent, create it and rerun the installer when ready. No demo service is started. Dashboards, UI and tray run on demand.
+After activation the installer sets up user systemd units on Linux and WSL 2 or LaunchAgents in a macOS GUI login. No root access is required. Resource Cop runs with `--disable-governor`. Sleepi requires a valid, nonempty [configuration](https://github.com/ndx-au/sleepi/blob/v0.1.0-alpha.3/docs/configuration.md). If absent, create it and rerun the installer when ready. No demo service is started. Dashboards, UI and tray run on demand.
 
 The Linux units are `ndx-resource-copd.service` and `ndx-sleepi.service`. On macOS look for `au.ndx.dev-utils.resource-copd` and `au.ndx.dev-utils.sleepi`. The installer skips existing unmanaged definitions and checks for running daemons. Run from a logged-in user session. Without a user manager, start `resource-copd --disable-governor` and configured `sleepi` manually. Service setup errors leave the installed binaries in place. Correct the reported problem and rerun.
 

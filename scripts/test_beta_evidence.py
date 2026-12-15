@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 from beta_evidence import APPROVAL_STEPS, PRODUCTS, digest_record, sha256
+from test_dev_utils import SubprocessHarness, app
 
 ROOT = Path(__file__).resolve().parent.parent
 INVENTORY = ROOT / "scripts/fixtures/beta-alpha-inventory.json"
@@ -172,6 +173,93 @@ class PackageTests(EvidenceTest):
                 code, report = self.evaluate("sources", self.record("sources.json", trial))
                 self.assertEqual(code, 1)
                 self.assertIn(f"runtime-transitive: {expected}", report["errors"])
+
+
+class LifecycleTests(EvidenceTest):
+    GOOD = "#!/bin/sh\n# synthetic last good\nexit 0\n"
+    UPGRADE = "#!/bin/sh\n# synthetic upgrade\nexit 0\n"
+
+    def fixture(self, name, installer):
+        root = self.scratch / name
+        root.mkdir()
+        harness = SubprocessHarness(root)
+        harness.installer = installer
+        return harness
+
+    def assert_success(self, harness, *args, **kwargs):
+        result = harness.run(*args, **kwargs)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def exercise_lifecycle(self, harness, *, omit_rollback):
+        bin_dir = harness.home / ".local/bin"
+        bin_dir.mkdir(parents=True)
+        (bin_dir / "rcop").write_bytes(b"pre-suite RC")
+        (bin_dir / "ops-man").symlink_to("pre-suite-ops-man")
+        provider_data = harness.home / ".sleepi/config.json"
+        provider_data.parent.mkdir()
+        provider_data.write_bytes(b'{"fixture":"keep"}\n')
+        managed = harness.home / ".local/share/ndx-dev-utils"
+        current = managed / "current"
+        self.assertFalse(managed.exists())
+
+        harness.set_gh_state(tag="v0.1.0-alpha.1", payload=self.GOOD)
+        self.assert_success(harness, "--no-services", "--replace")
+        last_good = current.readlink()
+        last_manifest = (current / "release.json").read_bytes()
+        self.assertEqual(app.read_manifest(current / "release.json")["installer_version"], "v0.1.0-alpha.1")
+        self.assertEqual((bin_dir / "rcop").read_bytes(), self.GOOD.encode())
+
+        # Begin recovery from a failed upgrade with the actual installer exit and state.
+        harness.set_gh_state(tag="v0.1.0-alpha.2", payload="fixture corruption",
+                             declared_payload=self.UPGRADE)
+        failed = harness.run("--no-services")
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("SHA-256", failed.stdout + failed.stderr)
+        self.assertEqual(current.readlink(), last_good)
+        self.assertEqual((current / "release.json").read_bytes(), last_manifest)
+        self.assertEqual((bin_dir / "rcop").read_bytes(), self.GOOD.encode())
+
+        harness.set_gh_state(tag="v0.1.0-alpha.2", payload=self.UPGRADE)
+        self.assert_success(harness, "--no-services")
+        self.assertNotEqual(current.readlink(), last_good)
+        self.assertEqual(
+            app.read_manifest(current / "release.json")["installer_version"],
+            "v0.1.0-alpha.2",
+        )
+        self.assertEqual((bin_dir / "rcop").read_bytes(), self.UPGRADE.encode())
+
+        calls_before = len(harness.gh_calls())
+        if not omit_rollback:
+            self.assert_success(harness, "--rollback", offline=True)
+        self.assertEqual(current.readlink(), last_good, "rollback must select the verified release")
+        self.assertEqual((current / "release.json").read_bytes(), last_manifest)
+        self.assertEqual((bin_dir / "rcop").read_bytes(), self.GOOD.encode())
+        self.assert_success(harness, "-rm", offline=True, stdin_text="y\n")
+        self.assertEqual(len(harness.gh_calls()), calls_before)
+        self.assertFalse(current.is_symlink())
+        self.assertFalse((bin_dir / "ops-mon").is_symlink())
+        self.assertEqual((bin_dir / "rcop").read_bytes(), b"pre-suite RC")
+        self.assertEqual((bin_dir / "ops-man").readlink(), Path("pre-suite-ops-man"))
+        self.assertEqual(provider_data.read_bytes(), b'{"fixture":"keep"}\n')
+        self.assertEqual(harness.ctl_calls(), [])
+        print(f"{harness.installer.name}: cold alpha.1, corrupt alpha.2 held, retry alpha.2, restored alpha.1 and pre-suite state")
+
+    def test_lifecycle_and_denied_alpha_access(self):
+        installers = {"python": ROOT / "scripts/ndx-dev-utils"}
+        if rusty := os.environ.get("NDU_BETA_RUST_BIN"):
+            installers["rust"] = Path(rusty).resolve(strict=True)
+        for name, installer in installers.items():
+            with self.subTest(installer=name):
+                denied = self.fixture(f"{name}-denied", installer)
+                denied.set_gh_state(membership="pending")
+                result = denied.run("--no-services")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Active ndx-au", result.stdout + result.stderr)
+                self.assertEqual(denied.gh_downloads(), 0)
+                self.assertFalse((denied.home / ".local").exists())
+                self.exercise_lifecycle(self.fixture(f"{name}-clean", installer), omit_rollback=False)
+                with self.assertRaisesRegex(AssertionError, "rollback must select the verified release"):
+                    self.exercise_lifecycle(self.fixture(f"{name}-control", installer), omit_rollback=True)
 
 
 if __name__ == "__main__":

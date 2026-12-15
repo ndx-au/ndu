@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndu",
-  "reconciled_at": "2026-12-15T15:36:28Z",
+  "reconciled_at": "2026-12-15T15:37:11Z",
   "roadmap_sha256": "694d363093e72193a4dd4a94f9d893d0cd241e80b332b7269d52401f3e8164f9",
   "phases": {
     "P00": {
@@ -405,14 +405,16 @@
           "required": true,
           "issue": 34,
           "url": "https://github.com/ndx-au/ndu/issues/34",
-          "state": "open",
-          "state_reason": null,
-          "updated_at": "2026-12-15T15:36:16Z",
+          "state": "closed",
+          "state_reason": "completed",
+          "updated_at": "2026-12-15T15:37:04Z",
           "evidence": [
-            "https://github.com/ndx-au/ndu/issues/34#issuecomment-7740385869"
+            "https://github.com/ndx-au/ndu/issues/34#issuecomment-7740385869",
+            "https://github.com/ndx-au/ndu/issues/34#issuecomment-7740410186"
           ],
           "comments": [
-            "https://github.com/ndx-au/ndu/issues/34#issuecomment-7740385869"
+            "https://github.com/ndx-au/ndu/issues/34#issuecomment-7740385869",
+            "https://github.com/ndx-au/ndu/issues/34#issuecomment-7740410186"
           ]
         },
         {
@@ -420,11 +422,17 @@
           "required": true,
           "issue": 35,
           "url": "https://github.com/ndx-au/ndu/issues/35",
-          "state": "open",
-          "state_reason": null,
-          "updated_at": "2026-12-15T15:16:03Z",
-          "evidence": [],
-          "comments": []
+          "state": "closed",
+          "state_reason": "completed",
+          "updated_at": "2026-12-15T15:37:08Z",
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/35#issuecomment-7740392427",
+            "https://github.com/ndx-au/ndu/issues/35#issuecomment-7740411891"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/35#issuecomment-7740392427",
+            "https://github.com/ndx-au/ndu/issues/35#issuecomment-7740411891"
+          ]
         },
         {
           "id": "P03-S04",

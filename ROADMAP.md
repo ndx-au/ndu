@@ -15,6 +15,26 @@ P00–P06 · [Product requirements](PRD.md). Start at P00. At phase entry, searc
 
 **Exit gates.** Prove a clean install, managed no-op, upgrade, denied member, inaccessible repo, checksum failure, piped consent, interrupted activation, edited units, offline removal and exact file and symlink restoration. No live services touched.
 
+### Workslice mappings
+
+Composed at P00 entry. No earlier P00 issue existed. Pull request #1 is Renovate configuration and is not a slice.
+
+Earliest eligible implementation slice: [P00-S01](https://github.com/ndx-au/ndu/issues/2). [P00-S02](https://github.com/ndx-au/ndu/issues/3) has no dependencies and may proceed under a separate writer. [P00-S09](https://github.com/ndx-au/ndu/issues/10) is the independent phase-exit review. Implementers leave it open.
+
+External qualification, not a required slice and not closable by CI: Neon owns publication and accuracy of the NDU wiki (`docs/neon.md`). P00-S02 only adds the wiki URL to invalid human-invocation diagnostics. Live macOS, WSL 2, production service managers, and website pin promotion are outside this phase.
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P00-S01](https://github.com/ndx-au/ndu/issues/2) | Historical alpha.3 pins and the four publishers | None |
+| [P00-S02](https://github.com/ndx-au/ndu/issues/3) | NDU wiki URL on missing or invalid human invocations | None |
+| [P00-S03](https://github.com/ndx-au/ndu/issues/4) | Manifest reader with installer version separate from tool versions | [P00-S01](https://github.com/ndx-au/ndu/issues/2) |
+| [P00-S04](https://github.com/ndx-au/ndu/issues/5) | Clean install, managed no-op, and upgrade. No live services | [P00-S03](https://github.com/ndx-au/ndu/issues/4) |
+| [P00-S05](https://github.com/ndx-au/ndu/issues/6) | Denied member, inaccessible repo, and checksum failure | [P00-S03](https://github.com/ndx-au/ndu/issues/4), [P00-S04](https://github.com/ndx-au/ndu/issues/5) |
+| [P00-S06](https://github.com/ndx-au/ndu/issues/7) | Rollback to the previously verified manifest | [P00-S03](https://github.com/ndx-au/ndu/issues/4), [P00-S04](https://github.com/ndx-au/ndu/issues/5) |
+| [P00-S07](https://github.com/ndx-au/ndu/issues/8) | Piped consent and interrupted activation | [P00-S04](https://github.com/ndx-au/ndu/issues/5), [P00-S06](https://github.com/ndx-au/ndu/issues/7) |
+| [P00-S08](https://github.com/ndx-au/ndu/issues/9) | Edited units, offline removal, and exact file and symlink restoration | [P00-S04](https://github.com/ndx-au/ndu/issues/5), [P00-S06](https://github.com/ndx-au/ndu/issues/7) |
+| [P00-S09](https://github.com/ndx-au/ndu/issues/10) | Independent phase-exit verification of every P00 gate. Leave open for a reviewer who did not implement the phase | [P00-S01](https://github.com/ndx-au/ndu/issues/2) through [P00-S08](https://github.com/ndx-au/ndu/issues/9) |
+
 ## P01 · Development channel and portable packaging
 
 **M0 entry.** P00. Use synthetic release metadata before publication.

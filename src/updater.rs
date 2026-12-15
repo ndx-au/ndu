@@ -1,0 +1,1243 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::env;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::io::AsRawFd;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use crate::channel::which_in_path;
+use crate::manifest::{
+    sha256_file, validate_asset_path, validate_digest, validate_manifest_full,
+    validate_staging_target, ActiveInstaller, ActiveManifest, ActiveTool, SignedManifest,
+    INSTALLER_PUBLISHER, TOOL_REPOS,
+};
+
+pub const WIKI_URL: &str = "https://github.com/ndx-au/ndu/wiki";
+
+pub const LOGO: &str = r#"
+           .-----------------.
+       .-'                     '-.
+     .'    ##  #  ###   #   #     '.
+    /      ### #  #  #   # #        \
+   |       # # #  #  #    #          |
+    \      # ###  #  #   # #        /
+     '.    #  ##  ###   #   #     .'
+       '-.                     .-'
+             NDX dev utils
+"#;
+
+#[derive(Debug, Clone)]
+pub struct Options {
+    pub quiet: bool,
+    pub replace: bool,
+    pub force: bool,
+    pub no_services: bool,
+    pub rollback: bool,
+    pub uninstall: bool,
+    pub manifest: Option<String>,
+    pub validate_manifest: Option<String>,
+    pub pinned_key: Option<String>,
+    pub channel: String,
+    pub visibility: String,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            quiet: false,
+            replace: false,
+            force: false,
+            no_services: false,
+            rollback: false,
+            uninstall: false,
+            manifest: None,
+            validate_manifest: None,
+            pinned_key: None,
+            channel: env::var("NDU_CHANNEL").unwrap_or_else(|_| "dev".to_string()),
+            visibility: env::var("NDU_REPO_VISIBILITY").unwrap_or_else(|_| "private".to_string()),
+        }
+    }
+}
+
+pub fn home_dir() -> Result<PathBuf, String> {
+    env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| "HOME is not set".to_string())
+}
+
+pub fn target_host() -> Result<String, String> {
+    let os = match env::consts::OS {
+        "linux" => "linux",
+        "macos" => "darwin",
+        _ => return Err("Requires Linux, WSL 2 or macOS on x86_64 or arm64".to_string()),
+    };
+    let arch = match env::consts::ARCH {
+        "x86_64" => "x86_64",
+        "aarch64" => "aarch64",
+        _ => return Err("Requires Linux, WSL 2 or macOS on x86_64 or arm64".to_string()),
+    };
+    Ok(format!("{os}-{arch}"))
+}
+
+pub fn detect_wsl2() -> bool {
+    if env::var_os("WSL_DISTRO_NAME").is_some() || env::var_os("WSL_INTEROP").is_some() {
+        return true;
+    }
+    if let Ok(proc_ver) = fs::read_to_string("/proc/version") {
+        let lower = proc_ver.to_lowercase();
+        return lower.contains("microsoft") || lower.contains("wsl");
+    }
+    false
+}
+
+struct FileLock {
+    file: File,
+}
+
+impl FileLock {
+    fn acquire(path: &Path) -> Result<Self, String> {
+        let file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .map_err(|e| format!("Cannot open lock {}: {e}", path.display()))?;
+        let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) };
+        if rc != 0 {
+            return Err(format!("Failed to lock {}", path.display()));
+        }
+        Ok(Self { file })
+    }
+}
+
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        unsafe {
+            libc::flock(self.file.as_raw_fd(), libc::LOCK_UN);
+        }
+    }
+}
+
+fn atomic_symlink(target: &Path, link_path: &Path, temp_name: &str) -> Result<(), String> {
+    let parent = link_path
+        .parent()
+        .ok_or_else(|| "Symlink has no parent".to_string())?;
+    let pending = parent.join(temp_name);
+    let _ = fs::remove_file(&pending);
+    symlink(target, &pending)
+        .map_err(|e| format!("Failed to create symlink {}: {e}", pending.display()))?;
+    fs::rename(&pending, link_path)
+        .map_err(|e| format!("Failed to replace {}: {e}", link_path.display()))
+}
+
+fn create_unique_dir(parent: &Path, prefix: &str) -> Result<PathBuf, String> {
+    let pid = std::process::id();
+    for seq in 0..10000u32 {
+        let candidate = parent.join(format!("{prefix}{pid}-{seq}"));
+        match fs::create_dir(&candidate) {
+            Ok(()) => {
+                let _ = fs::set_permissions(&candidate, fs::Permissions::from_mode(0o700));
+                return Ok(candidate);
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("Failed to create dir {}: {e}", candidate.display())),
+        }
+    }
+    Err("Exhausted unique directory attempts".to_string())
+}
+
+pub fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
+    if let Some(path_str) = url.strip_prefix("file://") {
+        return fs::read(path_str).map_err(|e| format!("Cannot read {path_str}: {e}"));
+    }
+    if url.starts_with("https://") {
+        let out = Command::new("curl")
+            .args(["-fsSL", url])
+            .output()
+            .map_err(|e| format!("Failed to execute curl: {e}"))?;
+        if !out.status.success() {
+            return Err(format!("Download failed for {url}"));
+        }
+        return Ok(out.stdout);
+    }
+    let rest = url
+        .strip_prefix("http://")
+        .ok_or_else(|| format!("Unsupported URL scheme: {url}"))?;
+    let (host_port, req_path) = match rest.split_once('/') {
+        Some((hp, p)) => (hp, format!("/{p}")),
+        None => (rest, "/".to_string()),
+    };
+    let mut stream = TcpStream::connect(host_port)
+        .map_err(|e| format!("Failed to connect to {host_port}: {e}"))?;
+    let req = format!("GET {req_path} HTTP/1.1\r\nHost: {host_port}\r\nConnection: close\r\n\r\n");
+    stream
+        .write_all(req.as_bytes())
+        .map_err(|e| format!("HTTP write error: {e}"))?;
+
+    let mut raw = Vec::new();
+    stream
+        .read_to_end(&mut raw)
+        .map_err(|e| format!("HTTP read error: {e}"))?;
+
+    let header_end = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .ok_or_else(|| "Malformed HTTP response (missing header terminator)".to_string())?;
+    let headers = String::from_utf8_lossy(&raw[..header_end]);
+    let body = &raw[header_end + 4..];
+
+    let mut lines = headers.lines();
+    let status_line = lines.next().unwrap_or("");
+    let status_code: u16 = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    if status_code != 200 {
+        return Err(format!("HTTP {status_code} for {url}"));
+    }
+    for line in lines {
+        if let Some((k, v)) = line.split_once(':') {
+            if k.trim().eq_ignore_ascii_case("Content-Length") {
+                if let Ok(expected) = v.trim().parse::<usize>() {
+                    if body.len() != expected {
+                        return Err(format!(
+                            "Truncated download for {url}: expected {expected} bytes, got {}",
+                            body.len()
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    Ok(body.to_vec())
+}
+
+fn gh_api_bytes(path: &str, accept_octets: bool) -> Result<Vec<u8>, String> {
+    let mut cmd = Command::new("gh");
+    cmd.env("GH_HOST", "github.com")
+        .env("GH_PROMPT_DISABLED", "1")
+        .args(["api", "--hostname", "github.com"]);
+    if accept_octets {
+        cmd.args(["-H", "Accept: application/octet-stream"]);
+    }
+    cmd.arg(path);
+    let out = cmd
+        .output()
+        .map_err(|e| format!("Failed to invoke gh: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("gh api failed for {path}"));
+    }
+    Ok(out.stdout)
+}
+
+fn fetch_asset(source: &str, staging_root: &Path, filename: &str, expected_digest: &str) -> Result<PathBuf, String> {
+    validate_asset_path(filename)?;
+    validate_digest(expected_digest, filename)?;
+    let dest = validate_staging_target(staging_root, &staging_root.join(filename))?;
+    let bytes = if source.starts_with("http://") || source.starts_with("https://") || source.starts_with("file://") {
+        http_get_bytes(source)?
+    } else if source.starts_with("repos/") {
+        gh_api_bytes(source, true)?
+    } else {
+        fs::read(source).map_err(|e| format!("Cannot read asset {source}: {e}"))?
+    };
+
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&dest)
+        .map_err(|e| format!("Cannot create {}: {e}", dest.display()))?;
+    file.write_all(&bytes)
+        .map_err(|e| format!("Cannot write {}: {e}", dest.display()))?;
+    drop(file);
+
+    let actual = sha256_file(&dest)?;
+    if actual != expected_digest {
+        return Err(format!("SHA-256 mismatch for {filename}"));
+    }
+    if !filename.ends_with(".whl") {
+        let _ = fs::set_permissions(&dest, fs::Permissions::from_mode(0o755));
+    }
+    Ok(dest)
+}
+
+#[derive(Debug, Deserialize)]
+struct GhRelease {
+    tag_name: String,
+    draft: bool,
+    assets: Vec<GhAsset>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GhAsset {
+    name: String,
+    id: u64,
+    state: String,
+    digest: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct AlphaVer(u64, u64, u64, u64);
+
+fn parse_alpha_tag(tag: &str) -> Option<AlphaVer> {
+    let rest = tag.strip_prefix('v')?;
+    let (core, alpha) = rest.split_once("-alpha.")?;
+    let mut nums = core.split('.');
+    let maj = nums.next()?.parse().ok()?;
+    let min = nums.next()?.parse().ok()?;
+    let pat = nums.next()?.parse().ok()?;
+    if nums.next().is_some() {
+        return None;
+    }
+    let a = alpha.parse().ok()?;
+    Some(AlphaVer(maj, min, pat, a))
+}
+
+fn resolve_from_gh(host: &str) -> Result<(String, String, BTreeMap<String, (String, String)>), String> {
+    let membership_bytes = gh_api_bytes("user/memberships/orgs/ndx-au", false)
+        .map_err(|_| "Cannot verify ndx-au membership. Check gh auth status and read:org access.".to_string())?;
+    let membership: serde_json::Value = serde_json::from_slice(&membership_bytes)
+        .map_err(|_| "Invalid membership JSON".to_string())?;
+    if membership.get("state").and_then(|v| v.as_str()) != Some("active") {
+        return Err("Active ndx-au membership required".to_string());
+    }
+
+    let mut releases_by_repo: BTreeMap<&str, BTreeMap<String, Vec<GhAsset>>> = BTreeMap::new();
+    for repo in TOOL_REPOS {
+        let bytes = gh_api_bytes(&format!("repos/ndx-au/{repo}/releases?per_page=100"), false)
+            .map_err(|_| format!("Check gh auth status and read access to ndx-au/{repo}"))?;
+        let rows: Vec<GhRelease> = serde_json::from_slice(&bytes)
+            .map_err(|_| format!("Invalid release JSON for {repo}"))?;
+        let mut map = BTreeMap::new();
+        for r in rows {
+            if !r.draft && parse_alpha_tag(&r.tag_name).is_some() {
+                map.insert(r.tag_name, r.assets);
+            }
+        }
+        releases_by_repo.insert(repo, map);
+    }
+
+    let first = releases_by_repo.get("resource-cop").unwrap();
+    let best_tag = first
+        .keys()
+        .filter(|t| TOOL_REPOS.iter().all(|r| releases_by_repo[*r].contains_key(*t)))
+        .max_by_key(|t| parse_alpha_tag(t).unwrap())
+        .cloned()
+        .ok_or_else(|| "No shared NDX alpha release visible across all four repos".to_string())?;
+
+    let tool_bins: BTreeMap<&str, &[&str]> = BTreeMap::from([
+        ("resource-cop", &["rcop", "resource-copd", "resource-cop-ui", "resource-cop-tray"][..]),
+        ("sleepi", &[][..]),
+        ("ops-mon", &["ops-mon"][..]),
+        ("ops-man", &["ops-man"][..]),
+    ]);
+
+    let mut files: BTreeMap<String, (String, String)> = BTreeMap::new();
+    for repo in TOOL_REPOS {
+        let assets = &releases_by_repo[repo][&best_tag];
+        if repo == "sleepi" {
+            let wheels: Vec<&GhAsset> = assets
+                .iter()
+                .filter(|a| a.state == "uploaded" && a.name.starts_with("sleepi-") && a.name.ends_with("-py3-none-any.whl"))
+                .collect();
+            if wheels.len() != 1 {
+                return Err("Expected one Sleepi wheel".to_string());
+            }
+            let w = wheels[0];
+            let dig = w.digest.as_deref().unwrap_or("");
+            validate_digest(dig, &format!("sleepi/{}", w.name))?;
+            files.insert(
+                w.name.clone(),
+                (format!("repos/ndx-au/sleepi/releases/assets/{}", w.id), dig.to_string()),
+            );
+        } else {
+            for bin in tool_bins[repo] {
+                let expected_name = format!("{bin}-{host}");
+                let asset = assets
+                    .iter()
+                    .find(|a| a.state == "uploaded" && a.name == expected_name)
+                    .ok_or_else(|| format!("Missing asset or SHA-256 for {repo}/{expected_name}"))?;
+                let dig = asset.digest.as_deref().unwrap_or("");
+                validate_digest(dig, &format!("{repo}/{expected_name}"))?;
+                files.insert(
+                    (*bin).to_string(),
+                    (format!("repos/ndx-au/{repo}/releases/assets/{}", asset.id), dig.to_string()),
+                );
+            }
+        }
+    }
+
+    let mut installer_publisher = INSTALLER_PUBLISHER.to_string();
+    let mut inst_resolved = false;
+    if let Ok(ndu_bytes) = gh_api_bytes("repos/ndx-au/ndu/releases?per_page=100", false) {
+        if let Ok(rows) = serde_json::from_slice::<Vec<GhRelease>>(&ndu_bytes) {
+            if let Some(rel) = rows.into_iter().find(|r| !r.draft && r.tag_name == best_tag) {
+                let target_name = format!("ndx-dev-utils-{host}");
+                if let Some(asset) = rel.assets.into_iter().find(|a| a.state == "uploaded" && (a.name == target_name || a.name == "ndx-dev-utils")) {
+                    let dig = asset.digest.unwrap_or_default();
+                    if validate_digest(&dig, "ndu/ndx-dev-utils").is_ok() {
+                        files.insert(
+                            "ndx-dev-utils".to_string(),
+                            (format!("repos/ndx-au/ndu/releases/assets/{}", asset.id), dig),
+                        );
+                        inst_resolved = true;
+                    }
+                }
+            }
+        }
+    }
+    if !inst_resolved {
+        let ops_man_assets = &releases_by_repo["ops-man"][&best_tag];
+        let asset = ops_man_assets
+            .iter()
+            .find(|a| a.state == "uploaded" && a.name == "ndx-dev-utils")
+            .ok_or_else(|| "Missing asset or SHA-256 for ndu/ndx-dev-utils".to_string())?;
+        let dig = asset.digest.as_deref().unwrap_or("");
+        validate_digest(dig, "ops-man/ndx-dev-utils")?;
+        files.insert(
+            "ndx-dev-utils".to_string(),
+            (format!("repos/ndx-au/ops-man/releases/assets/{}", asset.id), dig.to_string()),
+        );
+        installer_publisher = "ndx-au/ops-man".to_string();
+    }
+
+    Ok((best_tag, installer_publisher, files))
+}
+
+fn setup_sleepi_venv(folder: &Path, wheel_path: &Path) -> Result<(), String> {
+    let env_dir = folder.join("venv");
+    let venv_python = env_dir.join("bin/python");
+    let ok = if which_in_path("uv") {
+        let host_py = if which_in_path("python3") { "python3" } else { "python" };
+        let s1 = Command::new("uv")
+            .args(["venv", "-q", "--python", host_py])
+            .arg(&env_dir)
+            .output()
+            .map_err(|e| format!("Failed to run uv venv: {e}"))?;
+        if !s1.status.success() {
+            return Err(format!(
+                "Sleepi environment setup failed. Check Python venv and pip or uv.\n{}",
+                String::from_utf8_lossy(&s1.stdout).trim()
+            ));
+        }
+        let s2 = Command::new("uv")
+            .args(["pip", "install", "-q", "--python"])
+            .arg(&venv_python)
+            .arg(wheel_path)
+            .output()
+            .map_err(|e| format!("Failed to run uv pip: {e}"))?;
+        s2.status.success()
+    } else if which_in_path("python3") {
+        let s1 = Command::new("python3")
+            .args(["-m", "venv"])
+            .arg(&env_dir)
+            .output()
+            .map_err(|e| format!("Failed to run python3 -m venv: {e}"))?;
+        if !s1.status.success() {
+            return Err(format!(
+                "Sleepi environment setup failed. Check Python venv and pip or uv.\n{}",
+                String::from_utf8_lossy(&s1.stdout).trim()
+            ));
+        }
+        let s2 = Command::new(&venv_python)
+            .args(["-m", "pip", "install", "--disable-pip-version-check", "-q"])
+            .arg(wheel_path)
+            .output()
+            .map_err(|e| format!("Failed to run pip install: {e}"))?;
+        s2.status.success()
+    } else {
+        return Err("Sleepi environment setup failed. Check Python venv and pip or uv.".to_string());
+    };
+    if !ok {
+        return Err("Sleepi environment setup failed. Check Python venv and pip or uv.".to_string());
+    }
+    symlink("venv/bin/sleepi", folder.join("sleepi"))
+        .map_err(|e| format!("Failed to symlink sleepi: {e}"))?;
+    Ok(())
+}
+
+fn confirm_replace(conflicts: &[PathBuf], quiet: bool) -> Result<bool, String> {
+    let names: Vec<String> = conflicts
+        .iter()
+        .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .collect();
+    let fallback = format!(
+        "Existing commands in ~/.local/bin include {}. Run ndx-dev-utils --replace or curl -fsSL https://ndx.au/ndx-dev-utils | sh -s -- --replace to back them up and replace them.",
+        names.join(", ")
+    );
+    if quiet {
+        return Err(fallback);
+    }
+    let tty_r = OpenOptions::new().read(true).open("/dev/tty");
+    let tty_w = OpenOptions::new().write(true).open("/dev/tty");
+    let (Ok(r_file), Ok(mut w_file)) = (tty_r, tty_w) else {
+        return Err(fallback);
+    };
+    writeln!(w_file, "Found existing commands in ~/.local/bin\n  {}", names.join(", ")).ok();
+    writeln!(w_file, "Uninstall will restore the backups.").ok();
+    let mut reader = BufReader::new(r_file);
+    loop {
+        write!(
+            w_file,
+            "Back up and replace these commands with the suite versions? [y/N] "
+        )
+        .ok();
+        w_file.flush().ok();
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 {
+            return Ok(false);
+        }
+        match line.trim().to_ascii_lowercase().as_str() {
+            "y" | "yes" => return Ok(true),
+            "" | "n" | "no" => {
+                writeln!(w_file, "Cancelled. Existing commands were left unchanged.").ok();
+                return Ok(false);
+            }
+            _ => {
+                writeln!(w_file, "Please enter y or n.").ok();
+            }
+        }
+    }
+}
+
+fn run_manager(ctl: &[&str], args: &[&str], probe: bool) -> bool {
+    let mut cmd = Command::new(ctl[0]);
+    for c in &ctl[1..] {
+        cmd.arg(c);
+    }
+    cmd.args(args);
+    cmd.stdout(Stdio::null());
+    if probe {
+        cmd.stderr(Stdio::null());
+    }
+    cmd.status().map(|s| s.success()).unwrap_or(false)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct OwnedService {
+    path: String,
+    text: String,
+}
+
+fn unit_info(home: &Path, mac: bool, name: &str) -> (String, PathBuf) {
+    let label = if mac {
+        format!("au.ndx.dev-utils.{name}")
+    } else {
+        format!("ndx-{name}.service")
+    };
+    let path = if mac {
+        home.join("Library/LaunchAgents").join(format!("{label}.plist"))
+    } else {
+        let cfg = env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".config"));
+        cfg.join("systemd/user").join(&label)
+    };
+    (label, path)
+}
+
+fn services(opts: &Options, root: &Path, refresh: bool, remove: bool) -> Result<(), String> {
+    let home = home_dir()?;
+    let mac = env::consts::OS == "macos";
+    let uid = unsafe { libc::geteuid() };
+    let domain = format!("gui/{uid}");
+    let ctl: Vec<&str> = if mac {
+        vec!["launchctl"]
+    } else {
+        vec!["systemctl", "--user"]
+    };
+    let registry = root.join("services.json");
+    let mut owned: BTreeMap<String, OwnedService> = if registry.exists() {
+        let txt = fs::read_to_string(&registry).map_err(|e| format!("Cannot read services.json: {e}"))?;
+        serde_json::from_str(&txt).map_err(|e| format!("Invalid services.json: {e}"))?
+    } else {
+        BTreeMap::new()
+    };
+    if remove && owned.is_empty() {
+        return Ok(());
+    }
+    let probe_args: Vec<&str> = if mac {
+        vec!["print", &domain]
+    } else {
+        vec!["show-environment"]
+    };
+    let available = which_in_path(ctl[0]) && run_manager(&ctl, &probe_args, true);
+    if !available {
+        if !owned.is_empty() {
+            return Err("User service manager unavailable. Retry in a logged-in user session.".to_string());
+        }
+        if !opts.quiet {
+            println!("No user service manager available. Run resource-copd --disable-governor and configured sleepi manually.");
+        }
+        return Ok(());
+    }
+
+    let order = if remove {
+        ["sleepi", "resource-copd"]
+    } else {
+        ["resource-copd", "sleepi"]
+    };
+
+    for name in order {
+        if let Some(entry) = owned.get(name) {
+            let (_, path) = unit_info(&home, mac, name);
+            let is_sym = fs::symlink_metadata(&path)
+                .map(|m| m.file_type().is_symlink())
+                .unwrap_or(false);
+            let changed = path.to_string_lossy() != entry.path
+                || is_sym
+                || (path.exists() && fs::read_to_string(&path).unwrap_or_default() != entry.text);
+            if changed {
+                return Err(format!(
+                    "Service definition changed. Review and restore {} before retrying.",
+                    path.display()
+                ));
+            }
+        }
+    }
+
+    for name in order {
+        let (label, path) = unit_info(&home, mac, name);
+        let is_owned = owned.contains_key(name);
+        if !is_owned {
+            if remove {
+                continue;
+            }
+            if path.exists() || fs::symlink_metadata(&path).is_ok() {
+                if !opts.quiet {
+                    println!("Preserved existing {}", path.display());
+                }
+                continue;
+            }
+        }
+
+        if remove {
+            if mac {
+                let target_dom = format!("{domain}/{label}");
+                if run_manager(&ctl, &["print", &target_dom], true) {
+                    run_manager(&ctl, &["bootout", &target_dom], false);
+                }
+            } else if path.exists() {
+                run_manager(&ctl, &["disable", "--now", &label], false);
+            }
+            let _ = fs::remove_file(&path);
+            if !mac {
+                run_manager(&ctl, &["daemon-reload"], false);
+            }
+            owned.remove(name);
+            let tmp = registry.with_extension("new");
+            fs::write(&tmp, serde_json::to_string(&owned).unwrap()).ok();
+            let _ = fs::rename(&tmp, &registry);
+            println!("Removed user service {label}");
+            continue;
+        }
+
+        if !is_owned && which_in_path("pgrep") {
+            let uid_str = uid.to_string();
+            if run_manager(&["pgrep"], &["-u", &uid_str, "-x", name], true) {
+                if !opts.quiet {
+                    println!("Existing {name} process detected. Skipped duplicate setup.");
+                }
+                continue;
+            }
+        }
+
+        let runtime = env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                if mac {
+                    home.join(".local/share/resource-cop/run")
+                } else {
+                    PathBuf::from(format!("/run/user/{uid}"))
+                }
+            });
+
+        if name == "sleepi" {
+            let cfg = home.join(".sleepi/config.json");
+            let valid_cfg = cfg.is_file()
+                && fs::read_to_string(&cfg)
+                    .map(|s| !s.trim().is_empty())
+                    .unwrap_or(false);
+            if !valid_cfg {
+                if !opts.quiet {
+                    println!(
+                        "Sleepi deferred. Review {} and rerun ndx-dev-utils.",
+                        cfg.display()
+                    );
+                }
+                continue;
+            }
+            let venv_py = root.join("current/venv/bin/python");
+            if venv_py.exists() {
+                let status = Command::new(&venv_py)
+                    .args([
+                        "-I",
+                        "-c",
+                        "from pathlib import Path; from sleepi.config import load_config; import sys; load_config(Path(sys.argv[1]))",
+                    ])
+                    .arg(&cfg)
+                    .status()
+                    .map_err(|e| format!("Sleepi config check failed: {e}"))?;
+                if !status.success() {
+                    return Err(format!("Sleepi configuration check failed for {}", cfg.display()));
+                }
+            }
+        } else if !is_owned && runtime.join("resource-cop/daemon.sock").exists() {
+            if !opts.quiet {
+                println!("Existing Resource Cop socket detected. Skipped duplicate setup.");
+            }
+            continue;
+        }
+
+        let content = if mac {
+            format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict><key>Label</key><string>{label}</string></dict></plist>\n"
+            )
+        } else {
+            let extra = if name == "resource-copd" { " --disable-governor" } else { "" };
+            format!(
+                "[Unit]\nDescription=NDX {name}\n[Service]\nExecStart=\"%h/.local/bin/{name}\"{extra}\nRestart=on-failure\nRestartSec=10\n[Install]\nWantedBy=default.target\n"
+            )
+        };
+
+        let is_new = !path.exists();
+        if is_new {
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+            }
+            let mut f = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+                .map_err(|e| format!("Cannot create {}: {e}", path.display()))?;
+            f.write_all(content.as_bytes())
+                .map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
+            owned.insert(
+                name.to_string(),
+                OwnedService {
+                    path: path.to_string_lossy().into_owned(),
+                    text: content,
+                },
+            );
+            let tmp = registry.with_extension("new");
+            fs::write(&tmp, serde_json::to_string(&owned).unwrap())
+                .map_err(|e| format!("Cannot save services.json: {e}"))?;
+            fs::rename(&tmp, &registry)
+                .map_err(|e| format!("Cannot replace services.json: {e}"))?;
+            if !opts.quiet {
+                println!("Created {}", path.display());
+            }
+        }
+
+        if mac {
+            let target_dom = format!("{domain}/{label}");
+            let loaded = run_manager(&ctl, &["print", &target_dom], true);
+            if !loaded {
+                if !run_manager(&ctl, &["bootstrap", &domain, &path.to_string_lossy()], false) {
+                    return Err(format!("Failed to bootstrap {label}"));
+                }
+            } else if refresh {
+                if !run_manager(&ctl, &["kickstart", "-k", &target_dom], false) {
+                    return Err(format!("Failed to kickstart {label}"));
+                }
+            }
+            if !run_manager(&ctl, &["print", &target_dom], false) {
+                return Err(format!("Service {label} failed verification"));
+            }
+        } else {
+            if is_new && !run_manager(&ctl, &["daemon-reload"], false) {
+                return Err("systemctl --user daemon-reload failed".to_string());
+            }
+            if !run_manager(&ctl, &["--quiet", "enable", &label], false) {
+                return Err(format!("Failed to enable {label}"));
+            }
+            let verb = if refresh && !is_new { "restart" } else { "start" };
+            if !run_manager(&ctl, &[verb, &label], false) {
+                return Err(format!("Failed to {verb} {label}"));
+            }
+            if !run_manager(&ctl, &["is-active", "--quiet", &label], false) {
+                return Err(format!("Service {label} is not active"));
+            }
+        }
+        if !opts.quiet {
+            let action = if refresh && !is_new { "Restarted" } else { "Enabled" };
+            let suffix = if name == "resource-copd" { " (observation only)" } else { "" };
+            println!("{action} {label}{suffix}");
+        }
+    }
+
+    Ok(())
+}
+
+pub fn rollback(opts: &Options) -> Result<(), String> {
+    let home = home_dir()?;
+    let root = home.join(".local/share/ndx-dev-utils");
+    let current = root.join("current");
+    let previous = root.join("previous");
+    if !fs::symlink_metadata(&current).map(|m| m.file_type().is_symlink()).unwrap_or(false)
+        || !fs::symlink_metadata(&previous).map(|m| m.file_type().is_symlink()).unwrap_or(false)
+    {
+        return Err("No previous verified manifest available for rollback.".to_string());
+    }
+    let _lock = FileLock::acquire(&root.join(".lock"))?;
+    let curr_target = fs::canonicalize(&current)
+        .map_err(|_| "Current target is broken.".to_string())?;
+    let prev_target = fs::canonicalize(&previous)
+        .map_err(|_| "No previous verified manifest available for rollback.".to_string())?;
+    if !prev_target.is_dir() || prev_target == curr_target {
+        return Err("No previous verified manifest available for rollback.".to_string());
+    }
+    let manifest_path = prev_target.join("release.json");
+    if !manifest_path.is_file() {
+        return Err("Previous manifest is missing.".to_string());
+    }
+    let txt = fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("Cannot read previous manifest: {e}"))?;
+    let manifest: ActiveManifest = serde_json::from_str(&txt)
+        .map_err(|e| format!("Malformed previous manifest: {e}"))?;
+    validate_digest(&manifest.installer.digest, "installer")?;
+    if sha256_file(&prev_target.join("ndx-dev-utils"))? != manifest.installer.digest {
+        return Err("Previous manifest verification failed for ndx-dev-utils.".to_string());
+    }
+    for (repo, tool) in &manifest.tools {
+        for (asset, dig) in &tool.hashes {
+            validate_asset_path(asset)?;
+            validate_digest(dig, &format!("{repo}/{asset}"))?;
+            if sha256_file(&prev_target.join(asset))? != *dig {
+                return Err(format!("Previous manifest verification failed for {asset}."));
+            }
+        }
+    }
+    atomic_symlink(&prev_target, &current, ".next")?;
+    atomic_symlink(&curr_target, &previous, ".previous.next")?;
+    if !opts.quiet {
+        println!("Rolled back to {}", prev_target.display());
+    }
+    Ok(())
+}
+
+pub fn uninstall(opts: &Options) -> Result<(), String> {
+    let home = home_dir()?;
+    let root = home.join(".local/share/ndx-dev-utils");
+    let current = root.join("current");
+    let bindir = home.join(".local/bin");
+    if !fs::symlink_metadata(&current).map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+        println!("No managed installation found.");
+        return Ok(());
+    }
+    let is_tty = unsafe { libc::isatty(libc::STDIN_FILENO) == 1 };
+    let answer = if !is_tty {
+        let mut line = String::new();
+        io::stdin().read_line(&mut line).ok();
+        line.trim().to_ascii_lowercase()
+    } else {
+        print!("Remove NDX developer utilities from {} and restore backups? [y/N] ", bindir.display());
+        io::stdout().flush().ok();
+        let mut line = String::new();
+        io::stdin().read_line(&mut line).ok();
+        line.trim().to_ascii_lowercase()
+    };
+    if answer != "y" && answer != "yes" {
+        println!("Cancelled.");
+        return Ok(());
+    }
+
+    let _lock = FileLock::acquire(&root.join(".lock"))?;
+    services(opts, &root, false, true)?;
+
+    let backups_path = root.join("backups.json");
+    let saved: BTreeMap<String, String> = if backups_path.exists() {
+        serde_json::from_str(&fs::read_to_string(&backups_path).unwrap_or_default()).unwrap_or_default()
+    } else {
+        BTreeMap::new()
+    };
+
+    if bindir.is_dir() {
+        if let Ok(entries) = fs::read_dir(&bindir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if let Ok(meta) = fs::symlink_metadata(&path) {
+                    if meta.file_type().is_symlink() {
+                        if let Ok(target) = fs::read_link(&path) {
+                            if target.starts_with(&current) {
+                                let _ = fs::remove_file(&path);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut parents = Vec::new();
+    for (name, src_str) in &saved {
+        let src = PathBuf::from(src_str);
+        if fs::symlink_metadata(&src).is_ok() {
+            if let Some(p) = src.parent() {
+                parents.push(p.to_path_buf());
+            }
+            let dest = bindir.join(name);
+            let _ = fs::rename(&src, &dest);
+        }
+    }
+    for p in parents {
+        if p.is_dir() {
+            let _ = fs::remove_dir(&p);
+        }
+    }
+    let _ = fs::remove_file(&backups_path);
+    let _ = fs::remove_file(root.join("services.json"));
+    let _ = fs::remove_file(root.join("previous"));
+    let _ = fs::remove_file(&current);
+    if let Ok(entries) = fs::read_dir(&root) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() && p.file_name().and_then(|n| n.to_str()) != Some("run") {
+                let _ = fs::remove_dir_all(&p);
+            }
+        }
+    }
+    let _ = fs::remove_file(root.join(".lock"));
+    let _ = fs::remove_dir(root.join("run"));
+    let _ = fs::remove_dir(&root);
+    println!("Uninstalled NDX developer utilities. Application settings and history retained.");
+    Ok(())
+}
+
+pub fn install(opts: &Options) -> Result<(), String> {
+    let host = target_host()?;
+    let home = home_dir()?;
+    let root = home.join(".local/share/ndx-dev-utils");
+    let current = root.join("current");
+    let bindir = home.join(".local/bin");
+
+    let (tag, installer_publisher, files, manifest_opt): (
+        String,
+        String,
+        BTreeMap<String, (String, String)>,
+        Option<SignedManifest>,
+    ) = if let Some(m_src) = &opts.manifest {
+        let raw = if m_src.starts_with("http://") || m_src.starts_with("https://") || m_src.starts_with("file://") {
+            http_get_bytes(m_src)?
+        } else {
+            fs::read(m_src).map_err(|e| format!("Cannot read manifest {m_src}: {e}"))?
+        };
+        let signed: SignedManifest = serde_json::from_slice(&raw)
+            .map_err(|e| format!("Invalid manifest JSON: {e}"))?;
+        let active_opt = read_active_manifest(&current.join("release.json")).ok();
+        validate_manifest_full(&signed, opts.pinned_key.as_deref(), active_opt.as_ref())?;
+
+        let mut map = BTreeMap::new();
+        if let Some(targets) = &signed.installer.targets {
+            let art = targets
+                .get(&host)
+                .ok_or_else(|| format!("No installer target for {host}"))?;
+            let src = art.url.clone().unwrap_or_else(|| art.asset.clone());
+            map.insert("ndx-dev-utils".to_string(), (src, art.sha256.clone()));
+        }
+        for repo in TOOL_REPOS {
+            let tool = &signed.tools[repo];
+            if repo == "sleepi" {
+                if let (Some(asset), Some(dig)) = (&tool.asset, &tool.sha256) {
+                    let src = tool.url.clone().unwrap_or_else(|| asset.clone());
+                    map.insert(asset.clone(), (src, dig.clone()));
+                }
+            } else if let Some(targets) = &tool.targets {
+                let assets = targets
+                    .get(&host)
+                    .ok_or_else(|| format!("No {repo} target for {host}"))?;
+                for (name, dig) in assets {
+                    map.insert(name.clone(), (name.clone(), dig.clone()));
+                }
+            }
+        }
+        let tag_str = signed
+            .tag
+            .clone()
+            .unwrap_or_else(|| format!("v{}", signed.installer.version));
+        let pub_str = signed.installer.publisher.clone();
+        (tag_str, pub_str, map, Some(signed))
+    } else {
+        let (t, p, f) = resolve_from_gh(&host)?;
+        (t, p, f, None)
+    };
+
+    fs::create_dir_all(&root).map_err(|e| format!("Cannot create {}: {e}", root.display()))?;
+    let _ = fs::set_permissions(&root, fs::Permissions::from_mode(0o700));
+    fs::create_dir_all(&bindir).map_err(|e| format!("Cannot create {}: {e}", bindir.display()))?;
+
+    let _lock = FileLock::acquire(&root.join(".lock"))?;
+
+    let old_opt = read_active_manifest(&current.join("release.json")).ok();
+    if let Some(old) = &old_opt {
+        if let (Some(old_a), Some(new_a)) = (parse_alpha_tag(&old.installer.version), parse_alpha_tag(&tag)) {
+            if old_a > new_a {
+                return Err("Refusing to downgrade the installed alpha".to_string());
+            }
+        }
+    }
+
+    let inst_digest = files
+        .get("ndx-dev-utils")
+        .map(|(_, d)| d.clone())
+        .unwrap_or_else(|| "sha256:".to_string() + &"0".repeat(64));
+
+    let mut active_tools = BTreeMap::new();
+    for repo in TOOL_REPOS {
+        let mut hashes = BTreeMap::new();
+        if repo == "sleepi" {
+            for (name, (_, dig)) in &files {
+                if name.ends_with(".whl") {
+                    hashes.insert(name.clone(), dig.clone());
+                }
+            }
+        } else {
+            let expected_bins: &[&str] = match repo {
+                "resource-cop" => &["rcop", "resource-copd", "resource-cop-ui", "resource-cop-tray"],
+                "ops-mon" => &["ops-mon"],
+                "ops-man" => &["ops-man"],
+                _ => &[],
+            };
+            for bin in expected_bins {
+                if let Some((_, dig)) = files.get(*bin) {
+                    hashes.insert((*bin).to_string(), dig.clone());
+                }
+            }
+        }
+        let ver = manifest_opt
+            .as_ref()
+            .and_then(|m| m.tools.get(repo))
+            .map(|t| t.version.clone())
+            .unwrap_or_else(|| tag.clone());
+        active_tools.insert(
+            repo.to_string(),
+            ActiveTool {
+                version: ver,
+                publisher: format!("ndx-au/{repo}"),
+                hashes,
+            },
+        );
+    }
+
+    let active_state = ActiveManifest {
+        schema: 2,
+        host: host.clone(),
+        installer: ActiveInstaller {
+            version: manifest_opt
+                .as_ref()
+                .map(|m| m.installer.version.clone())
+                .unwrap_or_else(|| tag.clone()),
+            publisher: installer_publisher,
+            digest: inst_digest,
+        },
+        tools: active_tools,
+    };
+
+    let mut names: Vec<String> = files
+        .keys()
+        .filter(|n| !n.ends_with(".whl"))
+        .cloned()
+        .collect();
+    if !names.contains(&"resource-cop".to_string()) {
+        names.push("resource-cop".to_string());
+    }
+    if !names.contains(&"sleepi".to_string()) {
+        names.push("sleepi".to_string());
+    }
+
+    let mut missing = Vec::new();
+    let mut conflicts = Vec::new();
+    for name in &names {
+        let link = bindir.join(name);
+        let is_managed = fs::symlink_metadata(&link)
+            .map(|m| m.file_type().is_symlink())
+            .unwrap_or(false)
+            && fs::read_link(&link).ok() == Some(current.join(name));
+        if is_managed {
+            continue;
+        }
+        if fs::symlink_metadata(&link).is_ok() {
+            conflicts.push(link.clone());
+        }
+        missing.push(link);
+    }
+
+    if !opts.quiet {
+        println!("{LOGO}");
+        println!(
+            "Verified access to {}. Selected {} for {}.",
+            TOOL_REPOS.join(", "),
+            tag,
+            host
+        );
+    }
+
+    for path in &conflicts {
+        let meta = fs::symlink_metadata(path).map_err(|e| format!("Cannot inspect {}: {e}", path.display()))?;
+        if !meta.file_type().is_symlink() && !meta.is_file() {
+            return Err(format!("Cannot replace {}. Move it aside and retry.", path.display()));
+        }
+    }
+    if !conflicts.is_empty() && !opts.replace && !confirm_replace(&conflicts, opts.quiet)? {
+        return Ok(());
+    }
+
+    let same_manifest = old_opt.as_ref() == Some(&active_state);
+    let all_exec = names.iter().all(|n| {
+        let p = current.join(n);
+        p.exists()
+            && fs::metadata(&p)
+                .map(|m| (m.permissions().mode() & 0o111) != 0)
+                .unwrap_or(false)
+    });
+    let all_hashes = files.iter().all(|(n, (_, dig))| {
+        sha256_file(&current.join(n)).map(|h| h == *dig).unwrap_or(false)
+    });
+    let refresh = opts.force || !same_manifest || !all_exec || !all_hashes;
+
+    let mut folder: Option<PathBuf> = None;
+    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let mut linked: Vec<PathBuf> = Vec::new();
+    let prev_target = fs::canonicalize(&current).ok();
+
+    let stage_result: Result<Option<PathBuf>, String> = (|| {
+        if refresh {
+            let stage_dir = create_unique_dir(&root, &format!("{tag}-"))?;
+            folder = Some(stage_dir.clone());
+            for (name, (src, dig)) in &files {
+                fetch_asset(src, &stage_dir, name, dig)?;
+            }
+            if let Some((whl_name, _)) = files.iter().find(|(n, _)| n.ends_with(".whl")) {
+                setup_sleepi_venv(&stage_dir, &stage_dir.join(whl_name))?;
+            }
+            if files.contains_key("rcop") {
+                symlink("rcop", stage_dir.join("resource-cop"))
+                    .map_err(|e| format!("Failed to symlink resource-cop: {e}"))?;
+            }
+            fs::write(
+                stage_dir.join("release.json"),
+                serde_json::to_string(&active_state).unwrap(),
+            )
+            .map_err(|e| format!("Failed to write release.json: {e}"))?;
+        }
+
+        let mut backup_dir: Option<PathBuf> = None;
+        if !conflicts.is_empty() {
+            let backups_path = root.join("backups.json");
+            let saved: BTreeMap<String, String> = if backups_path.exists() {
+                serde_json::from_str(&fs::read_to_string(&backups_path).unwrap_or_default()).unwrap_or_default()
+            } else {
+                BTreeMap::new()
+            };
+            if conflicts.iter().any(|p| saved.contains_key(&p.file_name().unwrap().to_string_lossy().into_owned())) {
+                return Err("Prior backups exist. Move conflicting commands aside and retry.".to_string());
+            }
+            let bdir = create_unique_dir(&bindir, ".ndx-backup-")?;
+            backup_dir = Some(bdir.clone());
+            for link in &conflicts {
+                let dest = bdir.join(link.file_name().unwrap());
+                fs::rename(link, &dest)
+                    .map_err(|e| format!("Failed to backup {}: {e}", link.display()))?;
+                moved.push((dest, link.clone()));
+            }
+        }
+
+        for link in &missing {
+            let target_file = current.join(link.file_name().unwrap());
+            symlink(&target_file, link)
+                .map_err(|e| format!("Failed to link {}: {e}", link.display()))?;
+            linked.push(link.clone());
+        }
+
+        if let Some(ref fdir) = folder {
+            atomic_symlink(fdir, &current, ".next")?;
+            if let Some(ref prev) = prev_target {
+                if prev.is_dir() && fs::canonicalize(fdir).ok().as_ref() != Some(prev) {
+                    atomic_symlink(prev, &root.join("previous"), ".previous.next")?;
+                }
+            }
+        }
+
+        Ok(backup_dir)
+    })();
+
+    let backup_dir = match stage_result {
+        Ok(b) => b,
+        Err(err) => {
+            for link in linked {
+                let _ = fs::remove_file(link);
+            }
+            for (src, dest) in moved {
+                let _ = fs::rename(src, dest);
+            }
+            if let Some(fdir) = folder {
+                if fs::canonicalize(&current).ok() != fs::canonicalize(&fdir).ok() {
+                    let _ = fs::remove_dir_all(fdir);
+                }
+            }
+            return Err(err);
+        }
+    };
+
+    if !conflicts.is_empty() {
+        let backups_path = root.join("backups.json");
+        let mut saved: BTreeMap<String, String> = if backups_path.exists() {
+            serde_json::from_str(&fs::read_to_string(&backups_path).unwrap_or_default()).unwrap_or_default()
+        } else {
+            BTreeMap::new()
+        };
+        for (src, dest) in &moved {
+            saved.insert(
+                dest.file_name().unwrap().to_string_lossy().into_owned(),
+                src.to_string_lossy().into_owned(),
+            );
+        }
+        let tmp = backups_path.with_extension("new");
+        fs::write(&tmp, serde_json::to_string(&saved).unwrap()).ok();
+        let _ = fs::rename(&tmp, &backups_path);
+    }
+
+    if !opts.quiet {
+        if let Some(bdir) = backup_dir {
+            println!("Backups in {}", bdir.display());
+        }
+        if let Some(fdir) = folder {
+            println!("Activated {}", fdir.display());
+        }
+        if !missing.is_empty() {
+            let list: Vec<String> = missing
+                .iter()
+                .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+                .collect();
+            println!("Linked {}", list.join(", "));
+        }
+        println!(
+            "{tag} {host} — {}",
+            if refresh {
+                "downloaded and verified SHA-256, installed isolated Sleepi dependencies"
+            } else {
+                "already current"
+            }
+        );
+        println!("{} — {}", bindir.display(), names.join(", "));
+        println!("Uninstall with ~/.local/bin/ndx-dev-utils -rm");
+    }
+
+    if !opts.no_services {
+        services(opts, &root, refresh, false)?;
+    } else if !opts.quiet {
+        println!("Service setup skipped");
+    }
+
+    Ok(())
+}
+
+fn read_active_manifest(path: &Path) -> Result<ActiveManifest, String> {
+    let txt = fs::read_to_string(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+    serde_json::from_str(&txt).map_err(|e| format!("Invalid active manifest: {e}"))
+}

@@ -29,16 +29,23 @@ pub fn inspect(operation: &str, json: bool) -> io::Result<()> {
     };
     if json {
         println!("{result}");
-    } else if operation == "peers" {
-        println!(
-            "Mesh {}. No discovered peers.",
-            result["state"].as_str().unwrap_or("degraded")
-        );
     } else {
-        println!(
-            "Mesh {}. Discovery scope: none.",
-            result["state"].as_str().unwrap_or("degraded")
-        );
+        let state = result["state"].as_str().unwrap_or("degraded");
+        let interfaces = result["interfaces"]
+            .as_array()
+            .map_or_else(Vec::new, |values| {
+                values.iter().filter_map(Value::as_str).collect()
+            });
+        let scope = if interfaces.is_empty() {
+            "none".into()
+        } else {
+            interfaces.join(", ")
+        };
+        if operation == "peers" {
+            println!("Mesh {state}. No discovered peers. Discovery scope: {scope}.");
+        } else {
+            println!("Mesh {state}. Discovery scope: {scope}.");
+        }
     }
     Ok(())
 }

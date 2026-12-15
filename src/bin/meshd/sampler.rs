@@ -68,6 +68,10 @@ impl Sampler {
         })
     }
 
+    pub fn identity(&self) -> (&str, &str) {
+        (&self.peer, &self.session)
+    }
+
     pub fn deactivate(&mut self) {
         self.next = None;
         self.latest = None;

@@ -1,4 +1,5 @@
 use super::management;
+use super::network::{Network, Selection};
 use super::sampler::{Sampler, Snapshot, PROVIDERS};
 use ndx_dev_utils::mesh::decode_subscription;
 use std::env;
@@ -245,6 +246,9 @@ pub struct Options {
     pub fixtures: Option<PathBuf>,
     pub interval: Duration,
     pub persistent: bool,
+    pub network: Vec<Selection>,
+    pub lan: bool,
+    pub tailnet: Option<(Option<String>, std::net::SocketAddrV4)>,
 }
 
 impl Default for Options {
@@ -253,6 +257,9 @@ impl Default for Options {
             fixtures: None,
             interval: Duration::from_secs(5),
             persistent: false,
+            network: Vec::new(),
+            lan: false,
+            tailnet: None,
         }
     }
 }
@@ -305,7 +312,7 @@ impl Client {
         });
     }
 
-    fn read(&mut self, now: Instant) -> io::Result<()> {
+    fn read(&mut self, now: Instant, network: Option<&Network>) -> io::Result<()> {
         let chunk = match self.stream.fill_buf() {
             Ok(chunk) => chunk,
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(()),
@@ -329,7 +336,7 @@ impl Client {
         } else if delimiter.is_some() || (eof && !self.input.is_empty()) {
             let request = mem::take(&mut self.input);
             if let Some(persistent) = self.management {
-                self.management_request(&request, now, persistent);
+                self.management_request(&request, now, persistent, network);
             } else {
                 self.request(&request, now);
             }
@@ -338,11 +345,38 @@ impl Client {
         Ok(())
     }
 
-    fn management_request(&mut self, request: &[u8], now: Instant, persistent: bool) {
+    fn management_request(
+        &mut self,
+        request: &[u8],
+        now: Instant,
+        persistent: bool,
+        network: Option<&Network>,
+    ) {
         self.close_after_output = true;
         let result = match request {
-            b"status" => management::report("status", "running", persistent),
-            b"peers" => management::report("peers", "running", persistent),
+            b"status" | b"peers" => {
+                let operation = if request == b"status" {
+                    "status"
+                } else {
+                    "peers"
+                };
+                let mut result = management::report(operation, "running", persistent);
+                if let Some(network) = network {
+                    use serde_json::json;
+                    result["interfaces"] = json!(network.interfaces());
+                    result["state"] = json!(if network.available() {
+                        "running"
+                    } else {
+                        "degraded"
+                    });
+                    result["listen"] = json!(network.address().to_string());
+                    result["listeners"] = json!(network.listeners());
+                    if operation == "peers" {
+                        result["peers"] = network.peers();
+                    }
+                }
+                result
+            }
             b"stop" => {
                 self.stop_after_output = true;
                 serde_json::json!({"state": "stopping"})
@@ -420,12 +454,12 @@ impl Client {
         Ok(true)
     }
 
-    fn step(&mut self, now: Instant) -> io::Result<bool> {
+    fn step(&mut self, now: Instant, network: Option<&Network>) -> io::Result<bool> {
         if self.subscription.is_none() && now >= self.opening_deadline && self.output.is_none() {
             return Ok(false);
         }
         if self.output.is_none() && !self.close_after_output && !self.read_closed {
-            self.read(now)?;
+            self.read(now, network)?;
         }
         Ok(self.write(now)?
             && (self.output.is_some() || !(self.close_after_output || self.read_closed)))
@@ -508,6 +542,16 @@ pub fn serve(options: Options) -> io::Result<()> {
     let instance = Instance::bind()?;
     let mut clients: Vec<Client> = Vec::new();
     let mut sampler = Sampler::new(options.fixtures, options.interval)?;
+    let mut network = if options.network.is_empty() {
+        None
+    } else {
+        Some(Network::open(
+            options.network,
+            options.lan,
+            options.tailnet,
+            sampler.identity(),
+        )?)
+    };
     let mut ephemeral_deadline = None;
     while !STOP.load(Ordering::Relaxed) {
         let mut fds = Vec::with_capacity(clients.len() + 2);
@@ -544,7 +588,10 @@ pub fn serve(options: Options) -> io::Result<()> {
             return Err(io::Error::last_os_error());
         }
         let now = Instant::now();
-        clients.retain_mut(|client| client.step(now).unwrap_or(false));
+        if let Some(network) = network.as_mut() {
+            network.update(now);
+        }
+        clients.retain_mut(|client| client.step(now, network.as_ref()).unwrap_or(false));
         for (listener, role, limit) in [
             (&instance.control, Some(options.persistent), MAX_MANAGEMENT),
             (&instance.listener, None, MAX_CLIENTS),
@@ -567,19 +614,23 @@ pub fn serve(options: Options) -> io::Result<()> {
                 }
             }
         }
-        if clients.iter().any(|client| client.subscription.is_some()) {
-            if !options.persistent {
-                ephemeral_deadline = Some(now + EPHEMERAL_GRACE);
-            }
+        let local_viewers = clients.iter().any(|client| client.subscription.is_some());
+        if local_viewers && !options.persistent {
+            ephemeral_deadline = Some(now + EPHEMERAL_GRACE);
+        }
+        if local_viewers || network.as_ref().is_some_and(Network::active) {
             sampler.tick(now);
             if let Some(snapshot) = &sampler.latest {
                 clients.retain_mut(|client| client.publish(snapshot, now).unwrap_or(false));
             }
         } else {
             sampler.deactivate();
-            if ephemeral_deadline.is_some_and(|deadline| deadline <= now) {
-                break;
-            }
+        }
+        if !local_viewers && ephemeral_deadline.is_some_and(|deadline| deadline <= now) {
+            break;
+        }
+        if let Some(network) = network.as_mut() {
+            network.publish(now, sampler.latest.as_ref());
         }
     }
     Ok(())

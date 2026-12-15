@@ -483,3 +483,286 @@ fn wait_stopped(daemon: &mut Daemon, runtime: &Runtime) {
     assert!(!runtime.socket().exists());
     assert!(!runtime.0.join("ndu/meshd-control.sock").exists());
 }
+
+#[test]
+fn network_listening_is_explicit_and_provides_only_validated_snapshots() {
+    use std::net::TcpStream;
+    let runtime = Runtime::new();
+    let interface = if cfg!(target_os = "macos") {
+        "lo0"
+    } else {
+        "lo"
+    };
+    for address in [
+        format!("{interface}=0.0.0.0:0"),
+        format!("{interface}=192.0.2.10:0"),
+        "no_such_mesh_interface=127.0.0.1:0".into(),
+    ] {
+        let mut rejected = Daemon(
+            runtime
+                .command()
+                .args(["--listen", &address])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let result = loop {
+            if let Some(status) = rejected.0.try_wait().unwrap() {
+                break status;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "a forbidden listen scope started"
+            );
+            thread::sleep(Duration::from_millis(20));
+        };
+        assert!(!result.success(), "a forbidden listen scope was accepted");
+        assert!(!runtime.socket().exists());
+    }
+    let mut daemon = Daemon(
+        runtime
+            .command()
+            .args(["--listen", &format!("{interface}=127.0.0.1:0")])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    drop(connect(&runtime));
+    let printed = Command::new(env!("CARGO_BIN_EXE_meshd"))
+        .args(["status", "--json"])
+        .env("XDG_RUNTIME_DIR", &runtime.0)
+        .output()
+        .unwrap();
+    assert!(printed.status.success());
+    let status: serde_json::Value = serde_json::from_slice(&printed.stdout).unwrap();
+    assert_eq!(status["interfaces"], serde_json::json!([interface]));
+    let listen = status["listen"].as_str().unwrap();
+    assert!(listen.starts_with("127.0.0.1:"));
+    let mut reader = BufReader::new(TcpStream::connect(listen).unwrap());
+    reader
+        .get_ref()
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    reader.get_mut().write_all(b"next\n").unwrap();
+    let mut text = String::new();
+    reader.read_line(&mut text).unwrap();
+    assert!(ndx_dev_utils::mesh::decode_summary(text.as_bytes()).is_ok());
+    reader.get_mut().write_all(b"stop\n").unwrap();
+    text.clear();
+    reader.read_line(&mut text).unwrap();
+    assert_eq!(text, "reason=malformed\n");
+    assert!(
+        daemon.0.try_wait().unwrap().is_none(),
+        "remote action reached daemon management"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "run inside the disposable network namespace documented for meshd"]
+fn isolated_lan_discovery_observes_goodbye_and_interface_loss() {
+    let a = Runtime::new();
+    let b = Runtime::new();
+    let c = Runtime::new();
+    let mut one = start_network(&a, "lo=127.0.0.1:0", &["--lan"]);
+    let mut cold = start_network(&c, "lo=127.0.0.1:0", &[]);
+    let mut two = start_network(&b, "lo=127.0.0.1:0", &["--lan"]);
+    let first = wait_peers(&a, 1);
+    assert_eq!(first[0]["transport"], "lan");
+    wait_peers(&b, 1);
+    wait_peers(&c, 0);
+    stop_cli(&b);
+    wait_stopped(&mut two, &b);
+    wait_peers(&a, 0);
+    assert!(one.0.try_wait().unwrap().is_none());
+    assert!(cold.0.try_wait().unwrap().is_none());
+
+    let d = Runtime::new();
+    let e = Runtime::new();
+    let mut selected = start_network(
+        &d,
+        "lo=127.0.0.1:0",
+        &["--listen", "mesh-left=198.18.0.1:0", "--lan"],
+    );
+    let _other = start_network(&e, "mesh-right=198.18.0.2:0", &["--lan"]);
+    let running = wait_for(Duration::from_secs(3), || {
+        let status = cli_json(&d, "status");
+        (status["state"] == "running").then_some(status)
+    });
+    assert_eq!(
+        running["interfaces"],
+        serde_json::json!(["lo", "mesh-left"])
+    );
+    let remaining = running["listeners"][0]["address"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(Command::new("ip")
+        .args(["address", "del", "198.18.0.1/24", "dev", "mesh-left"])
+        .status()
+        .unwrap()
+        .success());
+    let degraded = wait_for(Duration::from_secs(3), || {
+        let status = cli_json(&d, "status");
+        (status["state"] == "degraded").then_some(status)
+    });
+    let removed = degraded["listeners"][1]["address"].as_str().unwrap();
+    assert_eq!(degraded["listeners"][1]["listening"], false);
+    assert!(std::net::TcpStream::connect(removed).is_err());
+    assert_eq!(degraded["listeners"][0]["listening"], true);
+    assert!(std::net::TcpStream::connect(remaining).is_ok());
+    assert_eq!(cli_json(&a, "status")["state"], "running");
+    assert!(selected.0.try_wait().unwrap().is_none());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "run inside the disposable network namespace documented for meshd"]
+fn isolated_tailnet_directory_rejects_unlisted_and_out_of_scope_peers() {
+    use std::net::TcpListener;
+    let directory = TcpListener::bind("127.0.0.1:0").unwrap();
+    let fixture = TcpListener::bind("127.0.0.1:0").unwrap();
+    let unannounced = TcpListener::bind("127.0.0.1:0").unwrap();
+    let runtime = Runtime::new();
+    let endpoint = directory.local_addr().unwrap().to_string();
+    let peer = "7c2a9cb6-8b39-4e58-a69e-b2cb3648d799";
+    let session = "e40a491c-ade4-4410-b2c6-244dd561e208";
+    let target = fixture.local_addr().unwrap().to_string();
+    let hidden = unannounced.local_addr().unwrap().to_string();
+    let cold = start_network(&runtime, "lo=127.0.0.1:0", &[]);
+    directory.set_nonblocking(true).unwrap();
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(
+        directory.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    let advertised = Runtime::new();
+    let mut active = start_network(
+        &advertised,
+        "lo=127.0.0.1:0",
+        &["--tailnet-directory", &endpoint],
+    );
+
+    let (mut stream, origin) = wait_for(Duration::from_secs(2), || directory.accept().ok());
+    assert_eq!(origin.ip().to_string(), "127.0.0.1");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(1)))
+        .unwrap();
+    let mut request = String::new();
+    BufReader::new(&stream).read_line(&mut request).unwrap();
+    let body: serde_json::Value = serde_json::from_str(&request).unwrap();
+    assert_eq!(body["version"], 1);
+    assert_eq!(body["op"], "participants");
+    assert_eq!(
+        body["advertise"]["endpoint"],
+        cli_json(&advertised, "status")["listen"]
+    );
+    let directory_reply = serde_json::json!({
+        "version": 1,
+        "participants": [
+            {"peer": peer, "instance": session, "endpoint": target, "reachable": true, "ttl_seconds": 1},
+            {"peer": session, "instance": session, "endpoint": hidden, "reachable": false, "ttl_seconds": 10},
+            {"peer": session, "instance": peer, "endpoint": "192.0.2.1:1234", "reachable": true, "ttl_seconds": 10},
+        ]
+    });
+    writeln!(stream, "{directory_reply}").unwrap();
+
+    fixture.set_nonblocking(true).unwrap();
+    let (mut socket, _) = wait_for(Duration::from_secs(2), || fixture.accept().ok());
+    socket
+        .set_read_timeout(Some(Duration::from_secs(1)))
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(&socket).read_line(&mut line).unwrap();
+    assert_eq!(line, "next\n");
+    socket
+        .write_all(b"{\"version\":1,\"redirect\":\"127.0.0.1:9\"}\n")
+        .unwrap();
+    let reported = wait_for(Duration::from_secs(2), || {
+        let response = cli_json(&advertised, "peers");
+        (response["peers"][0]["telemetry"] == "rejected").then_some(response)
+    });
+    assert_eq!(reported["peers"][0]["peer"], peer);
+    assert_eq!(reported["peers"].as_array().unwrap().len(), 1);
+    assert_eq!(reported["peers"][0]["transport"], "tailnet");
+    unannounced.set_nonblocking(true).unwrap();
+    assert_eq!(
+        unannounced.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    drop(directory);
+    wait_peers(&advertised, 0);
+    let unavailable = wait_for(Duration::from_secs(7), || {
+        let state = cli_json(&advertised, "status");
+        (state["state"] == "degraded").then_some(state)
+    });
+    assert_eq!(unavailable["interfaces"], serde_json::json!(["lo"]));
+    let mut viewer = subscribe(&advertised, &["ops-man.inspect"]);
+    assert!(frame(&mut viewer)["providers"].is_object());
+    drop(viewer);
+    wait_stopped(&mut active, &advertised);
+    drop(cold);
+}
+
+#[cfg(target_os = "linux")]
+fn start_network(runtime: &Runtime, scope: &str, extra: &[&str]) -> Daemon {
+    let daemon = Daemon(
+        runtime
+            .command()
+            .args(["--listen", scope])
+            .args(extra)
+            .stdout(Stdio::null())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .unwrap(),
+    );
+    drop(connect(runtime));
+    daemon
+}
+
+#[cfg(target_os = "linux")]
+fn cli_json(runtime: &Runtime, operation: &str) -> serde_json::Value {
+    let result = Command::new(env!("CARGO_BIN_EXE_meshd"))
+        .args([operation, "--json"])
+        .env("XDG_RUNTIME_DIR", &runtime.0)
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{:?}", result.stderr);
+    serde_json::from_slice(&result.stdout).unwrap()
+}
+
+#[cfg(target_os = "linux")]
+fn wait_peers(runtime: &Runtime, count: usize) -> serde_json::Value {
+    wait_for(Duration::from_secs(7), || {
+        let response = cli_json(runtime, "peers");
+        (response["peers"].as_array().unwrap().len() == count).then_some(response["peers"].clone())
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn wait_for<T>(duration: Duration, mut check: impl FnMut() -> Option<T>) -> T {
+    let deadline = Instant::now() + duration;
+    loop {
+        if let Some(value) = check() {
+            return value;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "fixture condition did not become true"
+        );
+        thread::sleep(Duration::from_millis(25));
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn stop_cli(runtime: &Runtime) {
+    let status = Command::new(env!("CARGO_BIN_EXE_meshd"))
+        .arg("stop")
+        .env("XDG_RUNTIME_DIR", &runtime.0)
+        .status()
+        .unwrap();
+    assert!(status.success());
+}

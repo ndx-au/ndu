@@ -492,6 +492,21 @@ fn packaged_daemon_passes_eight_peer_loopback_fleet() {
     println!("{report}");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "exports a signed disposable meshd fixture for isolated P08 trials"]
+fn export_p08_signed_package() {
+    let export = PathBuf::from(std::env::var_os("NDU_P08_EXPORT").expect("set NDU_P08_EXPORT"));
+    fs::create_dir(&export).unwrap();
+    let fixture = Fixture::new("p08-export");
+    fixture.package();
+    let release = fixture.write_release("p08", env!("CARGO_PKG_VERSION"), Bundle::Present);
+    success(fixture.install(&release, &["--no-services"]));
+    fixture.quiet_mesh();
+    fs::copy(fixture.installed("meshd"), export.join("meshd")).unwrap();
+    fs::copy(release.join("manifest.json"), export.join("manifest.json")).unwrap();
+}
+
 #[test]
 fn p09_packaged_build_cli_and_ownership() {
     let fixture = Fixture::new("p09");

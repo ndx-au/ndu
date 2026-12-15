@@ -210,8 +210,12 @@ fn socket_is_abandoned(path: &Path) -> io::Result<bool> {
     }
 }
 
-#[cfg(target_os = "linux")]
 pub fn same_user(stream: &UnixStream) -> bool {
+    has_peer_owner(stream, owner())
+}
+
+#[cfg(target_os = "linux")]
+fn has_peer_owner(stream: &UnixStream, expected: libc::uid_t) -> bool {
     // SAFETY: getsockopt writes at most the provided size into initialized storage.
     let mut credentials: libc::ucred = unsafe { mem::zeroed() };
     let mut length = mem::size_of::<libc::ucred>() as libc::socklen_t;
@@ -224,16 +228,16 @@ pub fn same_user(stream: &UnixStream) -> bool {
             &mut length,
         )
     };
-    result == 0 && length as usize == mem::size_of::<libc::ucred>() && credentials.uid == owner()
+    result == 0 && length as usize == mem::size_of::<libc::ucred>() && credentials.uid == expected
 }
 
 #[cfg(target_os = "macos")]
-pub fn same_user(stream: &UnixStream) -> bool {
+fn has_peer_owner(stream: &UnixStream, expected: libc::uid_t) -> bool {
     let mut uid = 0;
     let mut gid = 0;
     // SAFETY: the stream is live and both output pointers are valid.
     let result = unsafe { libc::getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) };
-    result == 0 && uid == owner()
+    result == 0 && uid == expected
 }
 
 const EPHEMERAL_GRACE: Duration = Duration::from_millis(500);
@@ -664,4 +668,16 @@ pub fn serve(options: Options) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod owner_tests {
+    use super::*;
+
+    #[test]
+    fn p11_native_peer_credentials_require_the_expected_owner() {
+        let (stream, _peer) = UnixStream::pair().unwrap();
+        assert!(same_user(&stream));
+        assert!(!has_peer_owner(&stream, owner().wrapping_add(1)));
+    }
 }

@@ -114,14 +114,21 @@ ndx_install() (
         exit $?
     fi
 
-    [ -n "${NDU_INSTALLER_SHA256:-}" ] || fail 'NDU_INSTALLER_SHA256 is required for Rust bootstrap verification.'
+    [ -n "${NDU_INSTALLER_SHA256:-}" ] ||
+        fail 'NDU_INSTALLER_SHA256 is required. Set it to the published digest for this tag and platform. For development source or the Python alpha fallback, see https://github.com/ndx-au/ndu/blob/main/README.md.'
+    case "$NDU_INSTALLER_SHA256" in
+        *[!0-9a-f]*) fail 'NDU_INSTALLER_SHA256 must be a 64-character lowercase hexadecimal digest.' ;;
+    esac
+    [ "${#NDU_INSTALLER_SHA256}" = 64 ] ||
+        fail 'NDU_INSTALLER_SHA256 must be a 64-character lowercase hexadecimal digest.'
     asset="ndx-dev-utils-$host"
     work=$(mktemp -d "${TMPDIR:-/tmp}/ndx-dev-utils.XXXXXXXX")
     trap 'rm -f "$work/installer"; rmdir "$work"' EXIT
     trap 'exit 1' HUP INT TERM
 
     if [ "$channel" = dev ] && [ "$visibility" = private ]; then
-        gh release download "$tag" -R "$publisher" -p "$asset" -O "$work/installer"
+        gh release download "$tag" -R "$publisher" -p "$asset" -O "$work/installer" ||
+            fail "Cannot obtain $asset from $publisher at $tag. Check the release tag, platform and repository access."
     elif [ "$channel" = dev ] && [ "$visibility" = public ]; then
         base=${NDU_RAW_BASE:-"https://raw.githubusercontent.com/$publisher"}
         fetch_public "${base%/}/$tag/$asset" "$work/installer"

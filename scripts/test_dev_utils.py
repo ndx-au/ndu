@@ -1134,6 +1134,18 @@ exit 1
             self.assertIn("checksum mismatch", res_bad.stderr)
             self.assertFalse(marker.exists())
 
+            no_digest = priv_env.copy()
+            del no_digest["NDU_INSTALLER_SHA256"]
+            res_missing = subprocess.run(
+                [str(restricted_bin / "sh"), str(install_sh), "--no-services"],
+                env=no_digest,
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(res_missing.returncode, 0)
+            self.assertIn("published digest for this tag and platform", res_missing.stderr)
+            self.assertFalse(marker.exists())
+
             # 3. Public mode without gh, python3, or uv in PATH via local HTTP server + stubbed /proc/version WSL 2
             gh_stub.unlink()
             proc_ver = tmp_path / "proc_version"

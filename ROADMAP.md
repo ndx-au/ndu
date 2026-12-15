@@ -1,6 +1,6 @@
 # NDU roadmap
 
-**Resume.** P00 and P01 have independent sign-off. P02's [hosted CI regression](https://github.com/ndx-au/ndu/issues/11#issuecomment-7739790897) requires repair and [independent verification](https://github.com/ndx-au/ndu/issues/24). P03 can build against the existing P02 contracts while that runner repair proceeds. P05 and P07 can also advance independently. Keep P06 open until fleet evidence is reviewed.
+**Resume.** [PR #43](https://github.com/ndx-au/ndu/pull/43) holds the suite integration candidate. P08-S03 needs an exact-candidate packaged impairment rerun at the integration tip because its existing evidence predates the daemon stop change. P09 remote build delegation and P10 migration preparation can proceed independently. Native fleet and public release gates remain open.
 
 Plan 1.1 · [Requirements](PRD.md) · [Delivery](AGENTS.md) · [Mesh draft](protocol/README.md)
 
@@ -231,3 +231,37 @@ Real LAN, tailnet and native evidence requires operator-approved participants, a
 | [P08-S04](https://github.com/ndx-au/ndu/issues/67) | Operator-approved pinned Linux and macOS LAN comparison, both viewers and separate SSH evidence | [P08-S03](https://github.com/ndx-au/ndu/issues/66), [P04-S05 approved fleet](https://github.com/ndx-au/ndu/issues/50), [P04-S06 native lifecycle](https://github.com/ndx-au/ndu/issues/51) |
 | [P08-S05](https://github.com/ndx-au/ndu/issues/68) | Operator-approved tailnet comparison with pinned Linux and macOS artifacts and scoped cleanup | [P08-S03](https://github.com/ndx-au/ndu/issues/66), [P04-S05 approved fleet](https://github.com/ndx-au/ndu/issues/50), [P04-S06 native lifecycle](https://github.com/ndx-au/ndu/issues/51) |
 | [P08-S06](https://github.com/ndx-au/ndu/issues/69) | Independent rerun and evidence cross-check, including handoff to P06 before promotion | [P08-S01](https://github.com/ndx-au/ndu/issues/64), [P08-S02](https://github.com/ndx-au/ndu/issues/65), [P08-S03](https://github.com/ndx-au/ndu/issues/66), [P08-S04](https://github.com/ndx-au/ndu/issues/67), [P08-S05](https://github.com/ndx-au/ndu/issues/68), [P07-S05 independent transport verification](https://github.com/ndx-au/ndu/issues/29), [P03-S08 independent daemon verification](https://github.com/ndx-au/ndu/issues/41), [P04-S07 independent fleet verification](https://github.com/ndx-au/ndu/issues/52) |
+
+## M2 · Managed Rust build delegation and workspace preparation
+
+## P09 · Operator-selected remote Rust builds
+
+**M2 entry.** The independent [NDU Build SSH review](https://github.com/ndx-au/ndu-build/issues/5) cleared the client contract in signed revision [8ba04ca](https://github.com/ndx-au/ndu-build/commit/8ba04ca). P09 can proceed using desktop and isolated worker fixtures while the live worker deployment and earlier fleet qualifications remain open.
+
+**Outcome.** Offer `ndu build check`, `ndu build test` and `ndu build release` against an explicitly selected trusted worker. Delegate snapshot handling, SSH and result/artifact transfer to the pinned `ndu-build-ssh submit` client. Keep existing installer invocations and component release selection compatible.
+
+**Exit gates.** Through the packaged CLI, prove all three task mappings, explicit worker selection, remote diagnostics, structured results, exit status preservation, selected-file and artifact forwarding, and actionable missing-client/configuration errors. Confirm preflight failures cause no network work and no automatic local builds. Verify package ownership and docs on supported systems. Qualify the persistent worker separately in [ndu-build #7](https://github.com/ndx-au/ndu-build/issues/7).
+
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P09-S01](https://github.com/ndx-au/ndu/issues/75) | CLI delegation, worker selection, outputs and isolated real SSH | [NDU Build P01 independent review](https://github.com/ndx-au/ndu-build/issues/5) |
+| [P09-S02](https://github.com/ndx-au/ndu/issues/76) | Packaging lifecycle, operator setup and installer channel guidance | [P09-S01](https://github.com/ndx-au/ndu/issues/75) |
+| [P09-S03](https://github.com/ndx-au/ndu/issues/77) | Independent verification of the packaged build path | [P09-S01](https://github.com/ndx-au/ndu/issues/75), [P09-S02](https://github.com/ndx-au/ndu/issues/76) |
+
+## P10 · Prepare native workspace migration
+
+**M2 entry.** [ADR 0001](docs/decisions/0001-native-suite-workspace.md) and the product repository identities establish the migration contract. Documentary and detached rehearsal work can proceed while Sleepi remains Python-first.
+
+**Outcome.** Inventory provenance, migration anchors, package and platform checks, and dependencies before importing products. Provide an isolated rehearsal and repeatable compatibility and rollback checks.
+
+**Exit gates.** Verify the source inventory and identify unresolved licensing or product qualification gates. A fixture rehearsal must detect provenance and rollback failures. Real imports and canonical cutover remain gated on Sleepi qualification, MIT provenance and operator acceptance under ADR 0001.
+
+
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P10-S01](https://github.com/ndx-au/ndu/issues/78) | Provenance inventory and detached import and rollback rehearsal | [ADR 0001](docs/decisions/0001-native-suite-workspace.md) |
+| [P10-S02](https://github.com/ndx-au/ndu/issues/79) | Independent verification of migration readiness evidence | [P10-S01](https://github.com/ndx-au/ndu/issues/78) |

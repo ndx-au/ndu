@@ -26,7 +26,11 @@ from packaged_fleet import wait_for
 
 ROOT = Path(__file__).resolve().parent
 OBSERVATION_S = 225
-PROVIDERS = {"ops-mon": {"age_ms": 0, "cpu_percent": 17.0}, "sleepi": {"age_ms": 0, "awake": 2, "asleep": 3}}
+PROVIDERS = {
+    "ops-mon": {"age_ms": 0, "cpu_percent": 17.0},
+    "resource-cop": {"age_ms": 0, "pressure": "normal"},
+    "sleepi": {"age_ms": 0, "awake": 2, "asleep": 3},
+}
 
 
 def ms(seconds):
@@ -127,6 +131,33 @@ def watch_discovery():
             require(not worker.is_alive(), "discovery reader survived cleanup")
 
 
+@contextmanager
+def publish_fixtures(directory):
+    stop = threading.Event()
+    failures = []
+
+    def publish():
+        try:
+            while not stop.wait(1):
+                for tool, record in PROVIDERS.items():
+                    pending = directory / f".{tool}.new"
+                    pending.write_bytes(encoded(record))
+                    pending.replace(directory / f"{tool}.json")
+        except OSError as error:
+            failures.append(error)
+
+    worker = threading.Thread(target=publish)
+    worker.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        worker.join(timeout=2)
+        require(not worker.is_alive(), "fixture provider survived cleanup")
+        if failures:
+            raise failures[0]
+
+
 class Viewer:
     def __init__(self, stack, tool, path, settings, seed, address):
         self.tool, self.path, self.settings, self.seed, self.address = tool, path, settings, seed, address
@@ -168,9 +199,15 @@ class Viewer:
         require(view["origin"] == "mesh" and view["viewer"] == self.tool and view["summary"] == decoded
                 and set(decoded["values"]) == set(PROVIDERS), "viewer failed to inspect the full mesh snapshot")
         if seek:
+            observed = time.monotonic()
+            relay_age = ms(observed - received)
+            provider_ages = {
+                name: record["age_ms"] + relay_age for name, record in frame["providers"].items()
+            }
             self.samples.append({
-                "tick": seek, "received_ms": ms(time.monotonic() - start), "sequence": meta["seq"],
-                "session": meta["session"], "age_ms": frame["providers"]["ops-mon"]["age_ms"] + ms(time.monotonic() - received),
+                "tick": seek, "received_ms": ms(observed - start), "sequence": meta["seq"],
+                "session": meta["session"], "age_ms": max(provider_ages.values()),
+                "provider_ages_ms": provider_ages,
             })
 
     def run(self, start):
@@ -204,6 +241,7 @@ def check(report):
             and report["evidence"] == "isolated-packaged-process"
             and report["elapsed_ms"] >= OBSERVATION_S * 1000 - 150, "packaged workload mismatch")
     require(report["pending_workers"] == 0 and not report["residual_endpoints"], "owned worker or endpoint remained")
+    require(report["unrelated_worker_preserved"] is True, "unrelated worker was stopped")
     require(report["fixture_before"] == report["fixture_after"], "provider fixture changed")
     require(not any(report["steady_interfaces"]["p08-unused"].values()), "traffic on unselected interface")
     if profile == "disabled":
@@ -216,6 +254,13 @@ def check(report):
         rows = viewer["samples"]
         require(rows and all(right["sequence"] > left["sequence"]
                              for left, right in zip(rows, rows[1:])), "packaged stream delivered stale or duplicate data")
+        stale_after = load_limits()["stale_after_ms"]
+        for row in rows:
+            ages = row["provider_ages_ms"]
+            require(set(ages) == set(PROVIDERS), "packaged stream missing provider age evidence")
+            require(all(type(age) is int and 0 <= age <= stale_after for age in ages.values()),
+                    "packaged stream delivered stale provider data")
+            require(row["age_ms"] == max(ages.values()), "packaged stream provider age summary mismatch")
         for direction in DIRECTIONS:
             data = viewer["steady_relay"][direction]
             require(data.get("forwarded_bytes", 0) > 0 and
@@ -279,6 +324,8 @@ def observe(args):
         def manage(action):
             return subprocess.check_output([args.meshd, action, "--json"], env=env, timeout=3)
 
+        sentinel = stack.enter_context(subprocess.Popen(["sleep", str(OBSERVATION_S + 60)]))
+        stack.callback(lambda: sentinel.poll() is None and sentinel.terminate())
         initial_status = strict_json(manage("status"))
         require(initial_status["state"] != "running" and "listen" not in initial_status,
                 "installed meshd activated on a status query")
@@ -286,6 +333,7 @@ def observe(args):
         discovery = Counter()
         daemon = None
         if active:
+            stack.enter_context(publish_fixtures(data))
             discovery = stack.enter_context(watch_discovery())
             command = [args.meshd, "run", "--persistent", "--fixture-dir", data,
                        "--fixture-interval-ms", str(CADENCE_MS), "--listen", "lo=127.0.0.1:0", "--lan"]
@@ -326,6 +374,7 @@ def observe(args):
         if active:
             subprocess.run([args.meshd, "stop"], env=env, timeout=3, check=True, capture_output=True)
             require(daemon.wait(timeout=5) == 0, "installed daemon failed to stop")
+        unrelated_preserved = sentinel.poll() is None
         for tool, viewer in viewers.items():
             samples = viewer.samples
             steady = {
@@ -350,6 +399,7 @@ def observe(args):
         "daemon_sampled_peak_rss_kib": peak_rss,
         "startup_discovery": startup_discovery, "discovery": steady_discovery, "viewers": report_viewers,
         "pending_workers": int(active and daemon.poll() is None),
+        "unrelated_worker_preserved": unrelated_preserved,
         "residual_endpoints": sorted(str(path.relative_to(args.runtime)) for path in args.runtime.glob("ndu/*.sock")),
     }
     if args.profile == "constrained":
@@ -368,6 +418,15 @@ def challenge(report):
         rows = mutated["viewers"]["ops-mon"]["samples"]
         rows[1]["sequence"] = rows[0]["sequence"]
 
+    def stale_provider(mutated):
+        row = mutated["viewers"]["ops-man"]["samples"][0]
+        # Leave Ops Mon and the frame sequence unchanged to challenge provider coverage.
+        row["provider_ages_ms"]["resource-cop"] = load_limits()["stale_after_ms"] + 1
+        row["age_ms"] = max(row["provider_ages_ms"].values())
+
+    def missing_provider(mutated):
+        del mutated["viewers"]["ops-mon"]["samples"][0]["provider_ages_ms"]["sleepi"]
+
     def no_recovery(mutated):
         rows = mutated["viewers"]["ops-man"]["samples"]
         rows[:] = [row for row in rows if row["received_ms"] < 150_000]
@@ -378,12 +437,18 @@ def challenge(report):
     def worker(mutated):
         mutated["pending_workers"] = 1
 
+    def collateral_stop(mutated):
+        mutated["unrelated_worker_preserved"] = False
+
     results = {}
     for inject, expected in (
         (stale, "packaged stream delivered stale or duplicate data"),
+        (stale_provider, "packaged stream delivered stale provider data"),
+        (missing_provider, "packaged stream missing provider age evidence"),
         (leak, "traffic on unselected interface"),
         (no_recovery, "missing packaged recovery"),
         (worker, "owned worker or endpoint remained"),
+        (collateral_stop, "unrelated worker was stopped"),
     ):
         mutated = copy.deepcopy(report)
         inject(mutated)

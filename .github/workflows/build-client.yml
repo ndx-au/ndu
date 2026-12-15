@@ -1,0 +1,53 @@
+name: NDU build client
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm, macos-15-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo test --locked --test p04_package p09_packaged_build_cli_and_ownership
+
+      - name: Reject omission of the NDU command from the candidate package
+        if: matrix.runner == 'ubuntu-latest'
+        run: |
+          sed -i 's/ndu_command=true/ndu_command=false/' scripts/package-release.sh
+          if cargo test --locked --test p04_package p09_packaged_build_cli_and_ownership > "$RUNNER_TEMP/p09-package.log" 2>&1; then
+            echo 'Expected the alias assertion to fail' >&2
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/p09-package.log"
+          grep -F 'packaged ndu alias missing' "$RUNNER_TEMP/p09-package.log"
+
+  ssh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ndx-au/ndu-build
+          ref: 8ba04caf8a3bc743480568ddb2bb5565469e65d4
+          path: verified-worker
+          persist-credentials: false
+      - run: cargo build --locked --bin ndx-dev-utils
+      - run: cargo build --locked --manifest-path verified-worker/Cargo.toml
+      - run: python3 -B scripts/test_build_ssh.py target/debug/ndx-dev-utils verified-worker verified-worker/target/debug/ndu-build
+      - name: Reject a known-bad wrapper that drops busy status
+        run: |
+          if python3 -B scripts/test_build_ssh.py target/debug/ndx-dev-utils verified-worker verified-worker/target/debug/ndu-build --drop-busy > "$RUNNER_TEMP/p09-status.log" 2>&1; then
+            echo 'Expected the worker exit assertion to fail' >&2
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/p09-status.log"
+          grep -F 'worker exit mismatch: expected 75, got 0' "$RUNNER_TEMP/p09-status.log"

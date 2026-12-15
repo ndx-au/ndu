@@ -84,5 +84,11 @@ if [ -n "$mesh_targets" ]; then
     mesh_field=$(printf ',"meshd":{"version":"%s","targets":{%s}}' "$mesh_version" "$mesh_targets")
 fi
 
-printf '{"schema":3,"publisher":"ndx-au/ndu","native_host":"%s","wsl2_target":"linux-x86_64","targets":{%s}%s}\n' \
-    "$native_host" "$manifest_targets" "$mesh_field" > "$out_dir/packaging-manifest.json"
+# The updater and the build command share one authenticated binary.
+ndu_command=false
+if "$out_dir/ndx-dev-utils-$native_host" build --help 2>/dev/null | grep -q '^usage: ndu build '; then
+    ndu_command=true
+fi
+
+printf '{"schema":3,"ndu_command":%s,"publisher":"ndx-au/ndu","native_host":"%s","wsl2_target":"linux-x86_64","targets":{%s}%s}\n' \
+    "$ndu_command" "$native_host" "$manifest_targets" "$mesh_field" > "$out_dir/packaging-manifest.json"

@@ -1,0 +1,64 @@
+# NDU roadmap
+
+Plan 1.0 · [Requirements](PRD.md) · [Delivery](AGENTS.md) · [Mesh draft](protocol/README.md)
+
+
+## M0 · Suite delivery
+
+P00–P06 · [Product requirements](PRD.md). Start at P00. At phase entry, search live issues and compose the phase’s Pnn-Snn mappings with dependencies, observable acceptance and independent verification. Keep earlier external gates open. Continue independent work when a trial or sibling blocks integration. Use pinned fixtures first, then record live versions, negative controls, platform limits and operator evidence separately. No visibility changes, production deployment, trial restarts or live workload actions during development.
+
+## P00 · Installer ownership and release continuity
+
+**M0 entry.** Start from the imported alpha.3 files and signed release assets.
+
+**Outcome.** Verify historical pins and document the four publishers. Separate installer version from tool versions with a manifest reader and rollback to a previously verified manifest. Add the NDU wiki to missing or invalid human invocation diagnostics.
+
+**Exit gates.** Prove a clean install, managed no-op, upgrade, denied member, inaccessible repo, checksum failure, piped consent, interrupted activation, edited units, offline removal and exact file and symlink restoration. No live services touched.
+
+## P01 · Development channel and portable packaging
+
+**M0 entry.** P00. Use synthetic release metadata before publication.
+
+**Outcome.** Run development source from authenticated GitHub while private and raw GitHub when public. Make NDU the installer publisher. Package a Rust updater for Linux, macOS and WSL 2 with a small POSIX bootstrap. Preserve Python fallback until parity. Separate the new updater from any Python dependency in Sleepi.
+
+**Exit gates.** Validate signed and pinned manifests, mixed compatible versions, partial uploads, malicious paths, downgrade refusal, missing configuration, silent updates and recovery on each platform. Only an approved release can refresh the website pin through its reviewed pipeline.
+
+## P02 · Mesh v1 contracts and fixtures
+
+**M0 entry.** Independent of P01. Start from protocol/README.md and the sample frame.
+
+**Outcome.** Specify a local subscription API, capability negotiation, telemetry transport, freshness, identity and failure semantics. Publish JSON Schemas, valid and invalid golden vectors and a deterministic fake peer. Include read-only adapters for four toolkits with explicit unsupported states.
+
+**Exit gates.** Two independent decoders agree on fixtures. Unknown versions, duplicate IDs, malformed values, unbounded strings, private fields, bad units and command requests fail closed. Publish compatibility notes and fixture hashes.
+
+## P03 · Rust meshd and opt-in discovery
+
+**M0 entry.** P02. Use simulated providers before sibling implementation.
+
+**Outcome.** Build user-scoped single-instance IPC, shared sampler ownership, LAN mDNS and participating tailnet discovery, subscription fan-out, ephemeral shutdown, persistent enable and disable, status, peers and stop. Keep provider controls unreachable.
+
+**Exit gates.** Test two clients, one sampler, abrupt exits, interface removal, conflicting identities, overlapping networks, disabled defaults, hostile frames and a slow reader. Verify withdrawal, expiry and zero residual ephemeral workers. Measure per-peer overhead and document exposure.
+
+## P04 · Fleet integration and distribution
+
+**M0 entry.** P03 and P01 for packaging. Use fixture consumers until versioned sibling releases exist.
+
+**Outcome.** Bundle meshd disabled by default. Verify independent Ops Mon sampling and viewing, Ops Man inspection, Resource Cop and Sleepi summaries. Maintain a compatible version matrix and no hard sibling checkout requirement.
+
+**Exit gates.** Run eight simulated peers, stalled and malformed sources and mixed revisions. Verify protected fields never cross the boundary. Separately qualify real approved LAN and tailnet sessions, headless persistence and uninstall preserving provider data.
+
+## P05 · Shared branding and documentation
+
+**M0 entry.** Start immediately from branding/ and docs/neon.md.
+
+**Outcome.** Publish versioned assets, fallback rules, CLI help conventions and wiki navigation. Use 24, 48 and 80 terminal cells. Preserve the logo before interactive replacement.
+
+**Exit gates.** Snapshot narrow, wide, no-color, redirected and quiet output. Check all manual links against published versions. Reject control sequences or decorative bytes in machine output.
+
+## P06 · Coordinated public beta
+
+**M0 entry.** P00–P05 plus independent sibling beta evidence.
+
+**Outcome.** Audit installation from anonymous public sources with no private dependencies. Publish a release checklist and rollback rehearsal. Record licenses, provenance, redaction review and compatibility evidence for every product.
+
+**Exit gates.** Require human release and visibility decisions, reproducible checksums, real platform evidence and cold install, upgrade and removal from clean accounts. Preserve closed alpha access rules until promotion.

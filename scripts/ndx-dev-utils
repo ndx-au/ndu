@@ -1,0 +1,492 @@
+#!/usr/bin/env python3
+"""Install or refresh the coordinated NDX alpha from GitHub Releases."""
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+LOGO = r"""
+           .-----------------.
+       .-'                     '-.
+     .'    ##  #  ###   #   #     '.
+    /      ### #  #  #   # #        \
+   |       # # #  #  #    #          |
+    \      # ###  #  #   # #        /
+     '.    #  ##  ###   #   #     .'
+       '-.                     .-'
+           '-----------------'
+             NDX dev utils
+"""
+TOOLS = {
+    "resource-cop": ["rcop", "resource-copd", "resource-cop-ui", "resource-cop-tray"],
+    "sleepi": [],
+    "ops-mon": ["ops-mon"],
+    "ops-man": ["ops-man", "ndx-dev-utils"],
+}
+TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)-alpha\.(\d+)")
+
+
+def target():
+    arch = platform.machine().lower()
+    if arch == "arm64":
+        arch = "aarch64"
+    if arch not in ("x86_64", "aarch64") or sys.platform not in ("linux", "darwin"):
+        raise RuntimeError("Requires Linux, WSL 2 or macOS on x86_64 or arm64")
+    return f"{sys.platform}-{arch}"
+
+
+def api(path, output=subprocess.PIPE):
+    headers = [] if output == subprocess.PIPE else ["-H", "Accept: application/octet-stream"]
+    return subprocess.run(
+        ["gh", "api", "--hostname", "github.com", *headers, path], check=True, stdout=output
+    ).stdout
+
+
+def resolve(host):
+    try:
+        membership = json.loads(api("user/memberships/orgs/ndx-au"))
+    except subprocess.CalledProcessError:
+        raise RuntimeError(
+            "Cannot verify ndx-au membership. Check gh auth status and read:org access."
+        ) from None
+    if membership.get("state") != "active":
+        raise RuntimeError("Active ndx-au membership required")
+    releases = {}
+    for repo in TOOLS:
+        try:
+            rows = json.loads(api(f"repos/ndx-au/{repo}/releases?per_page=100"))
+        except subprocess.CalledProcessError:
+            raise RuntimeError(f"Check gh auth status and read access to ndx-au/{repo}") from None
+        releases[repo] = {
+            r["tag_name"]: r["assets"] for r in rows if not r["draft"] and TAG.fullmatch(r["tag_name"])
+        }
+    common = set.intersection(*(set(r) for r in releases.values()))
+    if not common:
+        raise RuntimeError("No shared NDX alpha release visible across all four repos")
+    tag = max(common, key=version)
+    files = {}
+    for repo, names in TOOLS.items():
+        assets = {a["name"]: a for a in releases[repo][tag] if a["state"] == "uploaded"}
+        required = {n: n if n == "ndx-dev-utils" else f"{n}-{host}" for n in names}
+        if repo == "sleepi":
+            wheels = [n for n in assets if re.fullmatch(r"sleepi-[\w.]+-py3-none-any\.whl", n)]
+            if len(wheels) != 1:
+                raise RuntimeError("Expected one Sleepi wheel")
+            required[wheels[0]] = wheels[0]
+        for name, filename in required.items():
+            asset = assets.get(filename, {})
+            digest = asset.get("digest") or ""
+            if not re.fullmatch("sha256:[a-f0-9]{64}", digest):
+                raise RuntimeError(f"Missing asset or SHA-256 for {repo}/{filename}")
+            files[name] = (f"repos/ndx-au/{repo}/releases/assets/{asset['id']}", digest)
+    return tag, files
+
+
+def version(tag):
+    return tuple(map(int, TAG.fullmatch(tag).groups()))
+
+
+def matches(path, digest):
+    if not path.is_file():
+        return False
+    with path.open("rb") as stream:
+        return "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest() == digest
+
+
+def stage(folder, files):
+    for name, (url, digest) in files.items():
+        path = folder / name
+        with path.open("xb") as stream:
+            api(url, stream)
+        if not matches(path, digest):
+            raise RuntimeError(f"SHA-256 mismatch for {name}")
+        if not name.endswith(".whl"):
+            path.chmod(0o755)
+    wheel = next(folder.glob("*.whl"))
+    env = folder / "venv"
+    python = env / "bin/python"
+    if shutil.which("uv"):
+        commands = [
+            ["uv", "venv", "-q", "--python", sys.executable, env],
+            ["uv", "pip", "install", "-q", "--python", python, wheel],
+        ]
+    else:
+        commands = [
+            [sys.executable, "-m", "venv", env],
+            [python, "-m", "pip", "install", "--disable-pip-version-check", "-q", wheel],
+        ]
+    for cmd in commands:
+        result = subprocess.run(
+            cmd, check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        )
+        if result.returncode:
+            raise RuntimeError(
+                f"Sleepi environment setup failed. Check Python venv and pip or uv.\n{result.stdout.strip()}"
+            )
+    (folder / "sleepi").symlink_to("venv/bin/sleepi")
+    (folder / "resource-cop").symlink_to("rcop")
+    for name in ("ops-man", "ops-mon", "rcop", "resource-copd", "sleepi", "ndx-dev-utils"):
+        subprocess.run([folder / name, "--help"], check=True, stdout=subprocess.DEVNULL, timeout=20)
+
+
+def report(args, message):
+    if not args.quiet:
+        print(message, flush=True)
+
+
+def save(path, value):
+    temp = path.with_suffix(".new")
+    temp.write_text(json.dumps(value))
+    temp.replace(path)
+
+
+def manager(*cmd, probe=False):
+    return (
+        subprocess.run(
+            cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL if probe else None, check=not probe
+        ).returncode
+        == 0
+    )
+
+
+def services(args, root, refresh=False, remove=False):
+    import plistlib
+
+    home = Path.home()
+    mac = sys.platform == "darwin"
+    domain = f"gui/{os.getuid()}"
+    ctl = ["launchctl"] if mac else ["systemctl", "--user"]
+    registry = root / "services.json"
+    owned = json.loads(registry.read_text()) if registry.exists() else {}
+    if remove and not owned:
+        return
+    available = shutil.which(ctl[0]) and manager(
+        *ctl, *(["print", domain] if mac else ["show-environment"]), probe=True
+    )
+    if not available:
+        if owned:
+            raise RuntimeError("User service manager unavailable. Retry in a logged-in user session.")
+        report(
+            args,
+            "No user service manager available. Run resource-copd --disable-governor and configured sleepi manually.",
+        )
+        return
+    for name in ("sleepi", "resource-copd") if remove else ("resource-copd", "sleepi"):
+        label = "au.ndx.dev-utils." + name if mac else "ndx-" + name + ".service"
+        path = (
+            home / "Library/LaunchAgents" / (label + ".plist")
+            if mac
+            else Path(os.getenv("XDG_CONFIG_HOME") or home / ".config") / "systemd/user" / label
+        )
+        if name in owned:
+            if (
+                str(path) != owned[name]["path"]
+                or path.is_symlink()
+                or (path.exists() and path.read_text() != owned[name]["text"])
+            ):
+                raise RuntimeError(
+                    f"Service definition changed. Review and restore {path} before retrying."
+                )
+        elif remove:
+            continue
+        elif path.exists() or path.is_symlink():
+            report(args, f"Preserved existing {path}")
+            continue
+        if remove:
+            if mac:
+                if manager(*ctl, "print", domain + "/" + label, probe=True):
+                    manager(*ctl, "bootout", domain + "/" + label)
+            elif path.exists():
+                manager(*ctl, "disable", "--now", label)
+            path.unlink(missing_ok=True)
+            if not mac:
+                manager(*ctl, "daemon-reload")
+            del owned[name]
+            save(registry, owned)
+            print(f"Removed user service {label}")
+            continue
+        if (
+            name not in owned
+            and shutil.which("pgrep")
+            and manager("pgrep", "-u", str(os.getuid()), "-x", name, probe=True)
+        ):
+            report(args, f"Existing {name} process detected. Skipped duplicate setup.")
+            continue
+        runtime = Path(
+            os.getenv("XDG_RUNTIME_DIR")
+            or (home / ".local/share/resource-cop/run" if mac else f"/run/user/{os.getuid()}")
+        )
+        if name == "sleepi":
+            config = home / ".sleepi/config.json"
+            if not config.is_file():
+                report(args, f"Sleepi deferred. Review {config} and rerun ndx-dev-utils.")
+                continue
+            subprocess.run(
+                [
+                    root / "current/venv/bin/python",
+                    "-I",
+                    "-c",
+                    (
+                        "from pathlib import Path; from sleepi.config import load_config; "
+                        "import sys; load_config(Path(sys.argv[1]))"
+                    ),
+                    config,
+                ],
+                check=True,
+            )
+        else:
+            if name not in owned and (runtime / "resource-cop/daemon.sock").exists():
+                report(args, "Existing Resource Cop socket detected. Skipped duplicate setup.")
+                continue
+        argv = [str(home / ".local/bin" / name)]
+        if name == "resource-copd":
+            argv.append("--disable-governor")
+        if mac:
+            unit = {
+                "Label": label,
+                "ProgramArguments": argv,
+                "RunAtLoad": True,
+                "WorkingDirectory": str(home),
+                "KeepAlive": {"SuccessfulExit": False},
+                "EnvironmentVariables": {"XDG_RUNTIME_DIR": str(runtime)}
+                if name == "resource-copd"
+                else {},
+            }
+            content = plistlib.dumps(unit).decode()
+        else:
+            content = (
+                "[Unit]\nDescription=NDX "
+                + name
+                + '\n[Service]\nExecStart="%h/.local/bin/'
+                + name
+                + '"'
+                + (" --disable-governor" if len(argv) > 1 else "")
+                + "\nRestart=on-failure\nRestartSec=10\n[Install]\nWantedBy=default.target\n"
+            )
+        new = not path.exists()
+        if new:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("x") as stream:
+                stream.write(content)
+            owned[name] = {"path": str(path), "text": content}
+            save(registry, owned)
+            report(args, f"Created {path}")
+        if mac:
+            loaded = manager(*ctl, "print", domain + "/" + label, probe=True)
+            if not loaded:
+                manager(*ctl, "bootstrap", domain, path)
+            elif refresh:
+                manager(*ctl, "kickstart", "-k", domain + "/" + label)
+            manager(*ctl, "print", domain + "/" + label)
+        else:
+            if new:
+                manager(*ctl, "daemon-reload")
+            manager(*ctl, "--quiet", "enable", label)
+            manager(*ctl, "restart" if refresh and not new else "start", label)
+            manager(*ctl, "is-active", "--quiet", label)
+        action = "Restarted" if refresh and not new else "Enabled"
+        report(args, f"{action} {label}" + (" (observation only)" if name == "resource-copd" else ""))
+
+
+def uninstall(args):
+    root = Path.home() / ".local/share/ndx-dev-utils"
+    current = root / "current"
+    bindir = Path.home() / ".local/bin"
+    if not current.is_symlink():
+        print("No managed installation found.")
+        return
+    print(f"Managed install at {root}. Settings and history will be kept.")
+    if input(
+        "Stop managed services, remove the suite and restore backups? [y/N] "
+    ).strip().lower() not in ("y", "yes"):
+        print("Cancelled")
+        return
+    with (root / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        services(args, root, remove=True)
+        backups = root / "backups.json"
+        saved = json.loads(backups.read_text()) if backups.exists() else {}
+        for name in [n for names in TOOLS.values() for n in names] + ["resource-cop", "sleepi"]:
+            link = bindir / name
+            if link.is_symlink() and link.readlink() == current / name:
+                link.unlink()
+                print(f"Removed {link}")
+            if name in saved:
+                src = Path(saved[name])
+                if not os.path.lexists(link) and os.path.lexists(src):
+                    src.rename(link)
+                    print(f"Restored {link}")
+                    if not any(src.parent.iterdir()):
+                        src.parent.rmdir()
+                else:
+                    print(f"Check backup {src} manually")
+        current.unlink()
+        for folder in root.glob("v*-alpha.*-*"):
+            if not folder.is_symlink() and (folder / "release.json").is_file():
+                shutil.rmtree(folder)
+                print(f"Removed {folder}")
+        for path in (backups, root / "services.json", root / ".lock"):
+            path.unlink(missing_ok=True)
+        for path in (root / "run", root):
+            if path.is_dir() and not any(path.iterdir()):
+                path.rmdir()
+        print("Uninstalled NDX developer utilities. Application settings and history retained.")
+
+
+def confirm_replace(conflicts, quiet):
+    names = ", ".join(path.name for path in conflicts)
+    fallback = (
+        f"Existing commands in ~/.local/bin include {names}. "
+        "Run ndx-dev-utils --replace or curl -fsSL https://ndx.au/ndx-dev-utils | sh -s -- --replace "
+        "to back them up and replace them."
+    )
+    if quiet:
+        raise RuntimeError(fallback)
+    # With curl | sh, stdin carries shell code. Read consent only from the controlling terminal.
+    try:
+        with open("/dev/tty", "r") as reader, open("/dev/tty", "w") as writer:
+            print(f"Found existing commands in ~/.local/bin\n  {names}", file=writer)
+            print("Uninstall will restore the backups.", file=writer)
+            while True:
+                print(
+                    "Back up and replace these commands with the suite versions? [y/N] ",
+                    end="",
+                    file=writer,
+                    flush=True,
+                )
+                answer = reader.readline().strip().lower()
+                if answer in ("y", "yes"):
+                    return True
+                if answer in ("", "n", "no"):
+                    print("Cancelled. Existing commands were left unchanged.", file=writer)
+                    return False
+                print("Please enter y or n.", file=writer)
+    except OSError:
+        raise RuntimeError(fallback) from None
+
+
+def install(args):
+    host = target()
+    tag, files = resolve(host)
+    root = Path.home() / ".local/share/ndx-dev-utils"
+    current = root / "current"
+    bindir = Path.home() / ".local/bin"
+    names = [n for n in files if not n.endswith(".whl")] + ["resource-cop", "sleepi"]
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    bindir.mkdir(parents=True, exist_ok=True)
+    with (root / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        manifest = current / "release.json"
+        old = json.loads(manifest.read_text()) if manifest.exists() else {}
+        if old and version(old["tag"]) > version(tag):
+            raise RuntimeError("Refusing to downgrade the installed alpha")
+        state = {"tag": tag, "host": host, "hashes": {n: d for n, (_, d) in files.items()}}
+        missing, conflicts = [], []
+        for name in names:
+            link = bindir / name
+            if link.is_symlink() and link.readlink() == current / name:
+                continue
+            if link.is_symlink() or link.exists():
+                conflicts.append(link)
+            missing.append(link)
+        if not args.quiet:
+            print(LOGO, flush=True)
+            print(f"Verified access to {', '.join(TOOLS)}. Selected {tag} for {host}.", flush=True)
+        for path in conflicts:
+            if not path.is_symlink() and not path.is_file():
+                raise RuntimeError(f"Cannot replace {path}. Move it aside and retry.")
+        if conflicts and not args.replace and not confirm_replace(conflicts, args.quiet):
+            return
+        refresh = (
+            args.force
+            or old != state
+            or not all(os.access(current / n, os.X_OK) for n in names)
+            or not all(matches(current / n, d) for n, d in state["hashes"].items())
+        )
+        folder = None
+        moved, linked = [], []
+        try:
+            if refresh:
+                folder = Path(tempfile.mkdtemp(prefix=tag + "-", dir=root))
+                stage(folder, files)
+                (folder / "release.json").write_text(json.dumps(state))
+            if conflicts:
+                backups = root / "backups.json"
+                saved = json.loads(backups.read_text()) if backups.exists() else {}
+                if any(p.name in saved for p in conflicts):
+                    raise RuntimeError("Prior backups exist. Move conflicting commands aside and retry.")
+                backup = Path(tempfile.mkdtemp(prefix=".ndx-backup-", dir=bindir))
+                for link in conflicts:
+                    link.rename(backup / link.name)
+                    moved.append((backup / link.name, link))
+            for link in missing:
+                link.symlink_to(current / link.name)
+                linked.append(link)
+            if folder:
+                pending = root / ".next"
+                pending.unlink(missing_ok=True)
+                pending.symlink_to(folder)
+                os.replace(pending, current)
+        except BaseException:
+            for link in linked:
+                link.unlink(missing_ok=True)
+            for src, dest in moved:
+                src.rename(dest)
+            if folder and current.resolve() != folder.resolve():
+                shutil.rmtree(folder)
+            raise
+        if conflicts:
+            saved.update({dest.name: str(src) for src, dest in moved})
+            save(backups, saved)
+        if not args.quiet:
+            if conflicts:
+                print(f"Backups in {backup}")
+            if folder:
+                print(f"Activated {folder}")
+            if missing:
+                print("Linked " + ", ".join(p.name for p in missing))
+            if str(bindir) not in os.get_exec_path():
+                print('Add to your shell profile: export PATH="$HOME/.local/bin:$PATH"')
+            print(
+                f"{tag} {host} — "
+                + (
+                    "downloaded and verified SHA-256, installed isolated Sleepi dependencies"
+                    if refresh
+                    else "already current"
+                )
+            )
+            print(f"{bindir} — {', '.join(names)}")
+            print("Uninstall with ~/.local/bin/ndx-dev-utils -rm")
+        if not args.no_services:
+            services(args, root, refresh)
+        else:
+            report(args, "Service setup skipped")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--quiet", "-q", action="store_true", help="only report errors")
+    parser.add_argument("--replace", action="store_true", help="back up conflicting commands")
+    parser.add_argument("--force", action="store_true", help="rebuild even if already current")
+    parser.add_argument("--no-services", action="store_true", help="skip user service setup")
+    parser.add_argument("-rm", "--uninstall", action="store_true", help="confirm and remove the suite")
+    os.environ["GH_PROMPT_DISABLED"] = "1"
+    try:
+        if sys.version_info < (3, 11):  # noqa: UP036 - standalone bootstrap checks the host interpreter
+            sys.exit("Python 3.11+ required")
+        args = parser.parse_args()
+        if args.uninstall:
+            uninstall(args)
+        else:
+            install(args)
+    except (EOFError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        sys.exit(f"ndx-dev-utils: {exc}")

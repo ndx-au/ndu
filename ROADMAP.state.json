@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "repository": "ndx-au/ndu",
+  "reconciled_at": "2026-12-15T02:59:39Z",
+  "roadmap_sha256": "5f741ce7d7c27d42ff8572d3705d7ee3f13d6bcf765619b119bab6357edab1ca",
+  "phases": {
+    "P00": {
+      "planned": false,
+      "complete": false,
+      "slices": [],
+      "integrated_review": false,
+      "alerts": [
+        "Missing mappings"
+      ]
+    },
+    "P01": {
+      "planned": false,
+      "complete": false,
+      "slices": [],
+      "integrated_review": false,
+      "alerts": [
+        "Missing mappings"
+      ]
+    },
+    "P02": {
+      "planned": false,
+      "complete": false,
+      "slices": [],
+      "integrated_review": false,
+      "alerts": [
+        "Missing mappings"
+      ]
+    },
+    "P03": {
+      "planned": false,
+      "complete": false,
+      "slices": [],
+      "integrated_review": false,
+      "alerts": [
+        "Missing mappings"
+      ]
+    },
+    "P04": {
+      "planned": false,
+      "complete": false,
+      "slices": [],
+      "integrated_review": false,
+      "alerts": [
+        "Missing mappings"
+      ]
+    },
+    "P05": {
+      "planned": false,
+      "complete": false,
+      "slices": [],
+      "integrated_review": false,
+      "alerts": [
+        "Missing mappings"
+      ]
+    },
+    "P06": {
+      "planned": false,
+      "complete": false,
+      "slices": [],
+      "integrated_review": false,
+      "alerts": [
+        "Missing mappings"
+      ]
+    }
+  }
+}

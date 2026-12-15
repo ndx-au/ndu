@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndu",
-  "reconciled_at": "2026-12-15T09:29:47Z",
-  "roadmap_sha256": "6d50a4816cb3103cd99feaee4c996e63cd879a6e98c9682a1061a16acc58cbd2",
+  "reconciled_at": "2026-12-15T09:32:11Z",
+  "roadmap_sha256": "fc2a99ed1ec3289dce54d5d85a4a72553ae4184b67a935e37aa8f9c80a65331a",
   "phases": {
     "P00": {
       "planned": true,
@@ -401,13 +401,67 @@
       ]
     },
     "P07": {
-      "planned": false,
+      "planned": true,
       "complete": false,
-      "slices": [],
+      "slices": [
+        {
+          "id": "P07-S01",
+          "required": true,
+          "issue": 25,
+          "url": "https://github.com/ndx-au/ndu/issues/25",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-15T09:31:17Z",
+          "evidence": [],
+          "comments": []
+        },
+        {
+          "id": "P07-S02",
+          "required": true,
+          "issue": 26,
+          "url": "https://github.com/ndx-au/ndu/issues/26",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-15T09:31:25Z",
+          "evidence": [],
+          "comments": []
+        },
+        {
+          "id": "P07-S03",
+          "required": true,
+          "issue": 27,
+          "url": "https://github.com/ndx-au/ndu/issues/27",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-15T09:31:32Z",
+          "evidence": [],
+          "comments": []
+        },
+        {
+          "id": "P07-S04",
+          "required": true,
+          "issue": 28,
+          "url": "https://github.com/ndx-au/ndu/issues/28",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-15T09:31:39Z",
+          "evidence": [],
+          "comments": []
+        },
+        {
+          "id": "P07-S05",
+          "required": true,
+          "issue": 29,
+          "url": "https://github.com/ndx-au/ndu/issues/29",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-15T09:31:50Z",
+          "evidence": [],
+          "comments": []
+        }
+      ],
       "integrated_review": false,
-      "alerts": [
-        "Missing mappings"
-      ]
+      "alerts": []
     },
     "P08": {
       "planned": false,

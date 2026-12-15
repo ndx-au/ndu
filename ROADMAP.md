@@ -1,6 +1,6 @@
 # NDU roadmap
 
-**Resume.** P01 is verified and closed ([#20](https://github.com/ndx-au/ndu/issues/20)). P02 is composed with P07 constraints; start implementation at [P02-S01](https://github.com/ndx-au/ndu/issues/11) and [P02-S02](https://github.com/ndx-au/ndu/issues/12). Keep P06 open until fleet evidence is reviewed.
+**Resume.** P01 ([#20](https://github.com/ndx-au/ndu/issues/20)) and P02 ([#24](https://github.com/ndx-au/ndu/issues/24)) are verified and closed. P07 is composed; start implementation at [P07-S01](https://github.com/ndx-au/ndu/issues/25). Keep P06 open until fleet evidence is reviewed.
 
 Plan 1.1 · [Requirements](PRD.md) · [Delivery](AGENTS.md) · [Mesh draft](protocol/README.md)
 
@@ -131,6 +131,20 @@ Short SSH polls timed out on a constrained WAN while LAN polling succeeded. A co
 **Outcome.** Define the version, optional capabilities, reset and full snapshot rules, sequence handling and monotonic age across providers. Compare persistent compact frames with bounded compression and deltas. Keep the simplest encoding that meets the budget. Reject unsupported majors and oversized decoded data. Never replay a backlog.
 
 **Exit gates.** Publish versioned vectors for 5 s sampling, three missed intervals, twelve missed intervals, exact boundaries, delayed provider data, message loss and restart. Test eight peers including one stalled and one malformed. Set a provisional target of ≤512 B/s per healthy peer in both directions combined over ten minutes at 5 s cadence. Count wire traffic including discovery, keepalives and retries. Report startup separately. Record any budget change with measured rationale.
+
+### Workslice mappings
+
+Composed at P07 entry, extending completed P02 deliverables (`#11`–`#14`, `#21`–`#24`).
+
+Earliest eligible implementation slice: [P07-S01](https://github.com/ndx-au/ndu/issues/25). [P07-S05](https://github.com/ndx-au/ndu/issues/29) is the independent phase-exit review. Implementers leave it open.
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P07-S01](https://github.com/ndx-au/ndu/issues/25) | Transport contract, encoding comparison, and budget rationale | None |
+| [P07-S02](https://github.com/ndx-au/ndu/issues/26) | Versioned compatibility vectors for all 7 P07 scenarios and Python/Rust parity | [P07-S01](https://github.com/ndx-au/ndu/issues/25) |
+| [P07-S03](https://github.com/ndx-au/ndu/issues/27) | Fail-closed rejection of unsupported majors, oversized decoded data, and backlog replay | [P07-S01](https://github.com/ndx-au/ndu/issues/25), [P07-S02](https://github.com/ndx-au/ndu/issues/26) |
+| [P07-S04](https://github.com/ndx-au/ndu/issues/28) | 8-peer 10-minute wire accounting (discovery, keepalives, retries) and startup separation | [P07-S01](https://github.com/ndx-au/ndu/issues/25), [P07-S02](https://github.com/ndx-au/ndu/issues/26), [P07-S03](https://github.com/ndx-au/ndu/issues/27) |
+| [P07-S05](https://github.com/ndx-au/ndu/issues/29) | Independent phase-exit verification of every P07 gate. Leave open for a reviewer who did not implement the phase | [P07-S01](https://github.com/ndx-au/ndu/issues/25) through [P07-S04](https://github.com/ndx-au/ndu/issues/28) |
 
 ## P08 · Constrained fleet acceptance
 

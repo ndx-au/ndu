@@ -353,8 +353,13 @@ sys.exit(0 if flag.exists() else 1)
             "XDG_RUNTIME_DIR": str(self.xdg_runtime),
             "PATH": path,
         }
+        cmd = (
+            [sys.executable, "-I", str(self.installer), *cli_args]
+            if self.installer.read_bytes()[:2] == b"#!"
+            else [str(self.installer), *cli_args]
+        )
         return subprocess.run(
-            [sys.executable, "-I", str(self.installer), *cli_args],
+            cmd,
             env=env,
             input=stdin_text,
             text=True,
@@ -1098,6 +1103,81 @@ exit 1
             finally:
                 server.shutdown()
                 server.server_close()
+
+
+class P01S04ParityAndGatesTests(unittest.TestCase):
+    def test_rust_python_parity_matrix(self):
+        repo_root = Path(__file__).resolve().parent.parent
+        with tempfile.TemporaryDirectory() as build_tmp:
+            target_dir = Path(build_tmp) / "target"
+            env = dict(os.environ, CARGO_TARGET_DIR=str(target_dir))
+            build = subprocess.run(
+                ["cargo", "build", "--manifest-path", str(repo_root / "Cargo.toml")],
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(build.returncode, 0, build.stderr)
+            rust_bin = target_dir / "debug/ndx-dev-utils"
+            self.assertTrue(rust_bin.is_file())
+
+            results = {}
+            for impl_name, installer_path in (
+                ("python", Path(__file__).with_name("ndx-dev-utils").resolve()),
+                ("rust", rust_bin),
+            ):
+                with tempfile.TemporaryDirectory() as tmp:
+                    h = SubprocessHarness(Path(tmp))
+                    h.installer = installer_path
+
+                    # 1. Clean install (missing ~/.sleepi/config.json)
+                    h.set_gh_state(tag="v0.1.0-alpha.1")
+                    r_clean = h.run()
+                    self.assertEqual(r_clean.returncode, 0, f"{impl_name} clean: {r_clean.stderr}")
+                    self.assertIn(".sleepi/config.json", r_clean.stdout)
+                    self.assertEqual(
+                        [c for c in h.ctl_calls() if "ndx-sleepi.service" in c and "start" in c],
+                        [],
+                    )
+
+                    # 2. Managed no-op (--quiet emits 0 stdout bytes)
+                    r_noop = h.run("--quiet")
+                    self.assertEqual(r_noop.returncode, 0, f"{impl_name} noop: {r_noop.stderr}")
+                    self.assertEqual(r_noop.stdout, "")
+
+                    # 3. Upgrade
+                    h.set_gh_state(tag="v0.1.0-alpha.2")
+                    r_upg = h.run("--quiet")
+                    self.assertEqual(r_upg.returncode, 0, f"{impl_name} upgrade: {r_upg.stderr}")
+                    self.assertEqual(r_upg.stdout, "")
+
+                    current = h.home / ".local/share/ndx-dev-utils/current"
+                    upg_target = current.resolve().name
+
+                    # 4. Rollback
+                    r_rb = h.run("--rollback", "--quiet")
+                    self.assertEqual(r_rb.returncode, 0, f"{impl_name} rollback: {r_rb.stderr}")
+                    self.assertEqual(r_rb.stdout, "")
+                    rb_target = current.resolve().name
+                    self.assertNotEqual(rb_target, upg_target)
+
+                    # 5. Uninstall (-rm, offline)
+                    r_rm = h.run("-rm", offline=True, stdin_text="y\n")
+                    self.assertEqual(r_rm.returncode, 0, f"{impl_name} rm: {r_rm.stderr}")
+                    self.assertFalse(current.exists())
+
+                    results[impl_name] = {
+                        "clean_rc": r_clean.returncode,
+                        "noop_rc": r_noop.returncode,
+                        "upg_rc": r_upg.returncode,
+                        "rb_rc": r_rb.returncode,
+                        "rm_rc": r_rm.returncode,
+                        "sleepi_starts": len([c for c in h.ctl_calls() if "ndx-sleepi.service" in c and "start" in c]),
+                        "upg_prefix": upg_target.split("-")[0],
+                        "rb_prefix": rb_target.split("-")[0],
+                    }
+
+            self.assertEqual(results["rust"], results["python"])
 
 
 if __name__ == "__main__":

@@ -231,7 +231,12 @@ def check(report):
         require(prior and after and not any(down + 1000 <= row["received_ms"] < restored for row in impaired["samples"]),
                 "missing packaged recovery or impaired delivery during outage")
         limit = load_limits()["reconnect_cap_ms"] + 2 * CADENCE_MS
-        require(after[0]["received_ms"] - restored <= limit, "packaged recovery exceeded reconnect bound")
+        recovery = after[0]["received_ms"] - restored
+        require(recovery <= limit and report["recovery_ms"] == recovery,
+                "packaged recovery exceeded reconnect bound or report mismatch")
+        elapsed_samples = (after[0]["received_ms"] - prior[-1]["received_ms"]) // CADENCE_MS
+        require(after[0]["sequence"] - prior[-1]["sequence"] >= elapsed_samples - 2,
+                "packaged recovery replayed an older snapshot")
         during = [row["received_ms"] for row in healthy["samples"] if down <= row["received_ms"] < restored]
         require(during and max(b - a for a, b in zip([down, *during], [*during, restored])) <= 15_000,
                 "healthy packaged viewer stopped advancing")
@@ -319,7 +324,7 @@ def observe(args):
         steady_discovery = dict(discovery - Counter(startup_discovery))
         cpu_end = process_snapshot(daemon.pid)[0] if active else None
         if active:
-            manage("stop")
+            subprocess.run([args.meshd, "stop"], env=env, timeout=3, check=True, capture_output=True)
             require(daemon.wait(timeout=5) == 0, "installed daemon failed to stop")
         for tool, viewer in viewers.items():
             samples = viewer.samples
@@ -337,6 +342,7 @@ def observe(args):
         "evidence": "isolated-packaged-process", "profile": args.profile, "settings": settings,
         "seed": args.seed, "elapsed_ms": elapsed, "cadence_ms": CADENCE_MS,
         "meshd_sha256": daemon_hash, "signed_manifest_sha256": digest(args.manifest),
+        "meshd_version": manifest["meshd"]["version"], "release_tag": manifest["tag"],
         "viewer_sha256": digest(ROOT / "fleet_fixture.py"), "fixture_before": hashes,
         "fixture_after": {path.name: digest(path) for path in data.iterdir()},
         "startup_interfaces": delta(initial, iface_start), "steady_interfaces": delta(iface_start, iface_end),
@@ -346,6 +352,12 @@ def observe(args):
         "pending_workers": int(active and daemon.poll() is None),
         "residual_endpoints": sorted(str(path.relative_to(args.runtime)) for path in args.runtime.glob("ndu/*.sock")),
     }
+    if args.profile == "constrained":
+        outage = settings["outage"]
+        restored = outage["start_ms"] + outage["duration_ms"]
+        first = next((row["received_ms"] for row in report_viewers["ops-man"]["samples"]
+                      if row["received_ms"] >= restored), None)
+        report["recovery_ms"] = None if first is None else first - restored
     check(report)
     return report
 

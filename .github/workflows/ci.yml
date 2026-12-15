@@ -14,5 +14,7 @@ jobs:
       - run: sh -n install.sh && shellcheck install.sh
       - run: python3 -B scripts/test_dev_utils.py
       - run: find protocol -name 'test_*.py' -print0 | sort -z | xargs -r -0 -n1 python3 -B
+        env:
+          NDU_TEST_SUDO_UNSHARE: "1"
       - name: Show assigned runner
         run: echo "Running on $RUNNER_NAME ($RUNNER_OS/$RUNNER_ARCH)"

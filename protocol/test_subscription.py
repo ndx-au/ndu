@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -225,8 +226,40 @@ class SubscriptionTests(unittest.TestCase):
         self.assertEqual(proc.stderr, b"reason=malformed\n")
 
     def test_unshare_no_network_succeeds(self) -> None:
+        # The hosted runner restricts unprivileged user namespaces. Create only
+        # the network namespace with sudo and drop privileges before Python runs.
+        if os.environ.get("NDU_TEST_SUDO_UNSHARE") == "1":
+            uid, gid = os.getuid(), os.getgid()
+            isolate = [
+                "sudo", "-n", "unshare", "--net", "--",
+                "setpriv", "--reuid", str(uid), "--regid", str(gid),
+                "--clear-groups", "--no-new-privs", "--",
+            ]
+        else:
+            uid, gid = 0, 0  # Mapped to the calling user and group.
+            isolate = ["unshare", "--map-root-user", "--net", "--"]
+
+        run_isolated = """
+import os
+import sys
+
+if os.readlink('/proc/self/ns/net') == sys.argv[1]:
+    sys.exit('network namespace was not replaced')
+if (os.geteuid(), os.getegid()) != (int(sys.argv[2]), int(sys.argv[3])):
+    sys.exit('unexpected negotiator credentials')
+os.execv(sys.executable, [sys.executable, '-B', *sys.argv[4:]])
+"""
+        command = [
+            sys.executable, "-B", "-c", run_isolated,
+            os.readlink("/proc/self/ns/net"), str(uid), str(gid),
+            str(NEGOTIATE), str(SUB_EXAMPLE_PATH),
+        ]
+        control = subprocess.run(command, capture_output=True, check=False)
+        self.assertEqual(control.returncode, 1)
+        self.assertEqual(control.stderr, b"network namespace was not replaced\n")
+        self.assertEqual(control.stdout, b"")
         proc = subprocess.run(
-            ["unshare", "-r", "-n", sys.executable, "-B", str(NEGOTIATE), str(SUB_EXAMPLE_PATH)],
+            [*isolate, *command],
             capture_output=True,
             check=False,
         )

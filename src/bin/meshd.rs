@@ -1,5 +1,7 @@
 #[path = "meshd/dial.rs"]
 mod dial;
+#[path = "meshd/ingress.rs"]
+mod ingress;
 #[path = "meshd/local.rs"]
 mod local;
 #[path = "meshd/management.rs"]
@@ -94,6 +96,11 @@ fn run(args: &[std::ffi::OsString]) -> io::Result<()> {
                     }
                 }
             }
+        } else if flag == "--resource-cop-ingress" && options.resource_cop_ingress.is_none() {
+            if let Some(value) = args.next() {
+                options.resource_cop_ingress = Some(PathBuf::from(value));
+                continue;
+            }
         } else if flag == "--fixture-dir" && options.fixtures.is_none() {
             options.fixtures = args.next().map(PathBuf::from);
             if options.fixtures.is_some() {
@@ -133,7 +140,7 @@ fn run(args: &[std::ffi::OsString]) -> io::Result<()> {
 fn usage() -> io::Result<()> {
     println!("Usage: meshd <run|enable|disable|status|peers|stop>");
     println!(
-        "       meshd run [--listen IFACE=IP:PORT] [--lan] [--tailnet-directory [IFACE=]IP:PORT] [--fixture-dir DIR] [--fixture-interval-ms N]"
+        "       meshd run [--listen IFACE=IP:PORT] [--lan] [--tailnet-directory [IFACE=]IP:PORT] [--fixture-dir DIR] [--fixture-interval-ms N] [--resource-cop-ingress PATH]"
     );
     println!("Local Mesh v1 participation is off until explicitly started.");
     Ok(())

@@ -1,3 +1,4 @@
+use super::ingress::Ingress;
 use super::management;
 use super::network::{Network, Selection};
 use super::sampler::{Sampler, Snapshot, PROVIDERS};
@@ -36,7 +37,7 @@ pub fn owner() -> libc::uid_t {
     unsafe { libc::geteuid() }
 }
 
-fn check_dir(path: &Path) -> io::Result<()> {
+pub(super) fn check_dir(path: &Path) -> io::Result<()> {
     let metadata = fs::symlink_metadata(path)?;
     if !metadata.is_dir() || metadata.uid() != owner() || metadata.mode() & 0o7777 != 0o700 {
         return Err(io::Error::other(
@@ -46,9 +47,9 @@ fn check_dir(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-struct Endpoint {
-    path: PathBuf,
-    identity: (u64, u64),
+pub(super) struct Endpoint {
+    pub(super) path: PathBuf,
+    pub(super) identity: (u64, u64),
 }
 
 impl Drop for Endpoint {
@@ -244,6 +245,7 @@ extern "C" fn shutdown(_: libc::c_int) {
 
 pub struct Options {
     pub fixtures: Option<PathBuf>,
+    pub resource_cop_ingress: Option<PathBuf>,
     pub interval: Duration,
     pub persistent: bool,
     pub network: Vec<Selection>,
@@ -255,6 +257,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             fixtures: None,
+            resource_cop_ingress: None,
             interval: Duration::from_secs(5),
             persistent: false,
             network: Vec::new(),
@@ -539,6 +542,23 @@ pub fn serve(options: Options) -> io::Result<()> {
         }
         libc::umask(0o077);
     }
+    let mut ingress = if let Some(path) = options.resource_cop_ingress {
+        if let Some(fixtures) = &options.fixtures {
+            match fs::symlink_metadata(fixtures.join("resource-cop.json")) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+                Ok(_) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "Resource Cop fixture and live ingress cannot be combined",
+                    ))
+                }
+            }
+        }
+        Some(Ingress::bind(path)?)
+    } else {
+        None
+    };
     let instance = Instance::bind()?;
     let mut clients: Vec<Client> = Vec::new();
     let mut sampler = Sampler::new(options.fixtures, options.interval)?;
@@ -554,7 +574,7 @@ pub fn serve(options: Options) -> io::Result<()> {
     };
     let mut ephemeral_deadline = None;
     while !STOP.load(Ordering::Relaxed) {
-        let mut fds = Vec::with_capacity(clients.len() + 2);
+        let mut fds = Vec::with_capacity(clients.len() + 3);
         let management_count = clients
             .iter()
             .filter(|client| client.management.is_some())
@@ -582,12 +602,18 @@ pub fn serve(options: Options) -> io::Result<()> {
             },
             revents: 0,
         }));
+        if let Some(ingress) = &ingress {
+            fds.push(ingress.poll_fd());
+        }
         // SAFETY: fds lives throughout poll and contains nfds initialized entries.
         let ready = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, 20) };
         if ready < 0 && io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
             return Err(io::Error::last_os_error());
         }
         let now = Instant::now();
+        if let Some(ingress) = &mut ingress {
+            ingress.step(now);
+        }
         if let Some(network) = network.as_mut() {
             network.update(now);
         }
@@ -623,7 +649,7 @@ pub fn serve(options: Options) -> io::Result<()> {
             ephemeral_deadline = Some(now + EPHEMERAL_GRACE);
         }
         if local_viewers || network_viewers {
-            sampler.tick(now);
+            sampler.tick(now, ingress.as_ref());
             if let Some(snapshot) = &sampler.latest {
                 clients.retain_mut(|client| client.publish(snapshot, now).unwrap_or(false));
             }

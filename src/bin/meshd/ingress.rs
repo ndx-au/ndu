@@ -1,0 +1,340 @@
+//! Private producer contract pinned to Resource Cop 0358205.
+use super::local::{check_dir, same_user, Endpoint};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::fs;
+use std::io::{self, BufRead, BufReader};
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+const LIMIT: usize = 16 * 1024;
+const IDLE: Duration = Duration::from_secs(30);
+const FRAME_TIMEOUT: Duration = Duration::from_secs(2);
+const CONNECTION_LIMIT: Duration = Duration::from_secs(120);
+const EXPIRY_MS: u64 = 60_000;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Envelope {
+    version: u32,
+    peer: String,
+    session: String,
+    seq: u64,
+    providers: Providers,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Providers {
+    #[serde(rename = "resource-cop")]
+    resource_cop: Sample,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Sample {
+    // The wire key is mandatory, but a producer can explicitly report null.
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    age_ms: Option<u64>,
+    pressure: Pressure,
+    #[serde(rename = "governor_level")]
+    _governor: Governor,
+    #[serde(rename = "capacity")]
+    _capacity: Capacity,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Pressure {
+    BelowAdvisory,
+    Advisory,
+    Containment,
+    Emergency,
+    Unknown,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Governor {
+    L0Healthy,
+    L1Advisory,
+    L2Containment,
+    L3SurgicalEmergency,
+    Unknown,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Capacity {
+    #[serde(rename = "ram")]
+    _ram: Headroom,
+    #[serde(rename = "disk")]
+    _disk: Headroom,
+    #[serde(rename = "build_slots")]
+    _build_slots: BuildSlots,
+    #[serde(rename = "startup_slot")]
+    _startup_slot: StartupSlot,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Headroom {
+    Ample,
+    Moderate,
+    Low,
+    Critical,
+    Unknown,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum BuildSlots {
+    Available,
+    Constrained,
+    Exhausted,
+    Unknown,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum StartupSlot {
+    Available,
+    Busy,
+    Unknown,
+}
+
+#[derive(Default)]
+struct Latest(Option<(Envelope, Instant)>);
+
+impl Latest {
+    fn ingest(&mut self, line: &[u8], now: Instant) -> bool {
+        let Ok(next) = serde_json::from_slice::<Envelope>(line) else {
+            return false;
+        };
+        if next.version != 1 || !uuid(&next.peer) || !uuid(&next.session) {
+            return false;
+        }
+        if self.0.as_ref().is_some_and(|(previous, _)| {
+            previous.session == next.session
+                && (previous.peer != next.peer || previous.seq >= next.seq)
+        }) {
+            return false;
+        }
+        self.0 = Some((next, now));
+        true
+    }
+
+    fn project(&self, now: Instant) -> Option<Value> {
+        let (envelope, receipt) = self.0.as_ref()?;
+        let sample = &envelope.providers.resource_cop;
+        let elapsed = now.saturating_duration_since(*receipt).as_millis();
+        let age = u128::from(sample.age_ms?) + elapsed;
+        if age > u128::from(EXPIRY_MS) {
+            return None;
+        }
+        let mut view = json!({"age_ms": age as u64});
+        if matches!(sample.pressure, Pressure::BelowAdvisory) {
+            view["pressure"] = json!("normal");
+        }
+        Some(view)
+    }
+}
+
+fn uuid(value: &str) -> bool {
+    value.len() == 36
+        && value.bytes().enumerate().all(|(index, byte)| {
+            if matches!(index, 8 | 13 | 18 | 23) {
+                byte == b'-'
+            } else {
+                matches!(byte, b'0'..=b'9' | b'a'..=b'f')
+            }
+        })
+}
+
+struct Producer {
+    stream: BufReader<UnixStream>,
+    input: Vec<u8>,
+    connected: Instant,
+    activity: Instant,
+    partial: Option<Instant>,
+}
+
+impl Producer {
+    fn step(&mut self, now: Instant, latest: &mut Latest) -> bool {
+        if now >= self.connected + CONNECTION_LIMIT
+            || now >= self.activity + IDLE
+            || self
+                .partial
+                .is_some_and(|start| now >= start + FRAME_TIMEOUT)
+        {
+            return false;
+        }
+        let chunk = match self.stream.fill_buf() {
+            Ok([]) => return false,
+            Ok(chunk) => chunk,
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => return true,
+            Err(_) => return false,
+        };
+        let newline = chunk.iter().position(|byte| *byte == b'\n');
+        let count = newline.unwrap_or(chunk.len());
+        if self.input.len() + count > LIMIT {
+            return false;
+        }
+        self.input.extend_from_slice(&chunk[..count]);
+        self.stream.consume(count + usize::from(newline.is_some()));
+        self.activity = now;
+        if newline.is_some() {
+            latest.ingest(&self.input, now);
+            self.input.clear();
+            self.partial = None;
+        } else {
+            self.partial.get_or_insert(now);
+        }
+        true
+    }
+}
+
+pub struct Ingress {
+    listener: UnixListener,
+    _endpoint: Endpoint,
+    producer: Option<Producer>,
+    latest: Latest,
+}
+
+impl Ingress {
+    pub fn bind(path: PathBuf) -> io::Result<Self> {
+        let invalid_path = || {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid Resource Cop ingress path",
+            )
+        };
+        if !path.is_absolute() || path.file_name().is_none() {
+            return Err(invalid_path());
+        }
+        check_dir(path.parent().ok_or_else(invalid_path)?)?;
+        // Unlike the instance sockets, the producer path is operator supplied
+        // and might belong to another service. Never reclaim an occupied path.
+        let listener = UnixListener::bind(&path)?;
+        let metadata = fs::symlink_metadata(&path)?;
+        let identity = (metadata.dev(), metadata.ino());
+        let endpoint = Endpoint { path, identity };
+        fs::set_permissions(&endpoint.path, fs::Permissions::from_mode(0o600))?;
+        listener.set_nonblocking(true)?;
+        Ok(Self {
+            listener,
+            _endpoint: endpoint,
+            producer: None,
+            latest: Latest::default(),
+        })
+    }
+
+    pub fn poll_fd(&self) -> libc::pollfd {
+        let file = match &self.producer {
+            Some(producer) => producer.stream.get_ref().as_raw_fd(),
+            None => self.listener.as_raw_fd(),
+        };
+        libc::pollfd {
+            fd: file,
+            events: libc::POLLIN,
+            revents: 0,
+        }
+    }
+
+    pub fn step(&mut self, now: Instant) {
+        if let Some(producer) = &mut self.producer {
+            if !producer.step(now, &mut self.latest) {
+                self.producer = None;
+            }
+        } else if let Ok((stream, _)) = self.listener.accept() {
+            if same_user(&stream) && stream.set_nonblocking(true).is_ok() {
+                self.producer = Some(Producer {
+                    stream: BufReader::with_capacity(4096, stream),
+                    input: Vec::with_capacity(LIMIT),
+                    connected: now,
+                    activity: now,
+                    partial: None,
+                });
+            }
+        }
+    }
+
+    pub fn project(&self, now: Instant) -> Option<Value> {
+        self.latest.project(now)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(sequence: u64, age: Value, pressure: &str) -> Value {
+        json!({
+            "version": 1,
+            "peer": "11111111-1111-1111-1111-111111111111",
+            "session": "22222222-2222-2222-2222-222222222222",
+            "seq": sequence,
+            "providers": {"resource-cop": {
+                "age_ms": age,
+                "pressure": pressure,
+                "governor_level": "l0_healthy",
+                "capacity": {
+                    "ram": "ample", "disk": "low", "build_slots": "available",
+                    "startup_slot": "busy"
+                }
+            }}
+        })
+    }
+
+    #[test]
+    fn replay_does_not_refresh_age_and_public_projection_is_allowlisted() {
+        let mut latest = Latest::default();
+        let now = Instant::now();
+        let initial = sample(2, json!(59_998), "below_advisory");
+        assert!(latest.ingest(initial.to_string().as_bytes(), now));
+        let later = now + Duration::from_millis(2);
+        assert!(!latest.ingest(initial.to_string().as_bytes(), later));
+        assert!(!latest.ingest(
+            sample(1, json!(0), "below_advisory").to_string().as_bytes(),
+            later
+        ));
+        assert_eq!(
+            latest.project(later),
+            Some(json!({"age_ms": 60_000, "pressure": "normal"}))
+        );
+        assert_eq!(latest.project(later + Duration::from_millis(1)), None);
+        let mut restart = sample(0, json!(2), "advisory");
+        restart["session"] = json!("33333333-3333-3333-3333-333333333333");
+        assert!(latest.ingest(restart.to_string().as_bytes(), later));
+        assert_eq!(latest.project(later), Some(json!({"age_ms": 2})));
+        restart["seq"] = json!(1);
+        restart["providers"]["resource-cop"]["age_ms"] = Value::Null;
+        assert!(latest.ingest(restart.to_string().as_bytes(), later));
+        assert_eq!(latest.project(later), None);
+    }
+
+    #[test]
+    fn rejects_any_unknown_duplicate_incomplete_or_invalid_metadata() {
+        let mut latest = Latest::default();
+        let now = Instant::now();
+        let initial = sample(2, json!(5), "below_advisory").to_string();
+        for bad in [
+            initial.replace(r#""version":1"#, r#""version":1,"version":1"#),
+            initial.replace(r#""version":1"#, r#""version":2"#),
+            initial.replace(r#""age_ms":5,"#, ""),
+            initial.replace(r#""age_ms":5"#, r#""age_ms":5,"age_ms":5"#),
+            initial.replace(r#""age_ms":5"#, r#""age_ms":5,"host":"private""#),
+            initial.replace("11111111-1111-1111-1111-111111111111", "not-a-uuid"),
+            initial.replace("l0_healthy", "fake"),
+            initial.replace("below_advisory", "normal"),
+            initial.replace(r#""startup_slot":"busy""#, r#""startup_slot":"ample""#),
+            r#"{"command":"stop"}"#.into(),
+        ] {
+            assert!(!latest.ingest(bad.as_bytes(), now), "accepted {bad}");
+            assert!(latest.0.is_none());
+        }
+    }
+}

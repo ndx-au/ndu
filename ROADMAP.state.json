@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndu",
-  "reconciled_at": "2026-12-15T22:17:15Z",
+  "reconciled_at": "2026-12-15T22:36:00Z",
   "roadmap_sha256": "4f3f20ad19e5acd7017dee3e440dd1f7ec5835b33e676091fb22e70ef0d095f4",
   "phases": {
     "P00": {
@@ -1115,22 +1115,30 @@
           "required": true,
           "issue": 75,
           "url": "https://github.com/ndx-au/ndu/issues/75",
-          "state": "open",
-          "state_reason": null,
-          "updated_at": "2026-12-15T22:15:47Z",
-          "evidence": [],
-          "comments": []
+          "state": "closed",
+          "state_reason": "completed",
+          "updated_at": "2026-12-15T22:35:52Z",
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/75#issuecomment-7752127844"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/75#issuecomment-7752127844"
+          ]
         },
         {
           "id": "P09-S02",
           "required": true,
           "issue": 76,
           "url": "https://github.com/ndx-au/ndu/issues/76",
-          "state": "open",
-          "state_reason": null,
-          "updated_at": "2026-12-15T22:16:15Z",
-          "evidence": [],
-          "comments": []
+          "state": "closed",
+          "state_reason": "completed",
+          "updated_at": "2026-12-15T22:35:55Z",
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/76#issuecomment-7752129131"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/76#issuecomment-7752129131"
+          ]
         },
         {
           "id": "P09-S03",
@@ -1139,9 +1147,11 @@
           "url": "https://github.com/ndx-au/ndu/issues/77",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-15T22:16:17Z",
+          "updated_at": "2026-12-15T22:35:57Z",
           "evidence": [],
-          "comments": []
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/77#issuecomment-7752130474"
+          ]
         }
       ],
       "integrated_review": false,

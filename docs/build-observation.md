@@ -2,15 +2,28 @@
 
 This is a private operator procedure for approved development workloads. The standalone [ndu-build worker](https://github.com/ndx-au/ndu-build/tree/536ace8) serializes cooperating Cargo calls on a single host. It does not provide upload, delegation or a scheduler. Keep private builds on approved private workers. Never use its public CI to process suite snapshots.
 
-## Protect the existing trial
+## Admit work when the worker is ready
 
-1. Check [Resource Cop #70](https://github.com/ndx-au/resource-cop/issues/70) and [#64](https://github.com/ndx-au/resource-cop/issues/64). Confirm actual start and end times and preserve the uninterrupted idle CPU and 24-hour memory evidence before admitting builds. An open issue alone cannot establish collector status. If the measurement is active or uncertain, wait.
-2. Confirm verified SSH host identity, current operator approval and the approved worker setup. Keep provisioning, service changes and dependencies in the infrastructure pipeline. Do not install during a measurement or restart the seven-day trial. Exclude any conflicting field windows.
-3. Use a reviewed source revision, pinned toolchain, locked dependencies and separate output directories on the worker. Give cooperating jobs the same absolute lock path and a single writer for each worktree. Check available memory and disk before admission. One Cargo job does not constrain test threads or linker memory. Defer when capacity is uncertain.
+Check [the operator record](https://github.com/ndx-au/resource-cop/issues/70) and preserve prior observations. Start approved jobs as soon as capacity permits. A short idle baseline helps compare overhead. Elapsed idle time cannot qualify a busy worker or hold up a build. Long observations remain optional.
 
-## Observe real work
+Confirm verified SSH identity, approval and the worker setup. Keep provisioning and service changes in the infrastructure pipeline. Preserve active collectors and protections. Label busy samples separately in any overlapping study.
 
-Take a short pre-build sample, run one requested job, then sample recovery. Record UTC times, revision, tool versions, task, cold or warm cache, duration, exit status and any observer overhead. Keep raw evidence private. Distinguish busy observations from controlled tests.
+Use a reviewed revision, pinned toolchain, locked dependencies and isolated output directories. Give cooperating jobs the same absolute lock path and a single writer for each worktree. Check memory and disk before admission. Limit test threads separately from Cargo build parallelism.
+
+## Qualify a real build cycle
+
+For [Resource Cop #64](https://github.com/ndx-au/resource-cop/issues/64), collect the following evidence together.
+
+1. Sample baseline CPU, RSS plus swap, pressure and the worker cgroup's cumulative write bytes. Record daemon identity and active protections.
+2. From an empty target directory, run `ndu-build build`, then `ndu-build test` twice using the same target. Require successful compilation, passing tests and a warm repeat. Keep timestamps, versions, status and logs for each job.
+3. During compilation, submit `ndu-build check` from a separate checkout sharing the worker lock. Verify busy status and exit 75 without a second compile.
+4. Match Resource Cop's write deltas for that cgroup to the kernel counter change from baseline. Keep the cgroup and collector alive through deferred writeback. Capture a fresh frame after writes settle and verify recovery against the provider's memory and overhead budgets. Reject missing attribution, stale or dropped samples, unexplained byte discrepancies, daemon restarts or changed protections. Retain incomplete runs for diagnosis.
+
+## Capture field activity
+
+For [Resource Cop #65](https://github.com/ndx-au/resource-cop/issues/65), pair normal quiet periods with recurring activity on an opted-in host. Align process or service CPU, I/O, pressure and recovery with the symptom. Add temperatures or fan readings when available. Note competing explanations and observer overhead. Keep field observations independent of compile results. An uneventful window supplies baseline data only.
+
+## Observe other tools during the same jobs
 
 | Observer | During the job | Evidence boundary |
 | --- | --- | --- |

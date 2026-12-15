@@ -12,6 +12,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -1178,6 +1179,33 @@ class P01S04ParityAndGatesTests(unittest.TestCase):
                     }
 
             self.assertEqual(results["rust"], results["python"])
+
+
+class P05BrandingTests(unittest.TestCase):
+    assets = Path(__file__).resolve().parent.parent / "branding/v1"
+
+    def assert_mark(self, mark, width, glyph):
+        self.assertTrue(mark.endswith("\n"))
+        self.assertLessEqual(set(mark), set(" \n" + glyph))
+        self.assertIn(glyph, mark)
+        self.assertEqual(max(
+            sum(2 if unicodedata.east_asian_width(c) in {"W", "F"} else 1 for c in row)
+            for row in mark.splitlines()
+        ), width)
+
+    def test_versioned_mark_cell_width_and_controls(self):
+        for width in (24, 48, 80):
+            with self.subTest(width=width):
+                ascii_mark = (self.assets / f"{width}-ascii.txt").read_text(encoding="ascii")
+                unicode_mark = (self.assets / f"{width}-unicode.txt").read_text(encoding="utf-8")
+                self.assert_mark(ascii_mark, width, "#")
+                self.assert_mark(unicode_mark, width, "█")
+                self.assertEqual(unicode_mark, ascii_mark.replace("#", "█"))
+
+                with self.assertRaises(AssertionError):
+                    self.assert_mark("#" * (width + 1) + "\n" + ascii_mark, width, "#")
+                with self.assertRaises(AssertionError):
+                    self.assert_mark(ascii_mark.replace("#", "\x1b", 1), width, "#")
 
 
 if __name__ == "__main__":

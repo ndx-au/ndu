@@ -131,6 +131,17 @@ Use the daemon entry points on isolated processes and controlled networks with f
 
 **Exit gates.** Snapshot narrow, wide, no-color, redirected and quiet output. Check all manual links against published versions. Reject control sequences or decorative bytes in machine output.
 
+### Workslice mappings
+
+P05 can proceed independently. Start with [P05-S01](https://github.com/ndx-au/ndu/issues/30) for the terminal assets and [P05-S03](https://github.com/ndx-au/ndu/issues/32) for suite documentation and versioned link qualification. Neon owns published wiki changes. Implementers leave the independent gate open.
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P05-S01](https://github.com/ndx-au/ndu/issues/30) | Versioned 24-, 48- and 80-cell ASCII and Unicode terminal marks, width checks and provenance | None |
+| [P05-S02](https://github.com/ndx-au/ndu/issues/31) | Rust and Python installer branding, terminal snapshots, consent ordering and clean machine output | [P05-S01](https://github.com/ndx-au/ndu/issues/30) |
+| [P05-S03](https://github.com/ndx-au/ndu/issues/32) | Shared CLI conventions, suite manual navigation and verification against published versions | None |
+| [P05-S04](https://github.com/ndx-au/ndu/issues/37) | Independent verification of all P05 exit gates | [P05-S01](https://github.com/ndx-au/ndu/issues/30) through [P05-S03](https://github.com/ndx-au/ndu/issues/32) |
+
 ## P06 · Coordinated public beta
 
 **M0 entry.** P00–P05 plus independent sibling beta evidence.

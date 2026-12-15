@@ -1,0 +1,407 @@
+use ed25519_dalek::{Signer, SigningKey};
+use ndx_dev_utils::manifest::{
+    canonical_signing_bytes, sha256_file, ActiveManifest, MeshDaemonInfo, SignatureInfo,
+    SignedManifest, TargetArtifact,
+};
+use ndx_dev_utils::updater::target_host;
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+const UPDATER: &str = env!("CARGO_BIN_EXE_ndx-dev-utils");
+const MESHD: &str = env!("CARGO_BIN_EXE_meshd");
+const SOURCE: &str = env!("CARGO_MANIFEST_DIR");
+
+struct Fixture {
+    root: PathBuf,
+    home: PathBuf,
+    runtime: PathBuf,
+    stubs: PathBuf,
+    log: PathBuf,
+}
+
+impl Fixture {
+    fn new(label: &str) -> Self {
+        let root = std::env::temp_dir().join(format!("p04-{}-{label}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let home = root.join("home");
+        let runtime = root.join("run");
+        let stubs = root.join("bin");
+        let log = root.join("manager.log");
+        for path in [&home, &runtime, &stubs] {
+            fs::create_dir(path).unwrap();
+        }
+        fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
+        script(
+            &stubs.join("systemctl"),
+            "printf '%s\\n' \"$*\" >> \"$P04_MANAGER_LOG\"",
+        );
+        script(
+            &stubs.join("launchctl"),
+            "printf '%s\\n' \"$*\" >> \"$P04_MANAGER_LOG\"",
+        );
+        script(
+            &stubs.join("gh"),
+            "printf 'unauthorized gh\\n' >> \"$P04_MANAGER_LOG\"; exit 99",
+        );
+        script(&stubs.join("uv"), "case $1 in\n  venv) mkdir -p \"$5/bin\"; cp /bin/true \"$5/bin/python\" ;;\n  pip) cp /bin/true \"${5%/*}/sleepi\" ;;\n  *) exit 99 ;;\nesac");
+        Self {
+            root,
+            home,
+            runtime,
+            stubs,
+            log,
+        }
+    }
+
+    fn installed(&self, name: &str) -> PathBuf {
+        self.home.join(".local/bin").join(name)
+    }
+
+    fn current(&self) -> PathBuf {
+        self.home.join(".local/share/ndx-dev-utils/current")
+    }
+
+    fn command(&self, program: impl AsRef<Path>) -> Command {
+        let mut command = Command::new(program.as_ref());
+        command
+            .env_clear()
+            .env("PATH", format!("{}:/usr/bin:/bin", self.stubs.display()))
+            .env("HOME", &self.home)
+            .env("XDG_RUNTIME_DIR", &self.runtime)
+            .env("XDG_CONFIG_HOME", self.home.join(".config"))
+            .env("P04_MANAGER_LOG", &self.log);
+        command
+    }
+
+    fn write_release(&self, name: &str, version: &str, bundle: Bundle) -> PathBuf {
+        let release = self.root.join(name);
+        fs::create_dir(&release).unwrap();
+        let host = target_host().unwrap();
+        let mut manifest: SignedManifest = serde_json::from_str(include_str!(
+            "../scripts/fixtures/p01-synthetic-release.json"
+        ))
+        .unwrap();
+        manifest.tag = Some(format!("v{version}"));
+        manifest.installer.version = version.into();
+        manifest.installer.compatible_range = None;
+        manifest.installer.targets = Some(BTreeMap::from([(
+            host.clone(),
+            artifact(Path::new(UPDATER), format!("ndx-dev-utils-{host}")),
+        )]));
+        for (tool, files) in [
+            ("resource-cop", &["rcop"][..]),
+            ("ops-mon", &["ops-mon"][..]),
+            ("ops-man", &["ops-man"][..]),
+        ] {
+            let mut hashes = BTreeMap::new();
+            for file in files {
+                let path = release.join(file);
+                fs::write(&path, b"stub sibling artifact").unwrap();
+                hashes.insert((*file).into(), sha256_file(&path).unwrap());
+            }
+            manifest.tools.get_mut(tool).unwrap().targets =
+                Some(BTreeMap::from([(host.clone(), hashes)]));
+        }
+        let wheel = release.join("sleepi-0.2.3-py3-none-any.whl");
+        fs::write(&wheel, b"stub wheel handled by fixture uv").unwrap();
+        let sleepi = manifest.tools.get_mut("sleepi").unwrap();
+        sleepi.sha256 = Some(sha256_file(&wheel).unwrap());
+
+        if !matches!(bundle, Bundle::Absent) {
+            let target = if matches!(bundle, Bundle::ForeignTarget) {
+                if host == "linux-x86_64" {
+                    "darwin-aarch64".into()
+                } else {
+                    "linux-x86_64".into()
+                }
+            } else {
+                host
+            };
+            let asset = format!("meshd-{target}");
+            let package = self.root.join("package");
+            let path = package.join(&asset);
+            let descriptor: Value =
+                serde_json::from_slice(&fs::read(package.join("packaging-manifest.json")).unwrap())
+                    .unwrap();
+            let mut entry = artifact(Path::new(MESHD), asset);
+            if !matches!(bundle, Bundle::ForeignTarget) {
+                assert_eq!(descriptor["meshd"]["version"], env!("CARGO_PKG_VERSION"));
+                assert_eq!(
+                    descriptor["meshd"]["targets"][&target]["sha256"],
+                    entry.sha256
+                );
+            }
+            entry.url = Some(format!("file://{}", path.display()));
+            if matches!(bundle, Bundle::BadDigest) {
+                entry.sha256 = format!("sha256:{}", "f".repeat(64));
+            }
+            manifest.meshd = Some(MeshDaemonInfo {
+                version: version.into(),
+                targets: BTreeMap::from([(target, entry)]),
+            });
+        }
+        let key = SigningKey::from_bytes(&[41; 32]);
+        manifest.signature = Some(SignatureInfo {
+            algorithm: "ed25519".into(),
+            key_id: "p04-fixture".into(),
+            public_key: hex::encode(key.verifying_key().to_bytes()),
+            sig: hex::encode(
+                key.sign(&canonical_signing_bytes(&manifest).unwrap())
+                    .to_bytes(),
+            ),
+        });
+        fs::write(
+            release.join("manifest.json"),
+            serde_json::to_vec(&manifest).unwrap(),
+        )
+        .unwrap();
+        release
+    }
+
+    fn package(&self) -> PathBuf {
+        let dest = self.root.join("package");
+        let result = self
+            .command(Path::new(SOURCE).join("scripts/package-release.sh"))
+            .arg(&dest)
+            .env("NDU_PREBUILT_BIN", UPDATER)
+            .env("NDU_PREBUILT_MESHD", MESHD)
+            .output()
+            .unwrap();
+        success(result);
+        dest
+    }
+
+    fn install(&self, release: &Path, additional: &[&str]) -> Output {
+        let public_key = hex::encode(SigningKey::from_bytes(&[41; 32]).verifying_key().to_bytes());
+        self.command(UPDATER)
+            .current_dir(release)
+            .args([
+                "--no-services",
+                "--manifest",
+                "manifest.json",
+                "--pinned-key",
+                &public_key,
+            ])
+            .args(additional)
+            .output()
+            .unwrap()
+    }
+
+    fn uninstall(&self) -> Output {
+        let mut command = self
+            .command(UPDATER)
+            .arg("--uninstall")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        command.stdin.take().unwrap().write_all(b"yes\n").unwrap();
+        command.wait_with_output().unwrap()
+    }
+
+    fn linked_mesh_version(&self) -> String {
+        let manifest: ActiveManifest =
+            serde_json::from_slice(&fs::read(self.current().join("release.json")).unwrap())
+                .unwrap();
+        let mesh = manifest.meshd.unwrap();
+        assert_eq!(
+            fs::read_link(self.installed("meshd")).unwrap(),
+            self.current().join("meshd")
+        );
+        assert_eq!(sha256_file(&self.installed("meshd")).unwrap(), mesh.digest);
+        mesh.version
+    }
+
+    fn quiet_mesh(&self) {
+        let report: Value = serde_json::from_slice(
+            &success(
+                self.command(self.installed("meshd"))
+                    .args(["status", "--json"])
+                    .output()
+                    .unwrap(),
+            )
+            .stdout,
+        )
+        .unwrap();
+        assert_eq!(report["state"], "disabled", "package must not start meshd");
+        assert_eq!(report["persistent"], false);
+        assert!(report["interfaces"].as_array().unwrap().is_empty());
+        assert!(!self.runtime.join("ndu/meshd.sock").exists());
+        assert!(!self
+            .home
+            .join(".config/systemd/user/ndu-meshd.service")
+            .exists());
+        assert!(
+            !self.log.exists(),
+            "installer must not call a service manager"
+        );
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Bundle {
+    Present,
+    Absent,
+    BadDigest,
+    ForeignTarget,
+}
+
+fn artifact(path: &Path, asset: String) -> TargetArtifact {
+    TargetArtifact {
+        asset,
+        sha256: sha256_file(path).unwrap(),
+        url: Some(format!("file://{}", path.display())),
+    }
+}
+
+fn script(path: &Path, source: &str) {
+    fs::write(path, format!("#!/bin/sh\nset -eu\n{source}\n")).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+fn success(output: Output) -> Output {
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output
+}
+
+fn failure(output: Output, diagnostic: &str) {
+    assert!(!output.status.success(), "expected {diagnostic}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains(diagnostic),
+        "expected {diagnostic}, got {stderr}"
+    );
+}
+
+#[test]
+fn signed_optional_mesh_release_preserves_off_defaults_and_rolls_back() {
+    let fixture = Fixture::new("off");
+    let package = fixture.package();
+    let host = target_host().unwrap();
+    assert_eq!(
+        sha256_file(&package.join(format!("meshd-{host}"))).unwrap(),
+        sha256_file(Path::new(MESHD)).unwrap()
+    );
+    let sums = fs::read_to_string(package.join("SHA256SUMS")).unwrap();
+    assert!(sums.contains(&format!("  meshd-{host}\n")));
+    let absent_package = fixture
+        .command(Path::new(SOURCE).join("scripts/package-release.sh"))
+        .arg(fixture.root.join("missing-package"))
+        .env("NDU_PREBUILT_BIN", UPDATER)
+        .env("NDU_PREBUILT_MESHD", fixture.root.join("absent"))
+        .output()
+        .unwrap();
+    failure(absent_package, "Missing meshd binary");
+
+    let v1 = fixture.write_release("first", "0.2.0", Bundle::Present);
+    let v2 = fixture.write_release("second", "0.2.1", Bundle::Present);
+    let bad = fixture.write_release("bad", "0.2.2", Bundle::BadDigest);
+    let missing = fixture.write_release("missing", "0.2.2", Bundle::ForeignTarget);
+    let legacy = fixture.write_release("legacy", "0.2.2", Bundle::Absent);
+    success(fixture.install(&v1, &[]));
+    fixture.quiet_mesh();
+    assert_eq!(fixture.linked_mesh_version(), "0.2.0");
+    let before = fs::read_link(fixture.current()).unwrap();
+    let noop = success(fixture.install(&v1, &[]));
+    assert!(String::from_utf8_lossy(&noop.stdout).contains("already current"));
+    assert_eq!(fs::read_link(fixture.current()).unwrap(), before);
+    failure(fixture.install(&bad, &[]), "SHA-256 mismatch for meshd");
+    failure(fixture.install(&missing, &[]), "No meshd target");
+    assert_eq!(fs::read_link(fixture.current()).unwrap(), before);
+    fixture.quiet_mesh();
+
+    success(fixture.install(&v2, &[]));
+    assert_eq!(fixture.linked_mesh_version(), "0.2.1");
+    fixture.quiet_mesh();
+    success(fixture.command(UPDATER).arg("--rollback").output().unwrap());
+    assert_eq!(fixture.linked_mesh_version(), "0.2.0");
+    fixture.quiet_mesh();
+    success(fixture.install(&legacy, &[]));
+    assert!(fs::symlink_metadata(fixture.installed("meshd")).is_err());
+    success(fixture.command(UPDATER).arg("--rollback").output().unwrap());
+    assert_eq!(fixture.linked_mesh_version(), "0.2.0");
+    fixture.quiet_mesh();
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn upgrade_and_removal_preserve_only_user_owned_mesh_state() {
+    let fixture = Fixture::new("owned");
+    fixture.package();
+    let v1 = fixture.write_release("first", "0.2.0", Bundle::Present);
+    let v2 = fixture.write_release("second", "0.2.1", Bundle::Present);
+    let legacy = fixture.write_release("legacy", "0.2.2", Bundle::Absent);
+    let unit = fixture.home.join(".config/systemd/user/ndu-meshd.service");
+    fs::create_dir_all(unit.parent().unwrap()).unwrap();
+    fs::create_dir_all(fixture.installed("meshd").parent().unwrap()).unwrap();
+    fs::write(fixture.installed("meshd"), b"pre-existing user file").unwrap();
+    let provider_data = fixture.home.join(".local/share/sleepi/user-history");
+    fs::create_dir_all(provider_data.parent().unwrap()).unwrap();
+    fs::write(&provider_data, b"provider-owned state").unwrap();
+    let history_digest = sha256_file(&provider_data).unwrap();
+
+    success(fixture.install(&v1, &["--replace"]));
+    fixture.quiet_mesh();
+    success(
+        fixture
+            .command(fixture.installed("meshd"))
+            .arg("enable")
+            .output()
+            .unwrap(),
+    );
+    let opt_in = fs::read_to_string(&unit).unwrap();
+    assert!(opt_in.contains(&format!(
+        "ExecStart=\"{}\"",
+        fixture.installed("meshd").display()
+    )));
+    let calls = fs::read_to_string(&fixture.log).unwrap();
+    assert!(calls.contains("--user enable --now ndu-meshd.service"));
+    success(fixture.install(&v2, &[]));
+    assert_eq!(fs::read_to_string(&unit).unwrap(), opt_in);
+    assert_eq!(fs::read_to_string(&fixture.log).unwrap(), calls);
+    failure(fixture.install(&legacy, &[]), "Disable the installed meshd");
+    assert_eq!(fixture.linked_mesh_version(), "0.2.1");
+    success(fixture.uninstall());
+    assert_eq!(
+        fs::read(fixture.installed("meshd")).unwrap(),
+        b"pre-existing user file"
+    );
+    assert_eq!(sha256_file(&provider_data).unwrap(), history_digest);
+    assert!(!unit.exists());
+    assert!(fs::read_to_string(&fixture.log)
+        .unwrap()
+        .contains("--user disable --now ndu-meshd.service"));
+
+    fs::write(&unit, format!("{opt_in}# locally edited\n")).unwrap();
+    success(fixture.install(&v1, &["--replace"]));
+    fs::remove_file(fixture.installed("meshd")).unwrap();
+    fs::write(fixture.installed("meshd"), b"new user contents").unwrap();
+    let manager_before = fs::read_to_string(&fixture.log).unwrap();
+    success(fixture.uninstall());
+    assert_eq!(
+        fs::read(fixture.installed("meshd")).unwrap(),
+        b"new user contents"
+    );
+    assert_eq!(
+        fs::read_to_string(&unit).unwrap(),
+        format!("{opt_in}# locally edited\n")
+    );
+    assert_eq!(fs::read_to_string(&fixture.log).unwrap(), manager_before);
+    assert_eq!(sha256_file(&provider_data).unwrap(), history_digest);
+}

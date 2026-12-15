@@ -12,9 +12,11 @@ use std::process::{Command, Stdio};
 use crate::channel::which_in_path;
 use crate::manifest::{
     sha256_file, validate_asset_path, validate_digest, validate_manifest_full,
-    validate_staging_target, ActiveInstaller, ActiveManifest, ActiveTool, SignedManifest,
-    INSTALLER_PUBLISHER, TOOL_REPOS,
+    validate_staging_target, ActiveInstaller, ActiveManifest, ActiveMeshDaemon, ActiveTool,
+    SignedManifest, INSTALLER_PUBLISHER, TOOL_REPOS,
 };
+
+use crate::mesh_unit;
 
 pub const WIKI_URL: &str = "https://github.com/ndx-au/ndu/wiki";
 
@@ -819,6 +821,18 @@ fn services(opts: &Options, root: &Path, refresh: bool, remove: bool) -> Result<
     Ok(())
 }
 
+fn is_managed_mesh_link(link: &Path, current: &Path) -> bool {
+    fs::read_link(link).ok().as_ref() == Some(&current.join("meshd"))
+}
+
+fn check_mesh_can_be_removed(link: &Path) -> Result<(), String> {
+    match mesh_unit::installed_unit_exists(link) {
+        Ok(false) => Ok(()),
+        Ok(true) => Err("Disable the installed meshd before switching to a release without it.".into()),
+        Err(error) => Err(format!("Cannot inspect meshd activation: {error}")),
+    }
+}
+
 pub fn rollback(opts: &Options) -> Result<(), String> {
     let home = home_dir()?;
     let root = home.join(".local/share/ndx-dev-utils");
@@ -858,7 +872,33 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
             }
         }
     }
-    atomic_symlink(&prev_target, &current, ".next")?;
+    let mesh_link = home.join(".local/bin/meshd");
+    let current_has_mesh = read_active_manifest(&curr_target.join("release.json"))
+        .is_ok_and(|release| release.meshd.is_some());
+    let managed_mesh_link = is_managed_mesh_link(&mesh_link, &current);
+    let mut linked_mesh = false;
+    if let Some(meshd) = &manifest.meshd {
+        validate_digest(&meshd.digest, "meshd")?;
+        if sha256_file(&prev_target.join("meshd"))? != meshd.digest {
+            return Err("Previous manifest verification failed for meshd.".into());
+        }
+        if !managed_mesh_link {
+            symlink(current.join("meshd"), &mesh_link)
+                .map_err(|error| format!("Cannot restore managed meshd link: {error}"))?;
+            linked_mesh = true;
+        }
+    } else if current_has_mesh {
+        check_mesh_can_be_removed(&mesh_link)?;
+    }
+    if let Err(error) = atomic_symlink(&prev_target, &current, ".next") {
+        if linked_mesh {
+            let _ = fs::remove_file(&mesh_link);
+        }
+        return Err(error);
+    }
+    if current_has_mesh && manifest.meshd.is_none() && managed_mesh_link {
+        fs::remove_file(&mesh_link).map_err(|error| format!("Cannot remove old meshd link: {error}"))?;
+    }
     atomic_symlink(&curr_target, &previous, ".previous.next")?;
     if !opts.quiet {
         println!("Rolled back to {}", prev_target.display());
@@ -893,6 +933,13 @@ pub fn uninstall(opts: &Options) -> Result<(), String> {
     }
 
     let _lock = FileLock::acquire(&root.join(".lock"))?;
+    let mesh_link = bindir.join("meshd");
+    let owns_mesh = read_active_manifest(&current.join("release.json"))
+        .is_ok_and(|manifest| manifest.meshd.is_some());
+    if owns_mesh {
+        mesh_unit::disable_installed_unit(&mesh_link)
+            .map_err(|error| format!("Cannot disable the installed meshd: {error}"))?;
+    }
     services(opts, &root, false, true)?;
 
     let backups_path = root.join("backups.json");
@@ -906,6 +953,13 @@ pub fn uninstall(opts: &Options) -> Result<(), String> {
         if let Ok(entries) = fs::read_dir(&bindir) {
             for entry in entries.flatten() {
                 let path = entry.path();
+                if path == mesh_link {
+                    if owns_mesh && is_managed_mesh_link(&mesh_link, &current) {
+                        fs::remove_file(&mesh_link)
+                            .map_err(|error| format!("Cannot remove managed meshd link: {error}"))?;
+                    }
+                    continue;
+                }
                 if let Ok(meta) = fs::symlink_metadata(&path) {
                     if meta.file_type().is_symlink() {
                         if let Ok(target) = fs::read_link(&path) {
@@ -927,6 +981,10 @@ pub fn uninstall(opts: &Options) -> Result<(), String> {
                 parents.push(p.to_path_buf());
             }
             let dest = bindir.join(name);
+            if dest == mesh_link && fs::symlink_metadata(&dest).is_ok() {
+                eprintln!("Preserved the current meshd entry; its backup remains at {}.", src.display());
+                continue;
+            }
             let _ = fs::rename(&src, &dest);
         }
     }
@@ -974,8 +1032,7 @@ pub fn install(opts: &Options) -> Result<(), String> {
         };
         let signed: SignedManifest = serde_json::from_slice(&raw)
             .map_err(|e| format!("Invalid manifest JSON: {e}"))?;
-        let active_opt = read_active_manifest(&current.join("release.json")).ok();
-        validate_manifest_full(&signed, opts.pinned_key.as_deref(), active_opt.as_ref())?;
+        validate_manifest_full(&signed, opts.pinned_key.as_deref(), None)?;
 
         let mut map = BTreeMap::new();
         if let Some(targets) = &signed.installer.targets {
@@ -984,6 +1041,12 @@ pub fn install(opts: &Options) -> Result<(), String> {
                 .ok_or_else(|| format!("No installer target for {host}"))?;
             let src = art.url.clone().unwrap_or_else(|| art.asset.clone());
             map.insert("ndx-dev-utils".to_string(), (src, art.sha256.clone()));
+        }
+        if let Some(meshd) = &signed.meshd {
+            let artifact = meshd.targets.get(&host)
+                .ok_or_else(|| format!("No meshd target for {host}"))?;
+            let source = artifact.url.clone().unwrap_or_else(|| artifact.asset.clone());
+            map.insert("meshd".into(), (source, artifact.sha256.clone()));
         }
         for repo in TOOL_REPOS {
             let tool = &signed.tools[repo];
@@ -1019,6 +1082,15 @@ pub fn install(opts: &Options) -> Result<(), String> {
     let _lock = FileLock::acquire(&root.join(".lock"))?;
 
     let old_opt = read_active_manifest(&current.join("release.json")).ok();
+    if let Some(signed) = &manifest_opt {
+        validate_manifest_full(signed, opts.pinned_key.as_deref(), old_opt.as_ref())?;
+    }
+    let mesh_link = bindir.join("meshd");
+    let removing_mesh = old_opt.as_ref().is_some_and(|state| state.meshd.is_some())
+        && !files.contains_key("meshd");
+    if removing_mesh {
+        check_mesh_can_be_removed(&mesh_link)?;
+    }
     if let Some(old) = &old_opt {
         if let (Some(old_a), Some(new_a)) = (parse_alpha_tag(&old.installer.version), parse_alpha_tag(&tag)) {
             if old_a > new_a {
@@ -1081,6 +1153,12 @@ pub fn install(opts: &Options) -> Result<(), String> {
             digest: inst_digest,
         },
         tools: active_tools,
+        meshd: manifest_opt.as_ref()
+            .and_then(|manifest| manifest.meshd.as_ref())
+            .map(|meshd| ActiveMeshDaemon {
+                version: meshd.version.clone(),
+                digest: files["meshd"].1.clone(),
+            }),
     };
 
     let mut names: Vec<String> = files
@@ -1248,6 +1326,10 @@ pub fn install(opts: &Options) -> Result<(), String> {
         let tmp = backups_path.with_extension("new");
         fs::write(&tmp, serde_json::to_string(&saved).unwrap()).ok();
         let _ = fs::rename(&tmp, &backups_path);
+    }
+
+    if removing_mesh && is_managed_mesh_link(&mesh_link, &current) {
+        fs::remove_file(&mesh_link).map_err(|error| format!("Cannot remove old meshd link: {error}"))?;
     }
 
     if !opts.quiet {

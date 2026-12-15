@@ -21,24 +21,40 @@ native_host="${os}-${arch}"
 
 if [ -n "${NDU_PREBUILT_BIN:-}" ]; then
     native_bin=$NDU_PREBUILT_BIN
+    native_meshd=${NDU_PREBUILT_MESHD:-}
 else
-    cargo build --release
+    cargo build --locked --release --bin ndx-dev-utils --bin meshd
     target_dir=${CARGO_TARGET_DIR:-target}
     native_bin="$target_dir/release/ndx-dev-utils"
+    native_meshd="$target_dir/release/meshd"
 fi
 
 [ -f "$native_bin" ] || { printf 'Missing binary: %s\n' "$native_bin" >&2; exit 1; }
+if [ -n "$native_meshd" ]; then
+    [ -f "$native_meshd" ] || { printf 'Missing meshd binary: %s\n' "$native_meshd" >&2; exit 1; }
+    cp "$native_meshd" "$out_dir/meshd-$native_host"
+    chmod 755 "$out_dir/meshd-$native_host"
+fi
 cp "$native_bin" "$out_dir/ndx-dev-utils-$native_host"
 chmod 755 "$out_dir/ndx-dev-utils-$native_host"
+
+digest_file() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1"
+    else
+        shasum -a 256 "$1"
+    fi
+}
 
 sums_file="$out_dir/SHA256SUMS"
 : > "$sums_file"
 manifest_targets=""
+mesh_targets=""
 
 for host in linux-x86_64 linux-aarch64 darwin-x86_64 darwin-aarch64; do
     art="$out_dir/ndx-dev-utils-$host"
     if [ -f "$art" ]; then
-        digest=$(sha256sum "$art" | awk '{print $1}')
+        digest=$(digest_file "$art" | awk '{print $1}')
         printf '%s  %s\n' "$digest" "ndx-dev-utils-$host" >> "$sums_file"
         status="built"
     else
@@ -51,7 +67,22 @@ for host in linux-x86_64 linux-aarch64 darwin-x86_64 darwin-aarch64; do
     else
         manifest_targets="$manifest_targets,$entry"
     fi
+    mesh_art="$out_dir/meshd-$host"
+    if [ -f "$mesh_art" ]; then
+        digest=$(digest_file "$mesh_art" | awk '{print $1}')
+        printf '%s  %s\n' "$digest" "meshd-$host" >> "$sums_file"
+        entry=$(printf '"%s":{"asset":"meshd-%s","sha256":"sha256:%s"}' "$host" "$host" "$digest")
+        mesh_targets="${mesh_targets}${mesh_targets:+,}${entry}"
+    fi
 done
 
-printf '{"schema":3,"publisher":"ndx-au/ndu","native_host":"%s","wsl2_target":"linux-x86_64","targets":{%s}}\n' \
-    "$native_host" "$manifest_targets" > "$out_dir/packaging-manifest.json"
+mesh_field=""
+if [ -n "$mesh_targets" ]; then
+    manifest_source="$(dirname "$0")/../Cargo.toml"
+    mesh_version=$(sed -n 's/^version = "\([0-9][0-9A-Za-z.+-]*\)"$/\1/p' "$manifest_source")
+    [ -n "$mesh_version" ] || { printf 'Missing meshd package version\n' >&2; exit 1; }
+    mesh_field=$(printf ',"meshd":{"version":"%s","targets":{%s}}' "$mesh_version" "$mesh_targets")
+fi
+
+printf '{"schema":3,"publisher":"ndx-au/ndu","native_host":"%s","wsl2_target":"linux-x86_64","targets":{%s}%s}\n' \
+    "$native_host" "$manifest_targets" "$mesh_field" > "$out_dir/packaging-manifest.json"

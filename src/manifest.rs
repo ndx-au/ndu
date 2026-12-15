@@ -36,6 +36,12 @@ pub struct InstallerInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MeshDaemonInfo {
+    pub version: String,
+    pub targets: BTreeMap<String, TargetArtifact>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ToolInfo {
     pub version: String,
     pub publisher: String,
@@ -89,6 +95,8 @@ pub struct SignedManifest {
     pub wsl2: Option<Wsl2Info>,
     #[serde(default)]
     pub signature: Option<SignatureInfo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meshd: Option<MeshDaemonInfo>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -104,6 +112,14 @@ pub struct ActiveManifest {
     pub host: String,
     pub installer: ActiveInstaller,
     pub tools: BTreeMap<String, ActiveTool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meshd: Option<ActiveMeshDaemon>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ActiveMeshDaemon {
+    pub version: String,
+    pub digest: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -365,6 +381,32 @@ pub fn validate_manifest_full(
         }
     }
 
+    if let Some(meshd) = &manifest.meshd {
+        if manifest.schema != 3 || manifest.installer.publisher != INSTALLER_PUBLISHER
+            || pinned_pub_hex.is_none()
+        {
+            return Err("meshd requires a signed schema 3 NDU manifest and pinned key".into());
+        }
+        let version = parse_semver(&meshd.version)?;
+        if let Some(previous) = active.and_then(|installed| installed.meshd.as_ref()) {
+            if version < parse_semver(&previous.version)? {
+                return Err(format!("Refusing to downgrade meshd from {} to {}", previous.version, meshd.version));
+            }
+        }
+        if meshd.targets.is_empty() {
+            return Err("Missing meshd targets".into());
+        }
+        for (platform, artifact) in &meshd.targets {
+            if !TARGETS.contains(&platform.as_str()) {
+                return Err(format!("Unsupported meshd target platform: {platform}"));
+            }
+            if artifact.asset != format!("meshd-{platform}") {
+                return Err(format!("Unexpected meshd asset name for {platform}"));
+            }
+            validate_digest(&artifact.sha256, &format!("meshd/{platform}"))?;
+        }
+    }
+
     for repo in TOOL_REPOS {
         let tool = manifest
             .tools
@@ -384,6 +426,9 @@ pub fn validate_manifest_full(
             }
         }
         if let Some(asset) = &tool.asset {
+            if asset == "meshd" {
+                return Err("meshd is reserved for the signed NDU component".into());
+            }
             validate_asset_path(asset)?;
         }
         if let Some(dig) = &tool.sha256 {
@@ -401,6 +446,9 @@ pub fn validate_manifest_full(
                     return Err(format!("Unsupported target platform {plat} in {repo}"));
                 }
                 for (name, dig) in assets {
+                    if name == "meshd" {
+                        return Err("meshd is reserved for the signed NDU component".into());
+                    }
                     validate_asset_path(name)?;
                     validate_digest(dig, &format!("{repo}/{plat}/{name}"))?;
                 }
@@ -509,6 +557,7 @@ mod tests {
                 digest: "sha256:".to_string() + &"1".repeat(64),
             },
             tools: BTreeMap::new(),
+            meshd: None,
         };
         let err = validate_manifest_full(&signed, Some(&pub_hex), Some(&active)).unwrap_err();
         assert!(err.contains("downgrade"), "got: {err}");

@@ -38,3 +38,11 @@ python3 -B protocol/fleet_fixture.py produce --without sleepi --no-mesh \
 `--without` models an absent provider. `--source TOOL=PATH` replaces one provider with a disposable fixture, and `--participants` uses the same role input as the matrix checker. The producer reports each source state, forwards only schema-valid compatible providers to the simulated mesh and preserves local inspection when mesh is unavailable. For example, a stale pressure snapshot remains visible with stale freshness, while an unknown, missing or malformed provider contributes no fields to that mesh snapshot.
 
 These commands exercise NDU fixture readers and producers with local subprocesses and no sockets. The packaged daemon and independent native viewers have separate acceptance in [P04-S04](https://github.com/ndx-au/ndu/issues/49) and [P04-S05](https://github.com/ndx-au/ndu/issues/50).
+
+## Optional package
+
+Run `scripts/package-release.sh OUTPUT` to build the native updater and meshd and write checksums and platform metadata. When assembling already built artifacts, pass both `NDU_PREBUILT_BIN` and `NDU_PREBUILT_MESHD`. To install a bundle, select its meshd descriptor in an NDU release manifest signed by a pinned key, then run `ndx-dev-utils --manifest MANIFEST --pinned-key KEY`. An optional component omitted from the manifest is unavailable from that release. An offered component must have an artifact for the selected target and match its digest before activation.
+
+Installation makes the executable available and leaves participation disabled. Check with `meshd status --json`. Explicit user-level persistence on Linux uses `meshd enable`. Upgrades keep the setting. Disable it before switching to a release that lacks meshd. Removal withdraws the exact managed unit and leaves provider data and edited or foreign units in place.
+
+Run `cargo test --locked --test p04_package -- --nocapture` to assemble and sign a disposable fixture release, install it without any real service managers and exercise the packaged daemon through loopback.

@@ -14,18 +14,66 @@ import sys
 import tempfile
 from pathlib import Path
 
-LOGO = r"""
-           .-----------------.
-       .-'                     '-.
-     .'    ##  #  ###   #   #     '.
-    /      ### #  #  #   # #        \
-   |       # # #  #  #    #          |
-    \      # ###  #  #   # #        /
-     '.    #  ##  ###   #   #     .'
-       '-.                     .-'
-           '-----------------'
-             NDX dev utils
-"""
+# Match the versioned ASCII marks while keeping the downloaded fallback standalone.
+MARKS = (
+    (24, """   ##################
+ #                    #
+#  #   # ####  #   #   #
+#  ##  # #   #  # #    #
+#  # # # #   #   #     #
+#  #  ## #   #  # #    #
+#  #   # ####  #   #   #
+ #                    #
+   ##################
+"""),
+    (48, """    ########################################
+  ##                                        ##
+##     ##      ##  ########    ##      ##     ##
+##     ####    ##  ##      ##    ##  ##       ##
+##     ##  ##  ##  ##      ##      ##         ##
+##     ##    ####  ##      ##    ##  ##       ##
+##     ##      ##  ########    ##      ##     ##
+  ##                                        ##
+    ########################################
+"""),
+    (80, """                          ############################
+                      ####################################
+                  ############################################
+               ###############                    ###############
+            #############                              #############
+          ###########                                      ###########
+        ##########                                            ##########
+       #########                                                #########
+     #########                                                    #########
+    ########                                                        ########
+   ########                                                          ########
+  ########                                                            ########
+  #######                                                              #######
+########    ######      #####   ###########       ######     ######     ########
+########    ########   #######  ##############    #######  ########     ########
+#######     #########  #######  ################   ###############       #######
+#######     ########## #######  #######  #######    #############        #######
+#######     ##################  #######   #######     #########          #######
+#######     ##################  #######   #######    ##########          #######
+#######     ##################  #######  #######    #############        #######
+#######     ######  ##########  ################  ################       #######
+########    ######    ########  ##############   ########   #######     ########
+########    #####      ######   ###########      ######      ######     ########
+  #######                                                              #######
+  ########                                                            ########
+   ########                                                          ########
+    ########                                                        ########
+     #########                                                    #########
+       #########                                                #########
+        ##########                                            ##########
+          ###########                                      ###########
+            #############                              #############
+               ###############                    ###############
+                  ############################################
+                      ####################################
+                          ############################
+"""),
+)
 TOOLS = {
     "resource-cop": ["rcop", "resource-copd", "resource-cop-ui", "resource-cop-tray"],
     "sleepi": [],
@@ -615,7 +663,31 @@ def uninstall(args):
         print("Uninstalled NDX developer utilities. Application settings and history retained.")
 
 
-def confirm_replace(conflicts, quiet):
+def print_mark(stream, plain):
+    if plain or os.getenv("TERM") == "dumb" or not stream.isatty():
+        return
+    try:
+        columns = os.get_terminal_size(stream.fileno()).columns
+    except OSError:
+        return
+    for width, mark in reversed(MARKS):
+        if width <= columns:
+            locale = next(
+                (os.environ[key] for key in ("LC_ALL", "LC_CTYPE", "LANG") if os.getenv(key)),
+                "",
+            ).lower()
+            language = re.split(r"[_@.]", locale, maxsplit=1)[0]
+            if (
+                not os.getenv("NO_COLOR")
+                and language not in {"ja", "ko", "zh"}
+                and "utf8" in locale.replace("-", "")
+            ):
+                mark = mark.replace("#", "█")
+            print(mark, end="", file=stream, flush=True)
+            return
+
+
+def confirm_replace(conflicts, quiet, plain=False):
     names = ", ".join(path.name for path in conflicts)
     fallback = (
         f"Existing commands in ~/.local/bin include {names}. "
@@ -627,6 +699,7 @@ def confirm_replace(conflicts, quiet):
     # With curl | sh, stdin carries shell code. Read consent only from the controlling terminal.
     try:
         with open("/dev/tty", "r") as reader, open("/dev/tty", "w") as writer:
+            print_mark(writer, plain)
             print(f"Found existing commands in ~/.local/bin\n  {names}", file=writer)
             print("Uninstall will restore the backups.", file=writer)
             while True:
@@ -702,13 +775,16 @@ def install(args):
             if link.is_symlink() or link.exists():
                 conflicts.append(link)
             missing.append(link)
+        consent_needed = bool(conflicts) and not args.replace
+        plain = getattr(args, "plain", False)
         if not args.quiet:
-            print(LOGO, flush=True)
+            if not consent_needed:
+                print_mark(sys.stdout, plain)
             print(f"Verified access to {', '.join(TOOLS)}. Selected {tag} for {host}.", flush=True)
         for path in conflicts:
             if not path.is_symlink() and not path.is_file():
                 raise RuntimeError(f"Cannot replace {path}. Move it aside and retry.")
-        if conflicts and not args.replace and not confirm_replace(conflicts, args.quiet):
+        if consent_needed and not confirm_replace(conflicts, args.quiet, plain):
             return
         same_manifest = (
             bool(old)
@@ -793,8 +869,13 @@ def install(args):
 
 
 if __name__ == "__main__":
-    parser = InstallerArgumentParser(description=__doc__, epilog=f"Documentation: {WIKI_URL}")
+    # Python 3.14 colors help and usage by default on terminals.
+    parser_options = {"color": False} if sys.version_info >= (3, 14) else {}
+    parser = InstallerArgumentParser(
+        description=__doc__, epilog=f"Documentation: {WIKI_URL}", **parser_options
+    )
     parser.add_argument("--quiet", "-q", action="store_true", help="only report errors")
+    parser.add_argument("--plain", action="store_true", help="omit terminal artwork")
     parser.add_argument("--replace", action="store_true", help="back up conflicting commands")
     parser.add_argument("--force", action="store_true", help="rebuild even if already current")
     parser.add_argument("--no-services", action="store_true", help="skip user service setup")

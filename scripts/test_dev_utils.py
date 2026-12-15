@@ -1,20 +1,29 @@
 """Exercise the installer without GitHub access or a real home directory."""
 
 import contextlib
+import errno
+import fcntl
 import hashlib
 import importlib.machinery
 import importlib.util
 import io
 import json
 import os
+import pty
 import re
+import select
 import stat
 import subprocess
 import sys
+import termios
+import time
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+import check_manual_links
 
 loader = importlib.machinery.SourceFileLoader(
     "installer", str(Path(__file__).with_name("ndx-dev-utils"))
@@ -240,6 +249,9 @@ if path.startswith("repos/ndx-au/") and "/releases?per_page=100" in path:
     if repo in state.get("deny_repos", []):
         sys.stderr.write(f"denied {{repo}}\\n")
         sys.exit(1)
+    if repo == "ndu":
+        print("[]")  # Historical fixtures use the Ops Man installer asset.
+        sys.exit(0)
     tag = state["tag"]
     host = state["host"]
     tools = {{
@@ -345,7 +357,7 @@ sys.exit(0 if flag.exists() else 1)
             return []
         return [json.loads(line) for line in self.ctl_log_path.read_text().splitlines() if line]
 
-    def run(self, *cli_args, offline=False, stdin_text=None):
+    def invocation(self, cli_args, offline=False):
         path = str(self.offline_bin) if offline else f"{self.stub_bin}:/usr/bin:/bin"
         env = {
             "HOME": str(self.home),
@@ -358,6 +370,10 @@ sys.exit(0 if flag.exists() else 1)
             if self.installer.read_bytes()[:2] == b"#!"
             else [str(self.installer), *cli_args]
         )
+        return cmd, env
+
+    def run(self, *cli_args, offline=False, stdin_text=None):
+        cmd, env = self.invocation(cli_args, offline)
         return subprocess.run(
             cmd,
             env=env,
@@ -366,6 +382,62 @@ sys.exit(0 if flag.exists() else 1)
             capture_output=True,
             check=False,
         )
+
+
+    def run_with_terminal(self, *cli_args, columns, locale="C.UTF-8", answer=None, **terminal_env):
+        cmd, env = self.invocation(cli_args)
+        env.update({"TERM": "xterm", "LC_ALL": locale} | terminal_env)
+        master, slave = pty.openpty()
+        termios.tcsetwinsize(slave, (40, columns))
+
+        def take_controlling_terminal():
+            os.setsid()
+            fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
+
+        output = bytearray()
+        try:
+            with subprocess.Popen(
+                cmd,
+                env=env,
+                stdin=subprocess.PIPE if answer else subprocess.DEVNULL,
+                stdout=subprocess.PIPE if answer else slave,
+                stderr=slave,
+                preexec_fn=take_controlling_terminal if answer else None,
+                pass_fds=(slave,) if answer else (),
+            ) as child:
+                os.close(slave)
+                slave = None
+                sent = False
+                if answer:
+                    child.stdin.write(b"y\n")
+                    child.stdin.close()
+                deadline = time.monotonic() + 10
+                try:
+                    while True:
+                        if not select.select([master], [], [], max(0, deadline - time.monotonic()))[0]:
+                            raise TimeoutError("installer terminal output timed out")
+                        try:
+                            chunk = os.read(master, 4096)
+                        except OSError as error:
+                            if error.errno != errno.EIO:
+                                raise
+                            break
+                        if not chunk:
+                            break
+                        output.extend(chunk)
+                        if answer and not sent and b"[y/N]" in output:
+                            os.write(master, answer)
+                            sent = True
+                    status = child.wait(timeout=max(0, deadline - time.monotonic()))
+                    stdout = child.stdout.read() if answer else b""
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+        finally:
+            os.close(master)
+            if slave is not None:
+                os.close(slave)
+        return status, output.decode("utf-8").replace("\r\n", "\n"), stdout.decode("utf-8")
 
 
 class P00PhaseTests(unittest.TestCase):
@@ -1120,6 +1192,7 @@ class P01S04ParityAndGatesTests(unittest.TestCase):
             self.assertEqual(build.returncode, 0, build.stderr)
             rust_bin = target_dir / "debug/ndx-dev-utils"
             self.assertTrue(rust_bin.is_file())
+            check_installer_branding(self, rust_bin)
 
             results = {}
             for impl_name, installer_path in (
@@ -1178,6 +1251,138 @@ class P01S04ParityAndGatesTests(unittest.TestCase):
                     }
 
             self.assertEqual(results["rust"], results["python"])
+
+
+BRAND_ASSETS = Path(__file__).resolve().parent.parent / "branding/v1"
+
+
+def check_installer_branding(test, installer):
+    marks = {
+        (width, variant): (BRAND_ASSETS / f"{width}-{variant}.txt").read_text(encoding="utf-8")
+        for width in (24, 48, 80)
+        for variant in ("ascii", "unicode")
+    }
+
+    def assert_unbranded(output):
+        test.assertNotIn("\x1b", output)
+        test.assertNotRegex(output, r"[█#]{3}")
+
+    def assert_mark_before_prompt(output, mark):
+        test.assertEqual(output.count(mark), 1)
+        test.assertLess(output.index(mark), output.index("Back up and replace these commands"))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        harness = SubprocessHarness(Path(tmp))
+        harness.installer = installer
+        harness.set_gh_state()
+
+        cases = (
+            (0, None, (), {}),
+            (23, None, (), {}),
+            (24, (24, "unicode"), (), {}),
+            (47, (24, "unicode"), (), {}),
+            (48, (48, "unicode"), (), {}),
+            (79, (48, "unicode"), (), {}),
+            (80, (80, "unicode"), (), {}),
+            (100, (80, "ascii"), (), {"NO_COLOR": "1"}),
+            (80, None, ("--plain",), {}),
+            (80, None, (), {"TERM": "dumb"}),
+            (80, (80, "ascii"), (), {"locale": "C"}),
+            (80, (80, "ascii"), (), {"locale": "ja_JP.UTF-8"}),
+        )
+        for width, mark, flags, env in cases:
+            with test.subTest(installer=installer.name, width=width, flags=flags, env=env):
+                status, output, _ = harness.run_with_terminal(
+                    "--no-services", *flags, columns=width, **env
+                )
+                test.assertEqual(status, 0, output)
+                if mark is None:
+                    assert_unbranded(output)
+                else:
+                    test.assertTrue(output.startswith(marks[mark]), output)
+                    test.assertEqual(output.count(marks[mark]), 1)
+                    test.assertNotIn("\x1b", output)
+
+        result = harness.run("--no-services")
+        test.assertEqual(result.returncode, 0, result.stderr)
+        assert_unbranded(result.stdout + result.stderr)
+        status, output, _ = harness.run_with_terminal("--no-services", "--quiet", columns=80)
+        test.assertEqual((status, output), (0, ""))
+        status, output, _ = harness.run_with_terminal("--help", columns=80)
+        test.assertEqual(status, 0, output)
+        test.assertIn(app.WIKI_URL, output)
+        assert_unbranded(output)
+        status, output, _ = harness.run_with_terminal("--bad-option", columns=80)
+        test.assertEqual(status, 2, output)
+        test.assertIn(app.WIKI_URL, output)
+        assert_unbranded(output)
+
+        # Inject a mark into the real redirected output and run the same assertion.
+        with test.assertRaises(AssertionError):
+            assert_unbranded(marks[24, "ascii"] + result.stdout)
+
+        conflict = harness.home / ".local/bin/ops-man"
+        conflict.unlink()
+        conflict.write_text("prior")
+        status, output, redirected = harness.run_with_terminal("--no-services", columns=48, answer=b"n\n")
+        test.assertEqual(status, 0, output)
+        test.assertEqual(conflict.read_text(), "prior")
+        assert_unbranded(redirected)
+        mark = marks[48, "unicode"]
+        assert_mark_before_prompt(output, mark)
+        with test.assertRaises(AssertionError):
+            assert_mark_before_prompt(output.replace(mark, "") + mark, mark)
+
+
+class P05BrandingTests(unittest.TestCase):
+    def test_python_terminal_output(self):
+        check_installer_branding(self, Path(__file__).with_name("ndx-dev-utils").resolve())
+
+
+    def assert_mark(self, mark, width, glyph):
+        self.assertTrue(mark.endswith("\n"))
+        self.assertLessEqual(set(mark), set(" \n" + glyph))
+        self.assertIn(glyph, mark)
+        self.assertEqual(max(
+            sum(2 if unicodedata.east_asian_width(c) in {"W", "F"} else 1 for c in row)
+            for row in mark.splitlines()
+        ), width)
+
+    def test_versioned_mark_cell_width_and_controls(self):
+        for width in (24, 48, 80):
+            with self.subTest(width=width):
+                ascii_mark = (BRAND_ASSETS / f"{width}-ascii.txt").read_text(encoding="ascii")
+                unicode_mark = (BRAND_ASSETS / f"{width}-unicode.txt").read_text(encoding="utf-8")
+                self.assert_mark(ascii_mark, width, "#")
+                self.assert_mark(unicode_mark, width, "█")
+                self.assertEqual(unicode_mark, ascii_mark.replace("#", "█"))
+                self.assertEqual(dict(app.MARKS)[width], ascii_mark)
+
+                with self.assertRaises(AssertionError):
+                    self.assert_mark("#" * (width + 1) + "\n" + ascii_mark, width, "#")
+                with self.assertRaises(AssertionError):
+                    self.assert_mark(ascii_mark.replace("#", "\x1b", 1), width, "#")
+
+
+class P05ManualTests(unittest.TestCase):
+    def test_suite_manual_links_and_release_metadata(self):
+        manual = check_manual_links.MANUAL
+        tag = json.loads((check_manual_links.ROOT / "scripts/fixtures/alpha3-pins.json").read_text())["bootstrap"]["tag"]
+        check_manual_links.check_links(manual, tag)
+        source = manual.read_text()
+        for original, changed, expected in (
+            ("](ndx-dev-utils.md)", "](missing-manual.md)", "Missing local manual link"),
+            (f"resource-cop/releases/tag/{tag}", "resource-cop/releases/tag/v0.0.0", "Expected exact release link"),
+        ):
+            with self.subTest(changed=changed):
+                self.assertIn(original, source)
+                with patch.object(Path, "read_text", return_value=source.replace(original, changed)):
+                    with self.assertRaisesRegex(ValueError, expected):
+                        check_manual_links.check_links(manual, tag)
+        release = {"tag_name": tag, "draft": False, "published_at": "2026-12-15T02:09:07Z"}
+        check_manual_links.check_release(release, tag)
+        with self.assertRaisesRegex(ValueError, "does not confirm published"):
+            check_manual_links.check_release(release | {"tag_name": "v0.0.0"}, tag)
 
 
 if __name__ == "__main__":

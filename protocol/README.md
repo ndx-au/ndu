@@ -2,6 +2,19 @@
 
 This draft is the shared starting point for parallel agents. Pin examples by revision in each consumer's tests. NDU owns schema evolution and publishes compatibility vectors. A mock pass never establishes live compatibility.
 
+## Normative specifications, schemas, and tools
+
+- [subscription.md](subscription.md) — Local IPC subscription API, socket permissions, and closed capability vocabulary
+- [telemetry.md](telemetry.md) — Telemetry transport, identity, `age_ms` freshness, backoff formula, and failure classes
+- [COMPATIBILITY.md](COMPATIBILITY.md) — Version negotiation, reset/full-snapshot rules, privacy, and P07 wire-budget rationale
+- [schema/](schema) — JSON Schemas (`subscription.schema.json`, `subscription-result.schema.json`, `summary.schema.json`) and [schema/limits.json](schema/limits.json)
+- [fixtures/](fixtures) — Golden valid/invalid vectors ([fixtures/index.json](fixtures/index.json)) and adapter fixtures
+- [SHA256SUMS](SHA256SUMS) — Immutable SHA-256 manifest for all schemas, examples, and fixtures
+- [negotiate.py](negotiate.py) — Stateless subscription capability negotiator
+- [fake_peer.py](fake_peer.py) — Deterministic fake peer and 8-peer `<= 512` B/s budget simulation
+- [decode.py](decode.py) — Python reference decoder (paired with Rust `mesh-decode`)
+- [adapters.py](adapters.py) — Read-only fixture adapters for `ops-mon`, `resource-cop`, `sleepi`, and `ops-man`
+
 ## Lifecycle and trust
 
 No listeners, announcements or peer traffic on ordinary invocation or installation. An explicit `--mesh` on Ops Mon or Ops Man acquires a local subscription and starts one user-scoped meshd if needed. Other tools can join through explicit passive export. Concurrent clients share one sampler per host. Stop ephemeral listeners after the last subscriber exits, including crashes. Explicit `meshd enable` permits headless persistence. `meshd disable` withdraws it. `meshd stop` stops sharing. Expose `meshd status` and `meshd peers` with JSON equivalents, selected interfaces and degraded reasons.

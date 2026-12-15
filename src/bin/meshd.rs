@@ -1,5 +1,7 @@
 #[path = "meshd/local.rs"]
 mod local;
+#[path = "meshd/management.rs"]
+mod management;
 #[path = "meshd/sampler.rs"]
 mod sampler;
 
@@ -12,6 +14,13 @@ fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let result = match args.as_slice() {
         [mode, rest @ ..] if mode == "run" => run(rest),
+        [op] if op == "enable" => management::enable(),
+        [op] if op == "disable" => management::disable(),
+        [op] if op == "stop" => management::stop(),
+        [op] if op == "status" => management::inspect("status", false),
+        [op] if op == "peers" => management::inspect("peers", false),
+        [op, format] if op == "status" && format == "--json" => management::inspect("status", true),
+        [op, format] if op == "peers" && format == "--json" => management::inspect("peers", true),
         [] => usage(),
         [flag] if flag == "--help" => usage(),
         _ => Err(io::Error::new(
@@ -36,7 +45,10 @@ fn run(args: &[std::ffi::OsString]) -> io::Result<()> {
     let mut options = local::Options::default();
     let mut args = args.iter();
     while let Some(flag) = args.next() {
-        if flag == "--fixture-dir" && options.fixtures.is_none() {
+        if flag == "--persistent" && !options.persistent {
+            options.persistent = true;
+            continue;
+        } else if flag == "--fixture-dir" && options.fixtures.is_none() {
             options.fixtures = args.next().map(PathBuf::from);
             if options.fixtures.is_some() {
                 continue;
@@ -67,7 +79,8 @@ fn run(args: &[std::ffi::OsString]) -> io::Result<()> {
 }
 
 fn usage() -> io::Result<()> {
-    println!("Usage: meshd run [--fixture-dir DIR] [--fixture-interval-ms N]");
+    println!("Usage: meshd <run|enable|disable|status|peers|stop>");
+    println!("       meshd run [--fixture-dir DIR] [--fixture-interval-ms N]");
     println!("Local Mesh v1 participation is off until explicitly started.");
     Ok(())
 }

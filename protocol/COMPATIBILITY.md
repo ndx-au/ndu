@@ -10,14 +10,14 @@ This document defines the compatibility rules, failure semantics, privacy model,
 
 ## Sequence reset and full-snapshot semantics
 
-- Each telemetry frame carries `peer` (installation UUID), `session` (process/connection UUID), and monotonic `seq` (`0..9007199254740991`).
+- Each telemetry frame carries `peer` (installation UUID), `session` (process/connection UUID), and `seq` (`0..9007199254740991`). Never wrap a sequence number within a session.
 - Within a `session`, only strictly increasing `seq` values advance state. Equal `seq` with byte-identical payload is a duplicate (discarded once); equal `seq` with a different payload rejects the stream with `reason=duplicate-id`. Lower `seq` is discarded as stale.
-- A new `session` UUID resets the `seq` high-water mark to the new session's starting `seq` and delivers a full snapshot.
-- Subscribers retain at most one latest frame per peer (`max_queue_depth = 1`). Backlogs are never replayed after a stall or reconnect.
+- A new `session` UUID resets the `seq` high-water mark to the first observed sequence and replaces the entire prior snapshot. Publishers start at `seq=0`. A previously retired session cannot become current again.
+- Subscribers retain at most one latest frame per peer (`max_queue_depth = 1`). When a subscriber stalls, a new snapshot replaces the held frame. Sequence gaps require no retransmission. Reconnect clears any queued old-session data.
 
 ## Monotonic `age_ms` freshness across providers
 
-Freshness is evaluated solely from each provider's `age_ms` against [schema/limits.json](schema/limits.json) (no wall-clock dependency):
+Publishers measure each provider’s elapsed time from its most recent observation using a monotonic clock. The separate provider ages in a frame can differ. Receivers evaluate each age against [schema/limits.json](schema/limits.json), and a live view adds monotonic time since local receipt while waiting for a successor.
 
 - `0 <= age_ms <= 15000`: `fresh`
 - `15000 < age_ms <= 60000`: `stale` (values remain visible but marked not fresh)
@@ -27,6 +27,14 @@ Freshness is evaluated solely from each provider's `age_ms` against [schema/limi
 
 Missing providers and omitted measurements remain absent/unknown and are never coerced to `0` or `"normal"`.
 
+## Raw and decoded limits
+
+The Mesh v1 decoders limit each raw UTF-8 frame to `max_frame_bytes = 16384` bytes before parsing. One final NDJSON line feed is excluded. The decoded tree is charged eight bytes for every scalar, object, array or object key, plus the UTF-8 byte length of each decoded string and key. Its total must be at most `max_decoded_bytes = 4096`. The root starts at depth zero and a key, value or array entry increases depth by one, up to `max_decoded_depth = 32`. These charges are identical across implementations and independent of native object sizes, string escaping and raw whitespace. A frame that exceeds any of these limits fails with `reason=oversized` and no output. The P02 standalone subscription negotiator retains its original `unbounded` response for its request byte limit.
+
+The format carries neither a compression nor a delta capability. A compressed-input experiment must bound decompression before passing the resulting JSON to the decoder. The v1 receiver only accepts plain UTF-8 JSON.
+
+The [versioned fixture index](fixtures/index.json) identifies all seven P07 scenarios. Its structural expansion vector uses a compact JSON array of small numbers whose decoded charge exceeds 4096 bytes. The 4096-byte boundary fixture reaches ordinary field validation and the 4097-byte fixture is rejected by the decoded limit.
+
 ## Privacy, untrusted peers, and UUID-as-label
 
 - `client`, `peer`, and `session` UUIDs are opaque labels, **not** authentication or proof of identity.
@@ -35,17 +43,17 @@ Missing providers and omitted measurements remain absent/unknown and are never c
 
 ## P07 encoding comparison and wire-budget rationale
 
-Measured in [fake_peer.py](fake_peer.py) (`--seed 42 --peers 8 --duration-s 600 --cadence-s 5`: 6 healthy peers, 1 stalled peer, 1 malformed peer over 10 minutes at 5 s cadence):
+[fake_peer.py](fake_peer.py) uses a virtual clock with seed 42, eight peers, a 600-second window and a 5-second cadence. Six peers deliver one frame per interval, one experiences a 90-second outage, and one sends only malformed frames. It counts serialized application bytes in both directions. Healthy-peer comparisons include discovery probes and announcements every 30 seconds plus ping and pong at each sample. The stalled peer also contributes its actual simulated reconnect attempts to the per-peer ledger. The initial subscription exchange totals 344 bytes per peer (156 outbound, 188 inbound) and is separate from the steady-state window. Network, transport, encryption and live discovery overhead require the later socket trials.
 
-| Metric | Measured value | Budget target |
-| --- | --- | --- |
-| Startup handshake (separate from steady state) | `366` bytes/peer | Reported separately |
-| Compact NDJSON average frame size | `307.08` bytes | `<= 16384` bytes/frame |
-| Zlib-compressed average frame size | `219.26` bytes | — |
-| Delta-encoded average frame size | `22.08` bytes | — |
-| Compact NDJSON steady-state wire rate (both directions) | `63.417` B/s max healthy peer | `<= 512` B/s |
+| Encoding | Average telemetry frame bytes | Maximum healthy-peer B/s |
+| --- | ---: | ---: |
+| Persistent compact NDJSON | 307.08 | 71.217 |
+| Per-frame zlib level 6 with 4-byte length prefix | 222.93 | 54.465 |
+| NDJSON merge patch against the immediately preceding frame | 106.77 | 31.153 |
 
-**Decision:** Mesh v1 selects **persistent compact NDJSON** as the simplest encoding that meets the `<= 512` B/s provisional target (~87.6% headroom), avoiding stateful delta-sync complexity and compression overhead while keeping every frame self-contained for latest-only delivery and immediate session recovery.
+The zlib comparison caps per-frame expansion and verifies byte-for-byte round trips. The delta comparison sends a full first frame, includes all changes and deletions, and reconstructs each sampled frame. Deltas rely on the preceding state, so loss or a restart requires an explicit baseline reset. Compression requires extra framing, dependency and bounded expansion handling.
+
+Mesh v1 uses persistent compact NDJSON. The measured maximum leaves 440.783 B/s (86.1%) of the provisional 512 B/s target on this application-level workload. Full frames are self-contained, allowing receivers to resume from the latest snapshot after a sequence gap or reconnect. No budget change is needed.
 
 ## Pinning by sibling consumers
 

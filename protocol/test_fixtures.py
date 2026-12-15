@@ -21,6 +21,7 @@ REQUIRED_INVALID_CLASSES = (
     "duplicate-id",
     "malformed",
     "unbounded",
+    "oversized",
     "private-field",
     "bad-unit",
     "command",
@@ -31,11 +32,6 @@ def check_duplicate_peer_raw(raw: bytes) -> int:
     """Count raw '\"peer\"' key occurrences in UTF-8 JSON bytes."""
     text = raw.decode("utf-8")
     return len(re.findall(r'"peer"\s*:', text))
-
-
-def check_oversize_bytes(raw: bytes, expected_reason: str) -> None:
-    if expected_reason == "unbounded" and len(raw) <= 16384:
-        raise AssertionError(f"Expected >16384 bytes for unbounded frame, got {len(raw)}")
 
 
 def check_omitted_cpu_expected(expected_obj: dict[str, Any]) -> None:
@@ -89,7 +85,30 @@ class FixtureCorpusTests(unittest.TestCase):
         oversize = PROTOCOL_DIR / "fixtures" / "invalid" / "unbounded" / "summary-oversize-16385.json"
         raw = oversize.read_bytes()
         self.assertEqual(len(raw), 16385)
-        check_oversize_bytes(raw, "unbounded")
+
+    def test_versioned_p07_cases_refer_to_distinct_indexed_fixtures(self) -> None:
+        corpus = self.index["p07"]
+        self.assertEqual(corpus["version"], 1)
+        self.assertEqual(set(corpus["scenarios"]), {
+            "5-second-sampling", "3-missed-intervals", "12-missed-intervals",
+            "exact-boundaries", "delayed-provider", "message-loss", "restart",
+        })
+        indexed = {entry["path"]: entry for entry in self.entries}
+        for scenario, fixtures in corpus["scenarios"].items():
+            with self.subTest(scenario=scenario):
+                self.assertTrue(fixtures)
+                self.assertEqual(len(fixtures), len(set(fixtures)))
+                self.assertTrue(set(fixtures) <= indexed.keys())
+
+        sample, = corpus["scenarios"]["5-second-sampling"]
+        frames = [json.loads(line) for line in (REPO_ROOT / sample).read_bytes().splitlines()]
+        limits = json.loads((PROTOCOL_DIR / "schema/limits.json").read_bytes())
+        self.assertEqual(limits["sample_interval_ms"], 5000)
+        self.assertEqual([frame["seq"] for frame in frames], [0, 1, 2, 3])
+        self.assertEqual(
+            [frame["providers"]["ops-mon"]["age_ms"] for frame in frames],
+            [0, 5000, 10000, 15000],
+        )
 
     def test_duplicate_peer_key_raw_and_last_key_wins_proof(self) -> None:
         dup_path = PROTOCOL_DIR / "fixtures" / "invalid" / "duplicate-id" / "summary-duplicate-peer-key.json"

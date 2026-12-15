@@ -1,6 +1,6 @@
 # NDU roadmap
 
-**Resume.** P01 ([#20](https://github.com/ndx-au/ndu/issues/20)) and P02 ([#24](https://github.com/ndx-au/ndu/issues/24)) are verified and closed. P07 is composed; start implementation at [P07-S01](https://github.com/ndx-au/ndu/issues/25). Keep P06 open until fleet evidence is reviewed.
+**Resume.** P00 and P01 have independent sign-off. P02's [hosted CI regression](https://github.com/ndx-au/ndu/issues/11#issuecomment-7739790897) requires repair and [independent verification](https://github.com/ndx-au/ndu/issues/24). P03 can build against the existing P02 contracts while that runner repair proceeds. P05 and P07 can also advance independently. Keep P06 open until fleet evidence is reviewed.
 
 Plan 1.1 · [Requirements](PRD.md) · [Delivery](AGENTS.md) · [Mesh draft](protocol/README.md)
 

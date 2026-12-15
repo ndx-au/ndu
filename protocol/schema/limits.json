@@ -1,0 +1,12 @@
+{
+  "max_frame_bytes": 16384,
+  "sample_interval_ms": 5000,
+  "stale_after_ms": 15000,
+  "expiry_after_ms": 60000,
+  "max_age_ms": 86400000,
+  "reconnect_base_ms": 1000,
+  "reconnect_cap_ms": 60000,
+  "cpu_percent_min": 0,
+  "cpu_percent_max": 100,
+  "pressure_enum": ["normal"]
+}

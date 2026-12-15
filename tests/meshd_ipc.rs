@@ -982,8 +982,15 @@ fn p11_producer_bounds_projection_replay_and_cleanup_through_daemon() {
     oversized.splice(0..0, std::iter::repeat_n(b' ', 16_384));
     let _ = producer.write_all(&oversized);
     drop(producer);
-    let missing = frame(&mut viewer);
-    assert!(missing["providers"].get("resource-cop").is_none());
+    // Allow polling and buffered input reads before checking a newly sampled frame.
+    thread::sleep(Duration::from_millis(300));
+    for _ in 0..3 {
+        let missing = frame(&mut viewer);
+        assert!(
+            missing["providers"].get("resource-cop").is_none(),
+            "oversized sample published"
+        );
+    }
 
     let mut producer = UnixStream::connect(&path).unwrap();
     producer
@@ -1007,7 +1014,7 @@ fn p11_producer_bounds_projection_replay_and_cleanup_through_daemon() {
             break received;
         }
         assert!(
-            received["seq"].as_u64().unwrap() < 35,
+            received["seq"].as_u64().unwrap() < 45,
             "16 KiB frame never accepted"
         );
     };

@@ -986,12 +986,12 @@ fn p11_producer_bounds_projection_replay_and_cleanup_through_daemon() {
     assert!(missing["providers"].get("resource-cop").is_none());
 
     let mut producer = UnixStream::connect(&path).unwrap();
-    let partial = resource_cop_frame(2, 0);
-    producer.write_all(&partial[..partial.len() - 1]).unwrap();
-    thread::sleep(Duration::from_millis(2200));
     producer
         .set_read_timeout(Some(Duration::from_secs(1)))
         .unwrap();
+    let partial = resource_cop_frame(2, 0);
+    producer.write_all(&partial[..partial.len() - 1]).unwrap();
+    thread::sleep(Duration::from_millis(2200));
     let mut closed = String::new();
     assert_eq!(BufReader::new(producer).read_line(&mut closed).unwrap(), 0);
 

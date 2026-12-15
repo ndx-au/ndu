@@ -1,0 +1,208 @@
+{
+  "schema": 1,
+  "observed_date": "2026-12-15",
+  "scope": "GitHub repository, source trees, annotated tags, and release metadata. Asset digests are publisher declarations. No candidate approval was recorded.",
+  "common_blockers": {
+    "origin": "Product owner reconciles contributor rights, imports and reviewed source-to-build provenance for the exact candidate.",
+    "notices": "Product owner inventories bundled and transitive dependencies, required licenses, attribution and notices by candidate target.",
+    "redaction": "Repository owner reviews the candidate and intended source history for internal examples and restricted references.",
+    "security_privacy": "Accountable product reviewer supplies candidate-specific disposition for security and privacy findings.",
+    "compatibility": "Product owner supplies independently verified mixed-version and native results for the exact target matrix.",
+    "private_dependencies": "Product owner inventories transitive package, retrieval and manual inputs and repeats without credentials against approved public artifacts."
+  },
+  "products": {
+    "ndu": {
+      "owner": "ndu repository and release owners",
+      "source": {
+        "revision": "4cd374190cc62f40df25a9f9365521108b3994af",
+        "signature_verified_by_github": true,
+        "reference": "https://github.com/ndx-au/ndu/commit/4cd374190cc62f40df25a9f9365521108b3994af"
+      },
+      "license": {
+        "declaration": "MIT",
+        "declaration_reference": "https://github.com/ndx-au/ndu/blob/4cd374190cc62f40df25a9f9365521108b3994af/Cargo.toml",
+        "root_license_blob": "83864798c2cdb0564712b4a1a52f58480efb36dd",
+        "notices": "review-pending",
+        "root_notice_paths": []
+      },
+      "visibility": "private",
+      "example_review": "pending",
+      "manual_reference": "https://github.com/ndx-au/ndu/wiki",
+      "candidate_approval": null,
+      "blockers": {
+        "visibility": "Repository owner supplies the candidate audience decision. Anonymous qualification is held while required repository access is private.",
+        "artifacts": "NDU has no v0.1.0-alpha.3 release at the observed GitHub endpoint. The historical bootstrap is pinned to the digest in alpha3-pins.json and the Ops Man release row. The NDU owner provides a signed, attestable NDU candidate."
+      },
+      "release": null
+    },
+    "resource-cop": {
+      "owner": "resource-cop repository and release owners",
+      "source": {
+        "revision": "ab30a48614244a35cd7221eb661c46c14dd947e6",
+        "signature_verified_by_github": true,
+        "reference": "https://github.com/ndx-au/resource-cop/commit/ab30a48614244a35cd7221eb661c46c14dd947e6"
+      },
+      "license": {
+        "declaration": "Apache-2.0",
+        "declaration_reference": "https://github.com/ndx-au/resource-cop/blob/ab30a48614244a35cd7221eb661c46c14dd947e6/Cargo.toml",
+        "root_license_blob": null,
+        "notices": "review-pending",
+        "root_notice_paths": []
+      },
+      "visibility": "public",
+      "example_review": "pending",
+      "manual_reference": "https://github.com/ndx-au/resource-cop/wiki",
+      "candidate_approval": null,
+      "blockers": {
+        "license": "The main Cargo manifest declares Apache-2.0 and this source tree has no root LICENSE. Resolve license text and notices with the repository owner. Any NDU native import also needs MIT rights or replacement under ADR 0001."
+      },
+      "release": {
+        "tag": "v0.1.0-alpha.3",
+        "url": "https://github.com/ndx-au/resource-cop/releases/tag/v0.1.0-alpha.3",
+        "tag_object": "a574595ce29f410b1d47bb77c9ba24d15c94c209",
+        "tag_signature_verified_by_github": true,
+        "source_revision": "eb6e0877650785ed63f9f7825462635f0bf1d939",
+        "source_signature_verified_by_github": true,
+        "asset_table_sha256": "80a22681fd6253408cd6c3bf9fd036cf3155da4678ede0af8eb7c1e995553030",
+        "assets": {
+          "rcop-darwin-aarch64": "f5bd61ec2b7d9fef28d4aad2f8fee1728d527661653a76e875706d84dd15dd39",
+          "rcop-darwin-x86_64": "5aa4a2a79175638d0b17663d6406948d24741e4bff0acb0fb73d5de7a3f7fba3",
+          "rcop-linux-aarch64": "7f75549c7977a169f4979c51f3981c88de4437b70d74e6ce071864e0fa342eb7",
+          "rcop-linux-x86_64": "5f9c24aab557955c6072507c79d8949aaa81fe1846cf03e2fae564f2efb855c0",
+          "resource-cop-tray-darwin-aarch64": "efa2480de9d218cf7a5f66e555bb35e5445dd0550378accb3514290980deecf7",
+          "resource-cop-tray-darwin-x86_64": "a28f8686103a140ddb85d4ad2fa7b142df3566d8726d7b03729db60516de0bab",
+          "resource-cop-tray-linux-aarch64": "3e2e27822ddfc69481c758f9b656b918047739cf1875eef4c945fe135579977b",
+          "resource-cop-tray-linux-x86_64": "d08a50779fc4fb3efc0f8872ccc78fd266f2ef387cee6e6a9221d1380dde49ba",
+          "resource-cop-ui-darwin-aarch64": "e5f80fea860c8b5e9ccda94008a060a678712151d291014a1913bf0fd139f3fb",
+          "resource-cop-ui-darwin-x86_64": "d7c449770d6f260289b9e6b281411bcd59e7edbff7f34155b125001f39cde22b",
+          "resource-cop-ui-linux-aarch64": "1485c1c113fd6c57807b262e803fc7bf012afdd77afb8afef85f12e96f01fcaf",
+          "resource-cop-ui-linux-x86_64": "ea454130b34fae1fb6c423f9376611f9dad70877d0b5b3fb2ee02cea7804a92b",
+          "resource-copd-darwin-aarch64": "79508201a70013be52b43d0380c8dba3746504893be14ab2c8df37cbbbe444c1",
+          "resource-copd-darwin-x86_64": "2f6242d047f67fc80ae576a87719b0de6d62a0bfb11ec3546635617a4028786c",
+          "resource-copd-linux-aarch64": "3bb58b76336161d352380a122a616bc6eaec5901fe4b9ef7cb54ff115c66d490",
+          "resource-copd-linux-x86_64": "04849ecd8200ba59c211ea14ec52ba6e57472c67c0c8aeb9fd31dd3d7929af38",
+          "SHA256SUMS": "e001b8c25bf8a30e72976341b999aa6e54beb20bbc9e2645085078d503f36d3d"
+        },
+        "source_to_artifact_attestation": "pending"
+      },
+      "independent_beta_gate": "https://github.com/ndx-au/resource-cop/issues/85"
+    },
+    "sleepi": {
+      "owner": "sleepi repository and release owners",
+      "source": {
+        "revision": "c5016c5d21d90b224faeb1450b6f5e716a055d4b",
+        "signature_verified_by_github": true,
+        "reference": "https://github.com/ndx-au/sleepi/commit/c5016c5d21d90b224faeb1450b6f5e716a055d4b"
+      },
+      "license": {
+        "declaration": "MIT",
+        "declaration_reference": "https://github.com/ndx-au/sleepi/blob/c5016c5d21d90b224faeb1450b6f5e716a055d4b/Cargo.toml",
+        "root_license_blob": "83864798c2cdb0564712b4a1a52f58480efb36dd",
+        "notices": "review-pending",
+        "root_notice_paths": []
+      },
+      "visibility": "public",
+      "example_review": "pending",
+      "manual_reference": "https://github.com/ndx-au/sleepi/wiki",
+      "candidate_approval": null,
+      "blockers": {},
+      "release": {
+        "tag": "v0.1.0-alpha.3",
+        "url": "https://github.com/ndx-au/sleepi/releases/tag/v0.1.0-alpha.3",
+        "tag_object": "a04ebc226d20d9c7cdc1188158db4ceb41130eac",
+        "tag_signature_verified_by_github": true,
+        "source_revision": "e0006214f5397c733ec60375aba24db79f1acd8b",
+        "source_signature_verified_by_github": true,
+        "asset_table_sha256": "4a9c36cc00a83f2e1acc16f09e280b0e98e5f001ffd31f3110c24803f7362e61",
+        "assets": {
+          "ndx-dev-utils.sh": "7e6159384ecd71288d1fabde84f21aefdf9a7c7cb9147d5e975f3573e97e99a1",
+          "SHA256SUMS": "c6c0ccf59065f3462decda85d8609a538d23280cf1b10b1f00dfd035a0b0f0b6",
+          "sleepi-0.1.0-py3-none-any.whl": "2657525d6e4de1561a75ecb0d0f7d893ab46130d5d793aa33cfccc27200f360b"
+        },
+        "source_to_artifact_attestation": "pending"
+      },
+      "independent_beta_gate": "https://github.com/ndx-au/sleepi/issues/96"
+    },
+    "ops-mon": {
+      "owner": "ops-mon repository and release owners",
+      "source": {
+        "revision": "c713b6eb82786724cce29087132165a127040f94",
+        "signature_verified_by_github": true,
+        "reference": "https://github.com/ndx-au/ops-mon/commit/c713b6eb82786724cce29087132165a127040f94"
+      },
+      "license": {
+        "declaration": "MIT",
+        "declaration_reference": "https://github.com/ndx-au/ops-mon/blob/c713b6eb82786724cce29087132165a127040f94/Cargo.toml",
+        "root_license_blob": "83864798c2cdb0564712b4a1a52f58480efb36dd",
+        "notices": "review-pending",
+        "root_notice_paths": []
+      },
+      "visibility": "private",
+      "example_review": "pending",
+      "manual_reference": "https://github.com/ndx-au/ops-mon/wiki",
+      "candidate_approval": null,
+      "blockers": {
+        "visibility": "Repository owner supplies the candidate audience decision. Anonymous qualification is held while required repository access is private."
+      },
+      "release": {
+        "tag": "v0.1.0-alpha.3",
+        "url": "https://github.com/ndx-au/ops-mon/releases/tag/v0.1.0-alpha.3",
+        "tag_object": "9e2a9dddcf1a04643645dd4db1359e0f9acfefca",
+        "tag_signature_verified_by_github": true,
+        "source_revision": "5134b1decc5efb2086627c45a8a7716d7a386173",
+        "source_signature_verified_by_github": true,
+        "asset_table_sha256": "35e98af8ccdb5ead86516e90b65ab02fada6e61369582a1b7029e48c7a69ece5",
+        "assets": {
+          "ops-mon-darwin-aarch64": "247be9f97654fbdf5cfdd032befa65506cacf4e281e301a544015bfbe9697494",
+          "ops-mon-darwin-x86_64": "eee6b3aa18e44bf6482eddae4519b2926f391fa7173ad9c4f476edb1bf9665b8",
+          "ops-mon-linux-aarch64": "dddf4e19eb990943102202c934c10e09e39ab9f103140b0e1a473fa9b41cc230",
+          "ops-mon-linux-x86_64": "b30987996b6abea8982d445346cf94ff87f354aaf07a8c6b8b84f6dbd9287a7e",
+          "SHA256SUMS": "7701e1831815e79c6f401f82a49a041530fd586cbe3dfd24bf6a5ce120e593ec"
+        },
+        "source_to_artifact_attestation": "pending"
+      },
+      "independent_beta_gate": "https://github.com/ndx-au/ops-mon/issues/35"
+    },
+    "ops-man": {
+      "owner": "ops-man repository and release owners",
+      "source": {
+        "revision": "cbad022c31b5be4c5e37f2e143affcb8070ae3c2",
+        "signature_verified_by_github": true,
+        "reference": "https://github.com/ndx-au/ops-man/commit/cbad022c31b5be4c5e37f2e143affcb8070ae3c2"
+      },
+      "license": {
+        "declaration": "MIT",
+        "declaration_reference": "https://github.com/ndx-au/ops-man/blob/cbad022c31b5be4c5e37f2e143affcb8070ae3c2/Cargo.toml",
+        "root_license_blob": "83864798c2cdb0564712b4a1a52f58480efb36dd",
+        "notices": "review-pending",
+        "root_notice_paths": []
+      },
+      "visibility": "private",
+      "example_review": "pending",
+      "manual_reference": "https://github.com/ndx-au/ops-man/wiki",
+      "candidate_approval": null,
+      "blockers": {
+        "visibility": "Repository owner supplies the candidate audience decision. Anonymous qualification is held while required repository access is private."
+      },
+      "release": {
+        "tag": "v0.1.0-alpha.3",
+        "url": "https://github.com/ndx-au/ops-man/releases/tag/v0.1.0-alpha.3",
+        "tag_object": "de818eb7365b0efb6c781cd5242a60629fbf9103",
+        "tag_signature_verified_by_github": true,
+        "source_revision": "c131d5358a61c2a2ba55095f8fee533e23bce290",
+        "source_signature_verified_by_github": true,
+        "asset_table_sha256": "66c15fcd5b01a36f99c37043f6b338a8f6aa1db80a11ed2d36e3f5e9843783f8",
+        "assets": {
+          "ndx-dev-utils": "f46cc7855689996a322039de7cca695aaca3be40548df81afce0000012e98c60",
+          "ops-man-darwin-aarch64": "edd0b72883bb365c7e7d06a742aab85f2c579d4a0c0eb259c295728e52f4584d",
+          "ops-man-darwin-x86_64": "e6e4dae991314e78aeacacc09fab0e6c661f45398f8a475bc01ad02945e98305",
+          "ops-man-linux-aarch64": "6f74c22e5b56176aae1636935aacdead7bc4761f0cecc46d36a51f289b077a7d",
+          "ops-man-linux-x86_64": "77af2e818d6a95e928b9b1538de5e2446031573b83d649c9f61ef8cff7ed8e50",
+          "SHA256SUMS": "aa43f674af33e1f9e177898cbf2b0994a2644ecd826aef4b470c56203986ad36"
+        },
+        "source_to_artifact_attestation": "pending"
+      },
+      "independent_beta_gate": "https://github.com/ndx-au/ops-man/issues/66"
+    }
+  }
+}

@@ -14,10 +14,12 @@ PROTOCOL_DIR = Path(__file__).resolve().parent
 LIMITS = json.loads((PROTOCOL_DIR / "schema" / "limits.json").read_text(encoding="utf-8"))
 
 MAX_FRAME_BYTES = LIMITS["max_frame_bytes"]
+MAX_DECODED_BYTES = LIMITS["max_decoded_bytes"]
+MAX_DECODED_DEPTH = LIMITS["max_decoded_depth"]
 STALE_AFTER_MS = LIMITS["stale_after_ms"]
 EXPIRY_AFTER_MS = LIMITS["expiry_after_ms"]
 MAX_AGE_MS = LIMITS["max_age_ms"]
-MAX_SEQ = 9007199254740991
+MAX_SEQ = LIMITS["max_seq"]
 MAX_SLEEPI_COUNT = 1000000
 MAX_CAPABILITIES = 16
 MAX_CAP_LENGTH = 64
@@ -59,6 +61,8 @@ class DecodeError(Exception):
 
 
 def _parse_json_strict(raw: bytes) -> Any:
+    if len(raw.removesuffix(b"\n")) > MAX_FRAME_BYTES:
+        raise DecodeError("oversized")
     if raw.startswith(b"\xef\xbb\xbf") or b"\x00" in raw:
         raise DecodeError("malformed")
     try:
@@ -82,12 +86,43 @@ def _parse_json_strict(raw: bytes) -> Any:
             return float(tok)
         raise DecodeError("malformed")
 
+    def parse_int(token: str) -> int:
+        # Valid fields fit signed 64-bit. Keep the sign of longer integers so
+        # field validation can still classify the version and range correctly.
+        if len(token) > 20:
+            return -(1 << 64) if token.startswith("-") else 1 << 64
+        return int(token)
+
     try:
-        return json.loads(text, object_pairs_hook=no_dups, parse_constant=parse_const)
+        return json.loads(
+            text, object_pairs_hook=no_dups, parse_constant=parse_const, parse_int=parse_int
+        )
     except DecodeError:
         raise
     except json.JSONDecodeError as exc:
         raise DecodeError("malformed") from exc
+    except RecursionError as exc:
+        raise DecodeError("oversized") from exc
+
+
+def _check_decoded_size(root: dict[str, Any]) -> None:
+    pending: list[tuple[Any, int]] = [(root, 0)]
+    charge = 0
+    while pending:
+        value, depth = pending.pop()
+        charge += 8
+        if isinstance(value, dict):
+            pending.extend((key, depth + 1) for key in value)
+            pending.extend((item, depth + 1) for item in value.values())
+        elif isinstance(value, list):
+            pending.extend((item, depth + 1) for item in value)
+        elif isinstance(value, str):
+            try:
+                charge += len(value.encode("utf-8"))
+            except UnicodeEncodeError as exc:
+                raise DecodeError("malformed") from exc
+        if depth > MAX_DECODED_DEPTH or charge > MAX_DECODED_BYTES:
+            raise DecodeError("oversized")
 
 
 def _is_int(v: Any) -> bool:
@@ -116,8 +151,7 @@ def decode_summary_frame(raw: bytes) -> tuple[dict[str, Any], dict[str, Any]]:
     if not _is_int(ver) or ver != 1:
         raise DecodeError("unknown-version")
 
-    if len(raw.rstrip(b"\n")) > MAX_FRAME_BYTES:
-        raise DecodeError("unbounded")
+    _check_decoded_size(obj)
 
     for ck in COMMAND_KEYS:
         if ck in obj:
@@ -137,9 +171,9 @@ def decode_summary_frame(raw: bytes) -> tuple[dict[str, Any], dict[str, Any]]:
     seq = obj["seq"]
     providers = obj["providers"]
 
-    if not isinstance(peer, str) or not UUID_RE.match(peer):
+    if not isinstance(peer, str) or not UUID_RE.fullmatch(peer):
         raise DecodeError("malformed")
-    if not isinstance(session, str) or not UUID_RE.match(session):
+    if not isinstance(session, str) or not UUID_RE.fullmatch(session):
         raise DecodeError("malformed")
     if not _is_int(seq):
         raise DecodeError("malformed")
@@ -186,7 +220,7 @@ def decode_summary_frame(raw: bytes) -> tuple[dict[str, Any], dict[str, Any]]:
         if pname == "ops-mon":
             if "cpu_percent" in pdata:
                 cpu = pdata["cpu_percent"]
-                if not _is_num(cpu) or not math.isfinite(cpu) or cpu < 0 or cpu > 100:
+                if not _is_num(cpu) or cpu < 0 or cpu > 100 or not math.isfinite(cpu):
                     raise DecodeError("bad-unit")
             if "memory_available_bytes" in pdata:
                 mem = pdata["memory_available_bytes"]
@@ -239,8 +273,7 @@ def decode_subscription(raw: bytes) -> dict[str, Any]:
     if not _is_int(ver) or ver != 1:
         raise DecodeError("unknown-version")
 
-    if len(raw.rstrip(b"\n")) > MAX_FRAME_BYTES:
-        raise DecodeError("unbounded")
+    _check_decoded_size(obj)
 
     op = obj.get("op")
     if isinstance(op, str) and op in COMMAND_OPS:
@@ -252,7 +285,7 @@ def decode_subscription(raw: bytes) -> dict[str, Any]:
         raise DecodeError("malformed")
 
     client = obj["client"]
-    if not isinstance(client, str) or not UUID_RE.match(client):
+    if not isinstance(client, str) or not UUID_RE.fullmatch(client):
         raise DecodeError("malformed")
 
     caps = obj["capabilities"]
@@ -266,7 +299,7 @@ def decode_subscription(raw: bytes) -> dict[str, Any]:
             raise DecodeError("malformed")
         if len(cap) > MAX_CAP_LENGTH:
             raise DecodeError("unbounded")
-        if len(cap) == 0 or not CAP_RE.match(cap):
+        if len(cap) == 0 or not CAP_RE.fullmatch(cap):
             raise DecodeError("malformed")
 
     if len(set(caps)) != len(caps):
@@ -290,12 +323,11 @@ def decode_subscription(raw: bytes) -> dict[str, Any]:
 def decode_stream(raw: bytes) -> dict[str, Any]:
     if raw.startswith(b"\xef\xbb\xbf") or b"\x00" in raw:
         raise DecodeError("malformed")
-    lines = raw.splitlines()
-    if not lines:
-        raise DecodeError("malformed")
+    lines = raw.removesuffix(b"\n").split(b"\n")
 
-    # Track per-peer state: peer -> (session, high_water_seq, last_canonical_bytes)
+    # Offline stream verifier. A retired session may not take over again.
     state: dict[str, tuple[str, int, bytes]] = {}
+    retired: dict[str, set[str]] = {}
     delivered: list[dict[str, Any]] = []
     discarded = 0
 
@@ -303,24 +335,26 @@ def decode_stream(raw: bytes) -> dict[str, Any]:
         if not line.strip():
             raise DecodeError("malformed")
         _, meta = decode_summary_frame(line)
-        canon_payload = json.dumps(meta, sort_keys=True, separators=(",", ":")).encode("utf-8")
         peer = meta["peer"]
         session = meta["session"]
         seq = meta["seq"]
 
         if peer not in state:
-            state[peer] = (session, seq, canon_payload)
+            state[peer] = (session, seq, line)
             delivered.append(meta)
         else:
             prev_sess, prev_seq, prev_payload = state[peer]
-            if session != prev_sess:
-                state[peer] = (session, seq, canon_payload)
+            if session in retired.get(peer, ()):
+                discarded += 1
+            elif session != prev_sess:
+                retired.setdefault(peer, set()).add(prev_sess)
+                state[peer] = (session, seq, line)
                 delivered.append(meta)
             elif seq > prev_seq:
-                state[peer] = (session, seq, canon_payload)
+                state[peer] = (session, seq, line)
                 delivered.append(meta)
             elif seq == prev_seq:
-                if canon_payload == prev_payload:
+                if line == prev_payload:
                     discarded += 1
                 else:
                     raise DecodeError("duplicate-id")

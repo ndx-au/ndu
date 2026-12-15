@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndu",
-  "reconciled_at": "2026-12-15T15:18:05Z",
+  "reconciled_at": "2026-12-15T15:22:29Z",
   "roadmap_sha256": "fc078b46881386efb66802ead54845b271c23e1dca4c660da0df8d2cbbc4c8f7",
   "phases": {
     "P00": {
@@ -240,17 +240,20 @@
           "required": true,
           "issue": 11,
           "url": "https://github.com/ndx-au/ndu/issues/11",
-          "state": "open",
-          "state_reason": "reopened",
-          "updated_at": "2026-12-15T15:17:34Z",
+          "state": "closed",
+          "state_reason": "completed",
+          "updated_at": "2026-12-15T15:20:54Z",
           "evidence": [
             "https://github.com/ndx-au/ndu/issues/11#issuecomment-7729662408",
-            "https://github.com/ndx-au/ndu/issues/11#issuecomment-7739790897"
+            "https://github.com/ndx-au/ndu/issues/11#issuecomment-7739790897",
+            "https://github.com/ndx-au/ndu/issues/11#issuecomment-7739893812"
           ],
           "comments": [
             "https://github.com/ndx-au/ndu/issues/11#issuecomment-7729510723",
             "https://github.com/ndx-au/ndu/issues/11#issuecomment-7729662408",
-            "https://github.com/ndx-au/ndu/issues/11#issuecomment-7739790897"
+            "https://github.com/ndx-au/ndu/issues/11#issuecomment-7739790897",
+            "https://github.com/ndx-au/ndu/issues/11#issuecomment-7739856084",
+            "https://github.com/ndx-au/ndu/issues/11#issuecomment-7739893812"
           ]
         },
         {
@@ -379,9 +382,13 @@
           "url": "https://github.com/ndx-au/ndu/issues/33",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-15T15:15:54Z",
-          "evidence": [],
-          "comments": []
+          "updated_at": "2026-12-15T15:18:32Z",
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/33#issuecomment-7739821486"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/33#issuecomment-7739821486"
+          ]
         },
         {
           "id": "P03-S02",

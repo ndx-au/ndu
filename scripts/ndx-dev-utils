@@ -33,6 +33,14 @@ TOOLS = {
     "ops-man": ["ops-man", "ndx-dev-utils"],
 }
 TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)-alpha\.(\d+)")
+DIGEST_RE = re.compile(r"^sha256:[a-f0-9]{64}$")
+WIKI_URL = "https://github.com/ndx-au/ndu/wiki"
+
+
+class InstallerArgumentParser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(2, f"{self.prog}: error: {message}\nSee {WIKI_URL}\n")
 
 
 def target():
@@ -100,6 +108,128 @@ def matches(path, digest):
         return False
     with path.open("rb") as stream:
         return "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest() == digest
+
+
+def build_manifest(
+    tag,
+    host,
+    files,
+    installer_version=None,
+    installer_publisher="ndx-au/ops-man",
+    tool_versions=None,
+):
+    installer_digest = files["ndx-dev-utils"][1]
+    tools = {}
+    for repo, names in TOOLS.items():
+        repo_hashes = {}
+        if repo == "sleepi":
+            for name, (_, digest) in files.items():
+                if name.endswith(".whl"):
+                    repo_hashes[name] = digest
+        else:
+            for name in names:
+                if name in files and name != "ndx-dev-utils":
+                    repo_hashes[name] = files[name][1]
+        tools[repo] = {
+            "version": (tool_versions or {}).get(repo, tag),
+            "publisher": f"ndx-au/{repo}",
+            "hashes": repo_hashes,
+        }
+    return {
+        "schema": 2,
+        "host": host,
+        "installer": {
+            "version": installer_version if installer_version is not None else tag,
+            "publisher": installer_publisher,
+            "digest": installer_digest,
+        },
+        "tools": tools,
+    }
+
+
+def _validate_digest(digest, label):
+    if not isinstance(digest, str) or not DIGEST_RE.fullmatch(digest):
+        raise ValueError(f"Malformed sha256 digest for {label}")
+
+
+def read_manifest(source):
+    data = json.loads(Path(source).read_text()) if isinstance(source, (str, Path)) else source
+    if not isinstance(data, dict):
+        raise ValueError("Manifest must be a JSON object")
+    if "installer" in data or "tools" in data or data.get("schema") == 2:
+        host = data.get("host")
+        if not isinstance(host, str) or not host:
+            raise ValueError("Missing host in manifest")
+        installer = data.get("installer")
+        if not isinstance(installer, dict):
+            raise ValueError("Missing installer metadata in manifest")
+        inst_ver = installer.get("version")
+        if not isinstance(inst_ver, str) or not inst_ver:
+            raise ValueError("Missing installer version in manifest")
+        inst_pub = installer.get("publisher")
+        if not isinstance(inst_pub, str) or not inst_pub:
+            raise ValueError("Missing installer publisher in manifest")
+        inst_dig = installer.get("digest")
+        _validate_digest(inst_dig, "installer")
+        tools = data.get("tools")
+        if not isinstance(tools, dict) or set(tools) != set(TOOLS):
+            raise ValueError("Missing tool entries in manifest")
+        parsed_tools = {}
+        all_hashes = {"ndx-dev-utils": inst_dig}
+        for repo in TOOLS:
+            entry = tools[repo]
+            if not isinstance(entry, dict):
+                raise ValueError(f"Invalid tool entry for {repo}")
+            ver = entry.get("version")
+            if not isinstance(ver, str) or not ver:
+                raise ValueError(f"Missing version for {repo}")
+            pub = entry.get("publisher")
+            if not isinstance(pub, str) or not pub:
+                raise ValueError(f"Missing publisher for {repo}")
+            hashes = entry.get("hashes")
+            if not isinstance(hashes, dict) or not hashes:
+                raise ValueError(f"Missing hashes for {repo}")
+            for asset, dig in hashes.items():
+                if not isinstance(asset, str) or not asset:
+                    raise ValueError(f"Invalid asset name in {repo}")
+                _validate_digest(dig, f"{repo}/{asset}")
+                all_hashes[asset] = dig
+            parsed_tools[repo] = {"version": ver, "publisher": pub, "hashes": dict(hashes)}
+        return {
+            "schema": 2,
+            "legacy": False,
+            "host": host,
+            "installer_version": inst_ver,
+            "installer_publisher": inst_pub,
+            "installer_digest": inst_dig,
+            "tools": parsed_tools,
+            "hashes": all_hashes,
+            "tag": inst_ver,
+        }
+    tag = data.get("tag")
+    host = data.get("host")
+    hashes = data.get("hashes")
+    if not isinstance(tag, str) or not tag:
+        raise ValueError("Missing tag in legacy manifest")
+    if not isinstance(host, str) or not host:
+        raise ValueError("Missing host in legacy manifest")
+    if not isinstance(hashes, dict) or not hashes:
+        raise ValueError("Missing hashes in legacy manifest")
+    for asset, dig in hashes.items():
+        if not isinstance(asset, str) or not asset:
+            raise ValueError("Invalid asset name in legacy manifest")
+        _validate_digest(dig, asset)
+    return {
+        "schema": 1,
+        "legacy": True,
+        "host": host,
+        "tag": tag,
+        "installer_version": None,
+        "installer_publisher": None,
+        "installer_digest": None,
+        "tools": {},
+        "hashes": dict(hashes),
+    }
 
 
 def stage(folder, files):
@@ -180,14 +310,19 @@ def services(args, root, refresh=False, remove=False):
             "No user service manager available. Run resource-copd --disable-governor and configured sleepi manually.",
         )
         return
-    for name in ("sleepi", "resource-copd") if remove else ("resource-copd", "sleepi"):
+    def unit_info(name):
         label = "au.ndx.dev-utils." + name if mac else "ndx-" + name + ".service"
         path = (
             home / "Library/LaunchAgents" / (label + ".plist")
             if mac
             else Path(os.getenv("XDG_CONFIG_HOME") or home / ".config") / "systemd/user" / label
         )
+        return label, path
+
+    order = ("sleepi", "resource-copd") if remove else ("resource-copd", "sleepi")
+    for name in order:
         if name in owned:
+            _, path = unit_info(name)
             if (
                 str(path) != owned[name]["path"]
                 or path.is_symlink()
@@ -196,6 +331,11 @@ def services(args, root, refresh=False, remove=False):
                 raise RuntimeError(
                     f"Service definition changed. Review and restore {path} before retrying."
                 )
+
+    for name in order:
+        label, path = unit_info(name)
+        if name in owned:
+            pass
         elif remove:
             continue
         elif path.exists() or path.is_symlink():
@@ -330,6 +470,7 @@ def uninstall(args):
                 else:
                     print(f"Check backup {src} manually")
         current.unlink()
+        (root / "previous").unlink(missing_ok=True)
         for folder in root.glob("v*-alpha.*-*"):
             if not folder.is_symlink() and (folder / "release.json").is_file():
                 shutil.rmtree(folder)
@@ -374,6 +515,36 @@ def confirm_replace(conflicts, quiet):
         raise RuntimeError(fallback) from None
 
 
+def rollback(args):
+    root = Path.home() / ".local/share/ndx-dev-utils"
+    current = root / "current"
+    previous = root / "previous"
+    if not current.is_symlink() or not previous.is_symlink():
+        raise RuntimeError("No previous verified manifest available for rollback.")
+    with (root / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        curr_target = current.resolve()
+        prev_target = previous.resolve()
+        if not prev_target.is_dir() or prev_target == curr_target:
+            raise RuntimeError("No previous verified manifest available for rollback.")
+        manifest_path = prev_target / "release.json"
+        if not manifest_path.is_file():
+            raise RuntimeError("Previous manifest is missing.")
+        manifest = read_manifest(manifest_path)
+        for name, digest in manifest["hashes"].items():
+            if not matches(prev_target / name, digest):
+                raise RuntimeError(f"Previous manifest verification failed for {name}.")
+        pending = root / ".next"
+        pending.unlink(missing_ok=True)
+        pending.symlink_to(prev_target)
+        os.replace(pending, current)
+        prev_pending = root / ".previous.next"
+        prev_pending.unlink(missing_ok=True)
+        prev_pending.symlink_to(curr_target)
+        os.replace(prev_pending, previous)
+        report(args, f"Rolled back to {prev_target}")
+
+
 def install(args):
     host = target()
     tag, files = resolve(host)
@@ -386,10 +557,11 @@ def install(args):
     with (root / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         manifest = current / "release.json"
-        old = json.loads(manifest.read_text()) if manifest.exists() else {}
-        if old and version(old["tag"]) > version(tag):
+        old = read_manifest(manifest) if manifest.exists() else {}
+        if old and TAG.fullmatch(old["tag"]) and TAG.fullmatch(tag) and version(old["tag"]) > version(tag):
             raise RuntimeError("Refusing to downgrade the installed alpha")
-        state = {"tag": tag, "host": host, "hashes": {n: d for n, (_, d) in files.items()}}
+        state_raw = build_manifest(tag, host, files)
+        state = read_manifest(state_raw)
         missing, conflicts = [], []
         for name in names:
             link = bindir / name
@@ -406,19 +578,29 @@ def install(args):
                 raise RuntimeError(f"Cannot replace {path}. Move it aside and retry.")
         if conflicts and not args.replace and not confirm_replace(conflicts, args.quiet):
             return
+        same_manifest = (
+            bool(old)
+            and not old["legacy"]
+            and old["host"] == state["host"]
+            and old["installer_version"] == state["installer_version"]
+            and old["installer_publisher"] == state["installer_publisher"]
+            and old["installer_digest"] == state["installer_digest"]
+            and old["tools"] == state["tools"]
+        )
         refresh = (
             args.force
-            or old != state
+            or not same_manifest
             or not all(os.access(current / n, os.X_OK) for n in names)
             or not all(matches(current / n, d) for n, d in state["hashes"].items())
         )
         folder = None
         moved, linked = [], []
+        prev_target = current.resolve() if current.is_symlink() else None
         try:
             if refresh:
                 folder = Path(tempfile.mkdtemp(prefix=tag + "-", dir=root))
                 stage(folder, files)
-                (folder / "release.json").write_text(json.dumps(state))
+                (folder / "release.json").write_text(json.dumps(state_raw))
             if conflicts:
                 backups = root / "backups.json"
                 saved = json.loads(backups.read_text()) if backups.exists() else {}
@@ -436,12 +618,18 @@ def install(args):
                 pending.unlink(missing_ok=True)
                 pending.symlink_to(folder)
                 os.replace(pending, current)
+                if prev_target and prev_target.is_dir() and prev_target != folder.resolve():
+                    prev_link = root / "previous"
+                    prev_pending = root / ".previous.next"
+                    prev_pending.unlink(missing_ok=True)
+                    prev_pending.symlink_to(prev_target)
+                    os.replace(prev_pending, prev_link)
         except BaseException:
             for link in linked:
                 link.unlink(missing_ok=True)
             for src, dest in moved:
                 src.rename(dest)
-            if folder and current.resolve() != folder.resolve():
+            if folder and (not current.is_symlink() or current.resolve() != folder.resolve()):
                 shutil.rmtree(folder)
             raise
         if conflicts:
@@ -473,19 +661,28 @@ def install(args):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = InstallerArgumentParser(description=__doc__, epilog=f"Documentation: {WIKI_URL}")
     parser.add_argument("--quiet", "-q", action="store_true", help="only report errors")
     parser.add_argument("--replace", action="store_true", help="back up conflicting commands")
     parser.add_argument("--force", action="store_true", help="rebuild even if already current")
     parser.add_argument("--no-services", action="store_true", help="skip user service setup")
+    parser.add_argument(
+        "--rollback",
+        action="store_true",
+        help="return to the previous verified manifest without resolving a release",
+    )
     parser.add_argument("-rm", "--uninstall", action="store_true", help="confirm and remove the suite")
     os.environ["GH_PROMPT_DISABLED"] = "1"
     try:
         if sys.version_info < (3, 11):  # noqa: UP036 - standalone bootstrap checks the host interpreter
             sys.exit("Python 3.11+ required")
         args = parser.parse_args()
+        if args.rollback and (args.force or args.uninstall or args.replace):
+            parser.error("--rollback cannot be combined with --force, --replace, or --uninstall")
         if args.uninstall:
             uninstall(args)
+        elif args.rollback:
+            rollback(args)
         else:
             install(args)
     except (EOFError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:

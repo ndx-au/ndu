@@ -1,0 +1,38 @@
+{
+  "bootstrap": {
+    "tag": "v0.1.0-alpha.3",
+    "repository": "ndx-au/ops-man",
+    "asset": "ndx-dev-utils",
+    "sha256": "f46cc7855689996a322039de7cca695aaca3be40548df81afce0000012e98c60"
+  },
+  "historical_bootstrap_copy": {
+    "repository": "ndx-au/sleepi",
+    "tag": "v0.1.0-alpha.3",
+    "asset": "ndx-dev-utils.sh"
+  },
+  "hosts": [
+    "linux-x86_64",
+    "linux-aarch64",
+    "darwin-x86_64",
+    "darwin-aarch64"
+  ],
+  "publishers": {
+    "ndx-au/resource-cop": [
+      "rcop-<host>",
+      "resource-copd-<host>",
+      "resource-cop-ui-<host>",
+      "resource-cop-tray-<host>"
+    ],
+    "ndx-au/sleepi": [
+      "sleepi-*-py3-none-any.whl",
+      "ndx-dev-utils.sh"
+    ],
+    "ndx-au/ops-mon": [
+      "ops-mon-<host>"
+    ],
+    "ndx-au/ops-man": [
+      "ops-man-<host>",
+      "ndx-dev-utils"
+    ]
+  }
+}

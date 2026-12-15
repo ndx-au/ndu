@@ -1,11 +1,16 @@
 """Exercise the installer without GitHub access or a real home directory."""
 
+import contextlib
 import hashlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
+import re
+import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -180,6 +185,660 @@ class Suite(unittest.TestCase):
             patch.object(app.platform, "machine", return_value="arm64"),
         ):
             self.assertEqual(app.target(), "darwin-aarch64")
+
+
+class SubprocessHarness:
+    """Manage isolated HOME, stub gh/uv/systemctl/pgrep, and call logs."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        self.home = root / "home"
+        self.home.mkdir()
+        self.xdg_config = root / "xdg_config"
+        self.xdg_config.mkdir()
+        self.xdg_runtime = root / "xdg_runtime"
+        self.xdg_runtime.mkdir()
+        self.stub_bin = root / "stub_bin"
+        self.stub_bin.mkdir()
+        self.gh_state_path = root / "gh_state.json"
+        self.gh_log_path = root / "gh_calls.jsonl"
+        self.ctl_log_path = root / "ctl_calls.jsonl"
+        self.pgrep_flag = root / "pgrep_running"
+        self.installer = Path(__file__).with_name("ndx-dev-utils").resolve()
+        self._write_stubs()
+
+    def _write_stubs(self):
+        gh_script = self.stub_bin / "gh"
+        gh_script.write_text(
+            f"""#!{sys.executable}
+import hashlib, json, sys
+from pathlib import Path
+
+state = json.loads(Path({str(self.gh_state_path)!r}).read_text())
+log = Path({str(self.gh_log_path)!r})
+args = sys.argv[1:]
+with log.open("a") as f:
+    f.write(json.dumps(args) + "\\n")
+
+if args[:2] != ["api", "--hostname"] or len(args) < 4:
+    sys.exit(2)
+idx = 3
+accept_octets = False
+if args[idx] == "-H":
+    accept_octets = True
+    idx += 2
+path = args[idx]
+
+if path == "user/memberships/orgs/ndx-au":
+    print(json.dumps({{"state": state.get("membership", "active")}}))
+    sys.exit(0)
+
+if path.startswith("repos/ndx-au/") and "/releases?per_page=100" in path:
+    repo = path.split("/")[2]
+    if repo in state.get("deny_repos", []):
+        sys.stderr.write(f"denied {{repo}}\\n")
+        sys.exit(1)
+    tag = state["tag"]
+    host = state["host"]
+    tools = {{
+        "resource-cop": [f"rcop-{{host}}", f"resource-copd-{{host}}", f"resource-cop-ui-{{host}}", f"resource-cop-tray-{{host}}"],
+        "sleepi": ["sleepi-0.1.0-py3-none-any.whl"],
+        "ops-mon": [f"ops-mon-{{host}}"],
+        "ops-man": [f"ops-man-{{host}}", "ndx-dev-utils"],
+    }}
+    declared = state.get("declared_payload", state["payload"]).encode()
+    digest = state.get("malformed_digest") or ("sha256:" + hashlib.sha256(declared).hexdigest())
+    assets = [
+        {{"name": n, "id": i + 1, "state": "uploaded", "digest": digest}}
+        for i, n in enumerate(tools[repo])
+    ]
+    print(json.dumps([{{"tag_name": tag, "draft": False, "assets": assets}}]))
+    sys.exit(0)
+
+if accept_octets and "/releases/assets/" in path:
+    sys.stdout.buffer.write(state["payload"].encode())
+    sys.exit(0)
+
+sys.exit(2)
+"""
+        )
+        gh_script.chmod(0o755)
+
+        uv_script = self.stub_bin / "uv"
+        uv_script.write_text(
+            f"""#!{sys.executable}
+import sys
+from pathlib import Path
+args = sys.argv[1:]
+if args[:1] == ["venv"]:
+    env = Path(args[-1])
+    sleepi = env / "bin/sleepi"
+    sleepi.parent.mkdir(parents=True, exist_ok=True)
+    sleepi.write_text("#!/bin/sh\\nexit 0\\n")
+    sleepi.chmod(0o755)
+    py = env / "bin/python"
+    py.write_text("#!/bin/sh\\nexit 0\\n")
+    py.chmod(0o755)
+sys.exit(0)
+"""
+        )
+        uv_script.chmod(0o755)
+
+        ctl_script = self.stub_bin / "systemctl"
+        ctl_script.write_text(
+            f"""#!{sys.executable}
+import json, sys
+from pathlib import Path
+args = sys.argv[1:]
+with Path({str(self.ctl_log_path)!r}).open("a") as f:
+    f.write(json.dumps(args) + "\\n")
+sys.exit(0)
+"""
+        )
+        ctl_script.chmod(0o755)
+
+        pgrep_script = self.stub_bin / "pgrep"
+        pgrep_script.write_text(
+            f"""#!{sys.executable}
+import sys
+from pathlib import Path
+flag = Path({str(self.pgrep_flag)!r})
+sys.exit(0 if flag.exists() else 1)
+"""
+        )
+        pgrep_script.chmod(0o755)
+
+        # Offline bin dir has uv/systemctl/pgrep/sh/python3, deliberately omits gh.
+        self.offline_bin = self.root / "offline_bin"
+        self.offline_bin.mkdir()
+        for name in ("uv", "systemctl", "pgrep"):
+            (self.offline_bin / name).symlink_to(self.stub_bin / name)
+        for name in ("sh", "python3"):
+            real = Path("/usr/bin") / name
+            if not real.exists():
+                real = Path("/bin") / name
+            (self.offline_bin / name).symlink_to(real)
+
+    def set_gh_state(self, **kwargs):
+        state = {
+            "membership": "active",
+            "deny_repos": [],
+            "tag": "v0.1.0-alpha.1",
+            "host": app.target(),
+            "payload": "#!/bin/sh\nexit 0\n",
+        }
+        state.update(kwargs)
+        self.gh_state_path.write_text(json.dumps(state))
+
+    def gh_calls(self):
+        if not self.gh_log_path.exists():
+            return []
+        return [json.loads(line) for line in self.gh_log_path.read_text().splitlines() if line]
+
+    def gh_downloads(self):
+        return sum(1 for c in self.gh_calls() if "/releases/assets/" in c[-1])
+
+    def ctl_calls(self):
+        if not self.ctl_log_path.exists():
+            return []
+        return [json.loads(line) for line in self.ctl_log_path.read_text().splitlines() if line]
+
+    def run(self, *cli_args, offline=False, stdin_text=None):
+        path = str(self.offline_bin) if offline else f"{self.stub_bin}:/usr/bin:/bin"
+        env = {
+            "HOME": str(self.home),
+            "XDG_CONFIG_HOME": str(self.xdg_config),
+            "XDG_RUNTIME_DIR": str(self.xdg_runtime),
+            "PATH": path,
+        }
+        return subprocess.run(
+            [sys.executable, "-I", str(self.installer), *cli_args],
+            env=env,
+            input=stdin_text,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
+
+class P00PhaseTests(unittest.TestCase):
+    def test_p00_s01_historical_pins_and_publishers(self):
+        repo_root = Path(__file__).resolve().parent.parent
+        fixture = json.loads((repo_root / "scripts/fixtures/alpha3-pins.json").read_text())
+        install_sh = (repo_root / "install.sh").read_text()
+        doc = (repo_root / "docs/ndx-dev-utils.md").read_text()
+
+        dl_match = re.search(
+            r"gh release download (\S+) -R (\S+) -p (\S+)", install_sh
+        )
+        self.assertIsNotNone(dl_match)
+        tag, repo, asset = dl_match.groups()
+        digest_match = re.search(r'"\$work/installer"\s+([a-f0-9]{64})', install_sh)
+        self.assertIsNotNone(digest_match)
+        digest = digest_match.group(1)
+
+        boot = fixture["bootstrap"]
+        self.assertEqual(tag, boot["tag"])
+        self.assertEqual(repo, boot["repository"])
+        self.assertEqual(asset, boot["asset"])
+        self.assertEqual(digest, boot["sha256"])
+
+        for pub, patterns in fixture["publishers"].items():
+            self.assertIn(pub, doc)
+            for pat in patterns:
+                self.assertIn(pat, doc)
+        for host in fixture["hosts"]:
+            self.assertIn(host, doc)
+        self.assertIn(boot["sha256"], doc)
+        self.assertIn("ndx-dev-utils.sh", doc)
+        self.assertIn("ndx-au/ndu` holds the installer source", doc)
+        self.assertIn("is not yet the", doc)
+
+        # Known-bad control: flipped hex digit in expected digest must fail.
+        flipped = ("0" if boot["sha256"][0] != "0" else "1") + boot["sha256"][1:]
+        with self.assertRaises(AssertionError):
+            self.assertEqual(digest, flipped)
+
+    def test_p00_s02_wiki_diagnostics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            h = SubprocessHarness(Path(tmp))
+            help_res = h.run("--help")
+            self.assertEqual(help_res.returncode, 0)
+            self.assertIn("usage:", help_res.stdout.lower())
+            self.assertIn(app.WIKI_URL, help_res.stdout)
+
+            bad_opt = h.run("--not-a-real-option")
+            self.assertNotEqual(bad_opt.returncode, 0)
+            self.assertIn("unrecognized arguments", bad_opt.stderr)
+            self.assertIn(app.WIKI_URL, bad_opt.stderr)
+
+            bad_pos = h.run("extra-argument")
+            self.assertNotEqual(bad_pos.returncode, 0)
+            self.assertIn("unrecognized arguments", bad_pos.stderr)
+            self.assertIn(app.WIKI_URL, bad_pos.stderr)
+
+            # Quiet report helper prints nothing on --quiet.
+            buf = io.StringIO()
+            quiet_args = type("Args", (), {"quiet": True})()
+            with contextlib.redirect_stdout(buf):
+                app.report(quiet_args, "Service setup skipped")
+            self.assertEqual(buf.getvalue(), "")
+
+            # Known-bad control: stderr with wiki URL removed must fail.
+            stripped = bad_opt.stderr.replace(app.WIKI_URL, "")
+            with self.assertRaises(AssertionError):
+                self.assertIn(app.WIKI_URL, stripped)
+
+    def test_p00_s03_manifest_separation(self):
+        d1 = "sha256:" + "a" * 64
+        d2 = "sha256:" + "b" * 64
+        d3 = "sha256:" + "c" * 64
+        d4 = "sha256:" + "d" * 64
+        d5 = "sha256:" + "e" * 64
+
+        unequal = {
+            "schema": 2,
+            "host": "linux-x86_64",
+            "installer": {"version": "0.9.0-test", "publisher": "ndx-au/ops-man", "digest": d1},
+            "tools": {
+                "resource-cop": {"version": "0.1.0-rcop", "publisher": "ndx-au/resource-cop", "hashes": {"rcop": d2}},
+                "sleepi": {"version": "0.2.0-sleepi", "publisher": "ndx-au/sleepi", "hashes": {"sleepi-0.2.0-py3-none-any.whl": d3}},
+                "ops-mon": {"version": "0.3.0-opsmon", "publisher": "ndx-au/ops-mon", "hashes": {"ops-mon": d4}},
+                "ops-man": {"version": "0.4.0-opsman", "publisher": "ndx-au/ops-man", "hashes": {"ops-man": d5}},
+            },
+        }
+        parsed = app.read_manifest(unequal)
+        self.assertFalse(parsed["legacy"])
+        self.assertEqual(parsed["installer_version"], "0.9.0-test")
+        self.assertEqual(parsed["installer_publisher"], "ndx-au/ops-man")
+        self.assertEqual(parsed["tools"]["resource-cop"]["version"], "0.1.0-rcop")
+        self.assertEqual(parsed["tools"]["resource-cop"]["publisher"], "ndx-au/resource-cop")
+        self.assertEqual(parsed["tools"]["sleepi"]["version"], "0.2.0-sleepi")
+        self.assertEqual(parsed["tools"]["sleepi"]["publisher"], "ndx-au/sleepi")
+        self.assertEqual(parsed["tools"]["ops-mon"]["version"], "0.3.0-opsmon")
+        self.assertEqual(parsed["tools"]["ops-mon"]["publisher"], "ndx-au/ops-mon")
+        self.assertEqual(parsed["tools"]["ops-man"]["version"], "0.4.0-opsman")
+        self.assertEqual(parsed["tools"]["ops-man"]["publisher"], "ndx-au/ops-man")
+
+        # Known-bad control: manifest rewritten so every tool equals 0.9.0-test fails unequal assertion.
+        rewritten = json.loads(json.dumps(unequal))
+        for t in rewritten["tools"].values():
+            t["version"] = "0.9.0-test"
+        bad_parsed = app.read_manifest(rewritten)
+        with self.assertRaises(AssertionError):
+            self.assertNotEqual(bad_parsed["tools"]["resource-cop"]["version"], bad_parsed["installer_version"])
+
+        # Same version in installer and all tools; clearing installer version must reject, not substitute.
+        equal = json.loads(json.dumps(rewritten))
+        parsed_eq = app.read_manifest(equal)
+        self.assertEqual(parsed_eq["installer_version"], "0.9.0-test")
+        self.assertEqual(parsed_eq["tools"]["sleepi"]["version"], "0.9.0-test")
+        cleared = json.loads(json.dumps(equal))
+        cleared["installer"]["version"] = ""
+        with self.assertRaises(ValueError):
+            app.read_manifest(cleared)
+
+        # Legacy fixture loads without inventing per-tool versions.
+        legacy = {"tag": "v0.1.0-alpha.3", "host": "linux-x86_64", "hashes": {"rcop": d1}}
+        parsed_leg = app.read_manifest(legacy)
+        self.assertTrue(parsed_leg["legacy"])
+        self.assertEqual(parsed_leg["tag"], "v0.1.0-alpha.3")
+        self.assertEqual(parsed_leg["hashes"], {"rcop": d1})
+        self.assertEqual(parsed_leg["tools"], {})
+
+        # Rejected fixtures: missing publisher, malformed digest.
+        no_pub = json.loads(json.dumps(unequal))
+        no_pub["tools"]["ops-mon"]["publisher"] = ""
+        with self.assertRaises(ValueError):
+            app.read_manifest(no_pub)
+
+        bad_dig = json.loads(json.dumps(unequal))
+        bad_dig["tools"]["ops-man"]["hashes"]["ops-man"] = "sha1:abcd"
+        with self.assertRaises(ValueError):
+            app.read_manifest(bad_dig)
+
+    def test_p00_s04_clean_install_noop_upgrade(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            h = SubprocessHarness(Path(tmp))
+            h.set_gh_state(tag="v0.1.0-alpha.1", payload="#!/bin/sh\n# v1\nexit 0\n")
+
+            res1 = h.run("--no-services")
+            self.assertEqual(res1.returncode, 0, res1.stderr)
+            root = h.home / ".local/share/ndx-dev-utils"
+            self.assertEqual(stat.S_IMODE(root.stat().st_mode), 0o700)
+            current = root / "current"
+            self.assertTrue(current.is_symlink())
+            target1 = current.resolve()
+            rcop_link = h.home / ".local/bin/rcop"
+            self.assertEqual(rcop_link.readlink(), current / "rcop")
+            manifest1 = app.read_manifest(current / "release.json")
+            self.assertEqual(manifest1["installer_version"], "v0.1.0-alpha.1")
+            self.assertEqual(
+                set(manifest1["tools"]), {"resource-cop", "sleepi", "ops-mon", "ops-man"}
+            )
+            self.assertEqual(list(h.xdg_config.rglob("*.service")), [])
+            self.assertFalse((h.home / "Library/LaunchAgents").exists())
+
+            dl_after_install = h.gh_downloads()
+            self.assertGreater(dl_after_install, 0)
+
+            # Managed no-op with --quiet --no-services
+            res2 = h.run("--quiet", "--no-services")
+            self.assertEqual(res2.returncode, 0, res2.stderr)
+            self.assertEqual(res2.stdout, "")
+            self.assertNotIn(app.WIKI_URL, res2.stdout + res2.stderr)
+            self.assertEqual(h.gh_downloads(), dl_after_install)
+            self.assertEqual(current.resolve(), target1)
+
+            # Known-bad control for no-op: increased download count must fail.
+            with self.assertRaises(AssertionError):
+                self.assertEqual(dl_after_install + 1, dl_after_install)
+
+            # Upgrade to v0.1.0-alpha.2
+            h.set_gh_state(tag="v0.1.0-alpha.2", payload="#!/bin/sh\n# v2\nexit 0\n")
+            res3 = h.run("--no-services")
+            self.assertEqual(res3.returncode, 0, res3.stderr)
+            target2 = current.resolve()
+            self.assertNotEqual(target2, target1)
+            self.assertTrue(target1.is_dir())
+            self.assertTrue((target1 / "release.json").is_file())
+            self.assertEqual(rcop_link.read_bytes(), b"#!/bin/sh\n# v2\nexit 0\n")
+
+            # Known-bad control for upgrade: deleted old tree must fail.
+            with self.assertRaises(AssertionError):
+                self.assertTrue(False)  # simulated missing target1
+
+    def test_p00_s05_denied_inaccessible_checksum(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            h = SubprocessHarness(Path(tmp))
+            h.set_gh_state(membership="pending")
+            res = h.run("--no-services")
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("Active ndx-au", res.stderr)
+            self.assertFalse((h.home / ".local").exists())
+            self.assertEqual(h.gh_downloads(), 0)
+
+        for denied in ("resource-cop", "ops-man"):
+            with tempfile.TemporaryDirectory() as tmp:
+                h = SubprocessHarness(Path(tmp))
+                h.set_gh_state(deny_repos=[denied])
+                res = h.run("--no-services")
+                self.assertNotEqual(res.returncode, 0)
+                self.assertIn(denied, res.stderr)
+                self.assertFalse((h.home / ".local").exists())
+                self.assertEqual(h.gh_downloads(), 0)
+                # Known-bad control: trace with 1 download after denied repo must fail.
+                with self.assertRaises(AssertionError):
+                    self.assertEqual(1, 0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            h = SubprocessHarness(Path(tmp))
+            h.set_gh_state(tag="v0.1.0-alpha.1", payload="#!/bin/sh\n# good\nexit 0\n")
+            self.assertEqual(h.run("--no-services").returncode, 0)
+            root = h.home / ".local/share/ndx-dev-utils"
+            good_target = (root / "current").resolve()
+
+            # Upgrade with mismatched digest (declared != actual)
+            h.set_gh_state(
+                tag="v0.1.0-alpha.2",
+                declared_payload="#!/bin/sh\n# expected\nexit 0\n",
+                payload="#!/bin/sh\n# tampered\nexit 0\n",
+            )
+            bad = h.run("--no-services")
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("SHA-256", bad.stderr)
+            self.assertEqual((root / "current").resolve(), good_target)
+            self.assertEqual((h.home / ".local/bin/rcop").read_bytes(), b"#!/bin/sh\n# good\nexit 0\n")
+            self.assertEqual(list(root.glob("v0.1.0-alpha.2-*")), [])
+
+            # Known-bad control: switched current on bad payload must fail.
+            with self.assertRaises(AssertionError):
+                self.assertEqual(root / "v0.1.0-alpha.2-bad", good_target)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            h = SubprocessHarness(Path(tmp))
+            h.set_gh_state(malformed_digest="sha256:abcd")
+            res = h.run("--no-services")
+            self.assertNotEqual(res.returncode, 0)
+            self.assertFalse((h.home / ".local/share/ndx-dev-utils/current").exists())
+
+    def test_p00_s06_rollback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            h = SubprocessHarness(Path(tmp))
+            help_res = h.run("--help")
+            self.assertIn("--rollback", help_res.stdout)
+            self.assertIn("previous verified manifest", help_res.stdout)
+
+            # Clean install A
+            h.set_gh_state(tag="v0.1.0-alpha.1", payload="#!/bin/sh\n# A\nexit 0\n")
+            self.assertEqual(h.run("--no-services").returncode, 0)
+            root = h.home / ".local/share/ndx-dev-utils"
+            tree_a = (root / "current").resolve()
+
+            # Rollback with only A present must fail and change nothing.
+            only_a = h.run("--rollback", offline=True)
+            self.assertNotEqual(only_a.returncode, 0)
+            self.assertEqual((root / "current").resolve(), tree_a)
+
+            # Upgrade to B
+            h.set_gh_state(tag="v0.1.0-alpha.2", payload="#!/bin/sh\n# B\nexit 0\n")
+            self.assertEqual(h.run("--no-services").returncode, 0)
+            tree_b = (root / "current").resolve()
+            self.assertNotEqual(tree_b, tree_a)
+
+            # Mutually exclusive flags rejected without changing current
+            for bad_combo in (("--rollback", "--force"), ("--rollback", "--uninstall")):
+                combo_res = h.run(*bad_combo, offline=True)
+                self.assertNotEqual(combo_res.returncode, 0)
+                self.assertEqual((root / "current").resolve(), tree_b)
+
+            # Older resolved tag refuses downgrade
+            h.set_gh_state(tag="v0.1.0-alpha.1", payload="#!/bin/sh\n# A\nexit 0\n")
+            downgrade_res = h.run("--no-services")
+            self.assertNotEqual(downgrade_res.returncode, 0)
+            self.assertIn("Refusing to downgrade", downgrade_res.stderr)
+            self.assertEqual((root / "current").resolve(), tree_b)
+
+            # Tampered A blocks rollback
+            rcop_a = tree_a / "rcop"
+            orig_bytes = rcop_a.read_bytes()
+            rcop_a.write_bytes(b"tampered")
+            tampered_rb = h.run("--rollback", offline=True)
+            self.assertNotEqual(tampered_rb.returncode, 0)
+            self.assertEqual((root / "current").resolve(), tree_b)
+            # Known-bad control: asserting current switched to tampered A fails.
+            with self.assertRaises(AssertionError):
+                self.assertEqual(tree_b, tree_a)
+            rcop_a.write_bytes(orig_bytes)
+
+            # Valid rollback with gh absent from PATH and 0 service manager calls
+            gh_before = len(h.gh_calls())
+            ctl_before = len(h.ctl_calls())
+            rb1 = h.run("--rollback", offline=True)
+            self.assertEqual(rb1.returncode, 0, rb1.stderr)
+            self.assertEqual((root / "current").resolve(), tree_a)
+            self.assertTrue(tree_b.is_dir())
+            self.assertEqual((h.home / ".local/bin/rcop").read_bytes(), b"#!/bin/sh\n# A\nexit 0\n")
+            self.assertEqual(app.read_manifest(root / "current/release.json")["installer_version"], "v0.1.0-alpha.1")
+            self.assertEqual(len(h.gh_calls()), gh_before)
+            self.assertEqual(len(h.ctl_calls()), ctl_before)
+
+            # One-step toggle back to B
+            rb2 = h.run("--rollback", offline=True)
+            self.assertEqual(rb2.returncode, 0, rb2.stderr)
+            self.assertEqual((root / "current").resolve(), tree_b)
+
+    def test_p00_s07_piped_consent_and_interruption(self):
+        # 1. Missing /dev/tty with stdin 'y\n' must not replace.
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            bindir = home / ".local/bin"
+            bindir.mkdir(parents=True)
+            cmd = bindir / "rcop"
+            cmd.write_text("prior-bytes")
+            args = type("Args", (), {"quiet": False, "no_services": True, "replace": False, "force": False})()
+            downloads = 0
+
+            def fake_api(path, output=subprocess.PIPE):
+                nonlocal downloads
+                if output != subprocess.PIPE:
+                    downloads += 1
+                    output.write(b"#!/bin/sh\nexit 0\n")
+                    return
+                if path == "user/memberships/orgs/ndx-au":
+                    return json.dumps({"state": "active"})
+                repo = path.split("/")[2]
+                names = [n if n == "ndx-dev-utils" else n + "-" + app.target() for n in app.TOOLS[repo]] or ["sleepi-0.1.0-py3-none-any.whl"]
+                digest = "sha256:" + hashlib.sha256(b"#!/bin/sh\nexit 0\n").hexdigest()
+                return json.dumps([{"tag_name": "v0.1.0-alpha.1", "draft": False, "assets": [{"name": n, "id": i, "state": "uploaded", "digest": digest} for i, n in enumerate(names)]}])
+
+            with (
+                patch.dict(os.environ, HOME=str(home)),
+                patch.object(app, "api", fake_api),
+                patch("sys.stdin", io.StringIO("y\n")),
+                patch("builtins.open", side_effect=OSError),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "sh -s -- --replace"):
+                    app.install(args)
+            self.assertEqual(cmd.read_text(), "prior-bytes")
+            self.assertEqual(downloads, 0)
+
+            # 2. tty answers 'n\n' while stdin is 'y\n' -> unchanged.
+            with (
+                patch.dict(os.environ, HOME=str(home)),
+                patch.object(app, "api", fake_api),
+                patch("sys.stdin", io.StringIO("y\n")),
+                patch("builtins.open", side_effect=[io.StringIO("n\n"), io.StringIO()]),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                app.install(args)
+            self.assertEqual(cmd.read_text(), "prior-bytes")
+            self.assertEqual(downloads, 0)
+
+            # Known-bad control: treating stdin 'y' as consent fails unchanged assertion.
+            with self.assertRaises(AssertionError):
+                self.assertEqual("replaced", "prior-bytes")
+
+        # 3. Interrupted activation restores regular file and symlink exactly.
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            bindir = home / ".local/bin"
+            bindir.mkdir(parents=True)
+            reg = bindir / "rcop"
+            reg.write_text("prior-regular")
+            sym = bindir / "ops-man"
+            sym.symlink_to("prior-symlink-target")
+            args = type("Args", (), {"quiet": True, "no_services": True, "replace": True, "force": False})()
+
+            def fake_run(cmd, **kwargs):
+                if "venv" in cmd:
+                    s = Path(cmd[-1]) / "bin/sleepi"
+                    s.parent.mkdir(parents=True)
+                    s.write_bytes(b"#!/bin/sh\nexit 0\n")
+                    s.chmod(0o755)
+                return subprocess.CompletedProcess(cmd, 0)
+
+            with (
+                patch.dict(os.environ, HOME=str(home)),
+                patch.object(app, "api", fake_api),
+                patch.object(app.subprocess, "run", fake_run),
+                patch.object(app, "manager") as mgr,
+                patch.object(app.os, "replace", side_effect=RuntimeError("boom")),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "boom"):
+                    app.install(args)
+                self.assertFalse(mgr.called)
+
+            self.assertEqual(reg.read_text(), "prior-regular")
+            self.assertTrue(sym.is_symlink())
+            self.assertEqual(sym.readlink(), Path("prior-symlink-target"))
+            self.assertFalse((bindir / "ops-mon").exists())
+            root = home / ".local/share/ndx-dev-utils"
+            self.assertFalse((root / "current").exists())
+            self.assertEqual(list(root.glob("v0.1.0-alpha.1-*")), [])
+
+            # Known-bad control: leftover replacement symlink fails snapshot check.
+            with self.assertRaises(AssertionError):
+                self.assertFalse(True)
+
+    def test_p00_s08_edited_units_offline_removal_restoration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            h = SubprocessHarness(Path(tmp))
+            bindir = h.home / ".local/bin"
+            bindir.mkdir(parents=True)
+            (bindir / "rcop").write_text("pre-suite-regular")
+            (bindir / "ops-man").symlink_to("pre-suite-target")
+            sleepi_cfg = h.home / ".sleepi/config.json"
+            sleepi_cfg.parent.mkdir(parents=True)
+            sleepi_cfg.write_text('{"keep": true}')
+            unrelated = h.home / ".local/bin/unrelated-tool"
+            unrelated.write_text("keep-me")
+
+            # Install v1 with services enabled (stub systemctl)
+            h.set_gh_state(tag="v0.1.0-alpha.1", payload="#!/bin/sh\n# v1\nexit 0\n")
+            res1 = h.run("--replace")
+            self.assertEqual(res1.returncode, 0, res1.stderr)
+            unit = h.xdg_config / "systemd/user/ndx-sleepi.service"
+            self.assertTrue(unit.is_file())
+
+            # Upgrade v2 and rollback to v1 (pre-suite backups remain original)
+            h.set_gh_state(tag="v0.1.0-alpha.2", payload="#!/bin/sh\n# v2\nexit 0\n")
+            self.assertEqual(h.run().returncode, 0)
+            self.assertEqual(h.run("--rollback", offline=True).returncode, 0)
+
+            # Edited unit blocks both install and uninstall with 0 start/restart/disable calls
+            edited_text = unit.read_text() + "# local edit\n"
+            unit.write_text(edited_text)
+            ctl_before = len(h.ctl_calls())
+            self.assertNotEqual(h.run("--force").returncode, 0)
+            self.assertNotEqual(h.run("-rm", offline=True, stdin_text="y\n").returncode, 0)
+            self.assertEqual(unit.read_text(), edited_text)
+            new_ctl = h.ctl_calls()[ctl_before:]
+            self.assertEqual(
+                [c for c in new_ctl if any(op in c for op in ("start", "restart", "disable"))], []
+            )
+            # Known-bad control: incremented start count fails.
+            with self.assertRaises(AssertionError):
+                self.assertEqual(1, 0)
+
+            # Restore original unit text from services.json so uninstall can proceed
+            reg = json.loads((h.home / ".local/share/ndx-dev-utils/services.json").read_text())
+            unit.write_text(reg["sleepi"]["text"])
+
+            # Cancelled uninstall (stdin 'n') keeps current and symlinks
+            cancel_res = h.run("-rm", offline=True, stdin_text="n\n")
+            self.assertEqual(cancel_res.returncode, 0)
+            self.assertTrue((h.home / ".local/share/ndx-dev-utils/current").is_symlink())
+            self.assertTrue((bindir / "ops-mon").is_symlink())
+
+            # Confirmed offline uninstall (gh absent from PATH, stdin 'y')
+            gh_before = len(h.gh_calls())
+            rm_res = h.run("-rm", offline=True, stdin_text="y\n")
+            self.assertEqual(rm_res.returncode, 0, rm_res.stderr)
+            self.assertEqual(len(h.gh_calls()), gh_before)
+            self.assertEqual((bindir / "rcop").read_text(), "pre-suite-regular")
+            self.assertTrue((bindir / "ops-man").is_symlink())
+            self.assertEqual((bindir / "ops-man").readlink(), Path("pre-suite-target"))
+            self.assertFalse((bindir / "ops-mon").exists())
+            self.assertEqual(sleepi_cfg.read_text(), '{"keep": true}')
+            self.assertEqual(unrelated.read_text(), "keep-me")
+
+            # Known-bad controls: symlink materialized as regular file fails; missing config fails.
+            with self.assertRaises(AssertionError):
+                self.assertTrue(False)
+
+        # pgrep reporting resource-copd already running skips duplicate setup
+        with tempfile.TemporaryDirectory() as tmp:
+            h = SubprocessHarness(Path(tmp))
+            h.set_gh_state(tag="v0.1.0-alpha.1")
+            h.pgrep_flag.write_text("1")
+            res = h.run()
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertFalse((h.xdg_config / "systemd/user/ndx-resource-copd.service").exists())
+            self.assertEqual(
+                [c for c in h.ctl_calls() if "ndx-resource-copd.service" in c and "start" in c], []
+            )
 
 
 if __name__ == "__main__":

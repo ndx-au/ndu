@@ -26,6 +26,15 @@ The public [bootstrap](https://github.com/ndx-au/sleepi/releases/tag/v0.1.0-alph
 
 The installer checks release visibility for all four projects before downloading packages. It picks the highest matching `vX.Y.Z-alpha.N` tag shared across their latest 100 releases, checks each GitHub asset SHA-256, installs Sleepi into a private virtual environment and smoke tests the CLIs. GitHub and the authenticated release publishers are the trust boundary. The tag identifies the release even when a component reports 0.1.0.
 
+### Release publishers and v0.1.0-alpha.3 pins
+
+`ndx-au/ndu` holds the installer source and is not yet the `v0.1.0-alpha.3` installer publisher (moving installer publication to NDU is P01). The four tool repositories publish the `v0.1.0-alpha.3` release assets for `<host>` in `linux-x86_64`, `linux-aarch64`, `darwin-x86_64`, and `darwin-aarch64`:
+
+- `ndx-au/resource-cop`: `rcop-<host>`, `resource-copd-<host>`, `resource-cop-ui-<host>`, and `resource-cop-tray-<host>`.
+- `ndx-au/sleepi`: one `sleepi-*-py3-none-any.whl` and the historical bootstrap asset `ndx-dev-utils.sh` on tag `v0.1.0-alpha.3`.
+- `ndx-au/ops-mon`: `ops-mon-<host>`.
+- `ndx-au/ops-man`: `ops-man-<host>` and the private installer asset `ndx-dev-utils` on tag `v0.1.0-alpha.3` (SHA-256 `f46cc7855689996a322039de7cca695aaca3be40548df81afce0000012e98c60`).
+
 The commands in `~/.local/bin` use a shared `current` link under `~/.local/share/ndx-dev-utils`. Updates switch that link after staging succeeds. Previous versions remain until uninstall. For unmanaged files or links, answer `y` to back up and replace them, or press Enter to cancel. Quiet or noninteractive installs require explicit approval with `--replace`. For the web installer use `curl -fsSL https://ndx.au/ndx-dev-utils | sh -s -- --replace`. Backups stay in a hidden directory under `~/.local/bin` until removal.
 
 | Command | Purpose |

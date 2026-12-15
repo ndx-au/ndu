@@ -1,0 +1,215 @@
+#![cfg(any(target_os = "linux", target_os = "macos"))]
+
+use std::fs::{self, DirBuilder};
+use std::io::{Read, Write};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+
+static NEXT: AtomicU32 = AtomicU32::new(0);
+
+struct Runtime(PathBuf);
+
+impl Runtime {
+    fn new() -> Self {
+        let path = std::env::temp_dir().join(format!(
+            "meshd-test-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        DirBuilder::new().mode(0o700).create(&path).unwrap();
+        Self(path)
+    }
+
+    fn socket(&self) -> PathBuf {
+        self.0.join("ndu/meshd.sock")
+    }
+
+    fn command(&self) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_meshd"));
+        command.arg("run").env("XDG_RUNTIME_DIR", &self.0);
+        command
+    }
+
+    fn start(&self) -> Daemon {
+        Daemon(
+            self.command()
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        )
+    }
+}
+
+impl Drop for Runtime {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+struct Daemon(Child);
+
+impl Daemon {
+    fn kill(&mut self) {
+        let _ = self.0.kill();
+        self.0.wait().unwrap();
+    }
+}
+
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        self.kill();
+    }
+}
+
+const REQUEST: &[u8] =
+    include_bytes!("../protocol/fixtures/valid/subscription-ops-mon-and-command.json");
+const RESPONSE: &[u8] =
+    include_bytes!("../protocol/fixtures/expected/subscription-ops-mon-and-command.json");
+
+fn connect(runtime: &Runtime) -> UnixStream {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        match UnixStream::connect(runtime.socket()) {
+            Ok(stream) => {
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(2)))
+                    .unwrap();
+                return stream;
+            }
+            Err(_) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
+            Err(error) => panic!("meshd unavailable: {error}"),
+        }
+    }
+}
+
+fn exchange(runtime: &Runtime, request: &[u8]) -> Vec<u8> {
+    let mut stream = connect(runtime);
+    // The on-disk JSON fixtures may be pretty-printed. IPC frames are NDJSON.
+    let line: Vec<_> = request
+        .iter()
+        .copied()
+        .filter(|byte| *byte != b'\n')
+        .collect();
+    stream.write_all(&line).unwrap();
+    stream.write_all(b"\n").unwrap();
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).unwrap();
+    response
+}
+
+fn mode(path: &Path) -> u32 {
+    fs::symlink_metadata(path).unwrap().mode() & 0o7777
+}
+
+#[test]
+fn one_process_owns_socket_and_stale_endpoint_recovers() {
+    let runtime = Runtime::new();
+    let first = runtime.start();
+    let second = runtime.start();
+    let mut processes = [first, second];
+    assert_eq!(exchange(&runtime, REQUEST), RESPONSE);
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let index = loop {
+        let running: Vec<_> = processes
+            .iter_mut()
+            .enumerate()
+            .filter_map(|(i, child)| child.0.try_wait().unwrap().is_none().then_some(i))
+            .collect();
+        if running.len() == 1 {
+            break running[0];
+        }
+        assert!(
+            Instant::now() < deadline,
+            "expected one live instance, got {running:?}"
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(mode(runtime.socket().parent().unwrap()), 0o700);
+    assert_eq!(mode(&runtime.socket()), 0o600);
+    let socket = fs::symlink_metadata(runtime.socket()).unwrap();
+    let conflict = runtime.command().output().unwrap();
+    assert!(!conflict.status.success());
+    assert_eq!(
+        fs::symlink_metadata(runtime.socket()).unwrap().ino(),
+        socket.ino()
+    );
+    processes[index].kill();
+    assert!(
+        runtime.socket().exists(),
+        "SIGKILL left an abandoned socket"
+    );
+    let _new = runtime.start();
+    assert_eq!(exchange(&runtime, REQUEST), RESPONSE);
+}
+
+#[test]
+fn unsuitable_runtime_and_foreign_endpoints_survive() {
+    let runtime = Runtime::new();
+    for invalid in [None, Some(""), Some("relative")] {
+        let mut command = runtime.command();
+        match invalid {
+            Some(value) => command.env("XDG_RUNTIME_DIR", value),
+            None => command.env_remove("XDG_RUNTIME_DIR"),
+        };
+        assert!(!command.output().unwrap().status.success());
+    }
+    fs::set_permissions(&runtime.0, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(!runtime.command().output().unwrap().status.success());
+    assert!(!runtime.socket().exists());
+    fs::set_permissions(&runtime.0, fs::Permissions::from_mode(0o700)).unwrap();
+    DirBuilder::new()
+        .mode(0o700)
+        .create(runtime.socket().parent().unwrap())
+        .unwrap();
+    fs::write(runtime.socket(), b"foreign").unwrap();
+    assert!(!runtime.command().output().unwrap().status.success());
+    assert_eq!(fs::read(runtime.socket()).unwrap(), b"foreign");
+    fs::remove_file(runtime.socket()).unwrap();
+    let _foreign = UnixListener::bind(runtime.socket()).unwrap();
+    fs::set_permissions(runtime.socket(), fs::Permissions::from_mode(0o600)).unwrap();
+    let inode = fs::symlink_metadata(runtime.socket()).unwrap().ino();
+    assert!(!runtime.command().output().unwrap().status.success());
+    assert_eq!(fs::symlink_metadata(runtime.socket()).unwrap().ino(), inode);
+}
+
+#[test]
+fn hostile_requests_fail_closed_and_valid_client_recovers() {
+    let runtime = Runtime::new();
+    let _daemon = runtime.start();
+    let cases: &[(&[u8], &[u8])] = &[
+        (
+            include_bytes!(
+                "../protocol/fixtures/invalid/unknown-version/subscription-version-2.json"
+            ),
+            b"reason=unknown-version\n",
+        ),
+        (
+            include_bytes!(
+                "../protocol/fixtures/invalid/duplicate-id/subscription-duplicate-cap.json"
+            ),
+            b"reason=duplicate-id\n",
+        ),
+        (
+            include_bytes!("../protocol/fixtures/invalid/command/subscription-op-command.json"),
+            b"reason=command\n",
+        ),
+        (
+            include_bytes!("../protocol/fixtures/invalid/unbounded/subscription-cap-65.json"),
+            b"reason=unbounded\n",
+        ),
+        (b"{\"version\":1,\"version\":1}", b"reason=duplicate-id\n"),
+        (b"broken", b"reason=malformed\n"),
+    ];
+    for (request, reason) in cases {
+        assert_eq!(exchange(&runtime, request), *reason);
+    }
+    let oversized = vec![b' '; 16_385];
+    assert_eq!(exchange(&runtime, &oversized), b"reason=unbounded\n");
+    assert_eq!(exchange(&runtime, REQUEST), RESPONSE);
+}

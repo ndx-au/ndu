@@ -9,6 +9,10 @@ description = "NDX developer utilities installer and updater"
 name = "ndx-dev-utils"
 path = "src/main.rs"
 
+[[bin]]
+name = "mesh-decode"
+path = "src/bin/mesh_decode.rs"
+
 [dependencies]
 ed25519-dalek = "2"
 hex = "0.4"

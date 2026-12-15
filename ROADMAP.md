@@ -1,6 +1,6 @@
 # NDU roadmap
 
-**Resume.** Verify P01 in [#20](https://github.com/ndx-au/ndu/issues/20), then continue M0. Compose P02 together with the P07 constraints below. Keep P06 open until fleet evidence is reviewed.
+**Resume.** P01 is verified and closed ([#20](https://github.com/ndx-au/ndu/issues/20)). P02 is composed with P07 constraints; start implementation at [P02-S01](https://github.com/ndx-au/ndu/issues/11) and [P02-S02](https://github.com/ndx-au/ndu/issues/12). Keep P06 open until fleet evidence is reviewed.
 
 Plan 1.1 · [Requirements](PRD.md) · [Delivery](AGENTS.md) · [Mesh draft](protocol/README.md)
 
@@ -68,6 +68,25 @@ External qualifications, not required slices and not closable by CI/Linux: live 
 **Outcome.** Specify a local subscription API, capability negotiation, telemetry transport, freshness, identity and failure semantics. Publish JSON Schemas, valid and invalid golden vectors and a deterministic fake peer. Include read-only adapters for four toolkits with explicit unsupported states.
 
 **Exit gates.** Two independent decoders agree on fixtures. Unknown versions, duplicate IDs, malformed values, unbounded strings, private fields, bad units and command requests fail closed. Publish compatibility notes and fixture hashes.
+
+### Workslice mappings
+
+Composed at P02 entry together with P07 constraints, reconciling existing issues [#11](https://github.com/ndx-au/ndu/issues/11)–[#14](https://github.com/ndx-au/ndu/issues/14).
+
+Earliest eligible implementation slices: [P02-S01](https://github.com/ndx-au/ndu/issues/11) and [P02-S02](https://github.com/ndx-au/ndu/issues/12) (both have no dependencies and may proceed under separate writers). [P02-S08](https://github.com/ndx-au/ndu/issues/24) is the independent phase-exit review. Implementers leave it open.
+
+External qualifications, not required slices and not closable from P02: live `meshd` socket/discovery (P03), live sibling snapshot compatibility (Resource Cop P13–P14, Sleepi P13–P14, Ops Mon P05–P06, Ops Man P08–P09), and updating non-UUID Ops Mon fixture session labels (`sess-fresh`, `sess-b`) when Ops Mon pins this schema.
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P02-S01](https://github.com/ndx-au/ndu/issues/11) | Local subscription API, capability negotiation, JSON Schemas, and stateless negotiator | None |
+| [P02-S02](https://github.com/ndx-au/ndu/issues/12) | Telemetry transport, freshness, identity, `limits.json`, summary schema, and backoff formula | None |
+| [P02-S03](https://github.com/ndx-au/ndu/issues/13) | Valid and invalid golden mesh vectors (including P07 boundary, delayed-provider, message-loss, and restart vectors) | [P02-S01](https://github.com/ndx-au/ndu/issues/11), [P02-S02](https://github.com/ndx-au/ndu/issues/12) |
+| [P02-S04](https://github.com/ndx-au/ndu/issues/21) | Deterministic fake peer, latest-only queue, seeded backoff, and 8-peer `<=512` B/s budget simulation | [P02-S01](https://github.com/ndx-au/ndu/issues/11), [P02-S02](https://github.com/ndx-au/ndu/issues/12), [P02-S03](https://github.com/ndx-au/ndu/issues/13) |
+| [P02-S05](https://github.com/ndx-au/ndu/issues/22) | Two independent decoders (Python + Rust) agreeing on all golden fixtures and fail-closed codes | [P02-S01](https://github.com/ndx-au/ndu/issues/11), [P02-S02](https://github.com/ndx-au/ndu/issues/12), [P02-S03](https://github.com/ndx-au/ndu/issues/13) |
+| [P02-S06](https://github.com/ndx-au/ndu/issues/14) | Read-only fixture adapters for four toolkits with explicit unsupported states and PATH trap proof | [P02-S01](https://github.com/ndx-au/ndu/issues/11), [P02-S02](https://github.com/ndx-au/ndu/issues/12) |
+| [P02-S07](https://github.com/ndx-au/ndu/issues/23) | Compatibility notes (`COMPATIBILITY.md`), P07 encoding/budget rationale, `protocol/README.md` links, and `SHA256SUMS` | [P02-S01](https://github.com/ndx-au/ndu/issues/11)–[P02-S06](https://github.com/ndx-au/ndu/issues/14) |
+| [P02-S08](https://github.com/ndx-au/ndu/issues/24) | Independent phase-exit verification of every P02 gate. Leave open for a reviewer who did not implement the phase | [P02-S01](https://github.com/ndx-au/ndu/issues/11) through [P02-S07](https://github.com/ndx-au/ndu/issues/23) |
 
 ## P03 · Rust meshd and opt-in discovery
 

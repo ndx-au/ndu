@@ -939,5 +939,166 @@ class P01S01ChannelAndFixtureTests(unittest.TestCase):
         self.assertEqual(manifest["installer"]["publisher"], "ndx-au/ndu")
 
 
+class P01S03BootstrapAndPackagingTests(unittest.TestCase):
+    def test_shell_checks_and_packaging_script(self):
+        repo_root = Path(__file__).resolve().parent.parent
+        for script in ("install.sh", "scripts/package-release.sh"):
+            path = repo_root / script
+            res_sh = subprocess.run(["sh", "-n", str(path)], capture_output=True, text=True)
+            self.assertEqual(res_sh.returncode, 0, res_sh.stderr)
+            res_sc = subprocess.run(["shellcheck", str(path)], capture_output=True, text=True)
+            self.assertEqual(res_sc.returncode, 0, res_sc.stdout + res_sc.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            prebuilt = tmp_path / "ndx-dev-utils"
+            prebuilt.write_bytes(b"#!/bin/sh\necho ok\n")
+            prebuilt.chmod(0o755)
+            out_dir = tmp_path / "dist"
+            env = dict(os.environ, NDU_PREBUILT_BIN=str(prebuilt))
+            pkg = subprocess.run(
+                [str(repo_root / "scripts/package-release.sh"), str(out_dir)],
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(pkg.returncode, 0, pkg.stderr)
+            manifest = json.loads((out_dir / "packaging-manifest.json").read_text())
+            self.assertEqual(manifest["publisher"], "ndx-au/ndu")
+            self.assertEqual(manifest["wsl2_target"], "linux-x86_64")
+            self.assertEqual(
+                set(manifest["targets"]),
+                {"linux-x86_64", "linux-aarch64", "darwin-x86_64", "darwin-aarch64"},
+            )
+            self.assertTrue((out_dir / "SHA256SUMS").is_file())
+
+    def test_bootstrap_python_free_private_public_wsl2_and_corrupt_control(self):
+        import http.server
+        import shutil
+        import threading
+
+        repo_root = Path(__file__).resolve().parent.parent
+        install_sh = repo_root / "install.sh"
+        host = app.target()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            # Build a restricted bin dir with NO python3 and NO uv.
+            restricted_bin = tmp_path / "bin"
+            restricted_bin.mkdir()
+            for tool in ("sh", "uname", "mkdir", "rmdir", "rm", "cp", "chmod", "mktemp", "sha256sum", "awk", "grep", "curl"):
+                found = shutil.which(tool)
+                if found:
+                    (restricted_bin / tool).symlink_to(found)
+
+            marker = tmp_path / "executed.txt"
+            payload = (
+                f"#!/bin/sh\n"
+                f"printf '%s:%s:%s' \"$NDU_TARGET_HOST\" \"$NDU_WSL2\" \"$*\" > '{marker}'\n"
+            ).encode()
+            expected_sha = hashlib.sha256(payload).hexdigest()
+
+            # Stub gh for private mode
+            gh_stub = restricted_bin / "gh"
+            gh_payload_file = tmp_path / "gh_payload.bin"
+            gh_payload_file.write_bytes(payload)
+            gh_stub.write_text(
+                f"""#!/bin/sh
+case "$*" in
+  *"user/memberships/orgs/ndx-au"*) printf 'active\\n'; exit 0 ;;
+  *"api user"*) exit 0 ;;
+  *"releases?per_page=1"*) printf '[]\\n'; exit 0 ;;
+  *"release download"*)
+    while [ $# -gt 0 ]; do
+      if [ "$1" = "-O" ]; then
+        cp '{gh_payload_file}' "$2"
+        exit 0
+      fi
+      shift
+    done
+    exit 1 ;;
+esac
+exit 1
+"""
+            )
+            gh_stub.chmod(0o755)
+
+            # 1. Private mode without python3/uv in PATH + WSL 2 detection
+            priv_env = {
+                "PATH": str(restricted_bin),
+                "HOME": str(tmp_path),
+                "TMPDIR": str(tmp_path),
+                "NDU_CHANNEL": "dev",
+                "NDU_REPO_VISIBILITY": "private",
+                "NDU_INSTALLER_SHA256": expected_sha,
+                "WSL_DISTRO_NAME": "Ubuntu-24.04",
+            }
+            res_priv = subprocess.run(
+                [str(restricted_bin / "sh"), str(install_sh), "--no-services"],
+                env=priv_env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res_priv.returncode, 0, res_priv.stderr)
+            self.assertEqual(marker.read_text(), f"{host}:1:--no-services")
+
+            # 2. Known-bad control: corrupt 1 byte of downloaded binary -> aborts on checksum mismatch before exec
+            marker.unlink()
+            corrupted = bytearray(payload)
+            corrupted[-2] ^= 0x01
+            gh_payload_file.write_bytes(bytes(corrupted))
+            res_bad = subprocess.run(
+                [str(restricted_bin / "sh"), str(install_sh), "--no-services"],
+                env=priv_env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(res_bad.returncode, 0)
+            self.assertIn("checksum mismatch", res_bad.stderr)
+            self.assertFalse(marker.exists())
+
+            # 3. Public mode without gh, python3, or uv in PATH via local HTTP server + stubbed /proc/version WSL 2
+            gh_stub.unlink()
+            proc_ver = tmp_path / "proc_version"
+            proc_ver.write_text("Linux version 5.15.153.1-microsoft-standard-WSL2")
+
+            class Handler(http.server.BaseHTTPRequestHandler):
+                def do_GET(self):
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload)
+
+                def log_message(self, *args):
+                    pass
+
+            server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            port = server.server_address[1]
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            try:
+                pub_env = {
+                    "PATH": str(restricted_bin),
+                    "HOME": str(tmp_path),
+                    "TMPDIR": str(tmp_path),
+                    "NDU_CHANNEL": "dev",
+                    "NDU_REPO_VISIBILITY": "public",
+                    "NDU_RAW_BASE": f"http://127.0.0.1:{port}/ndx-au/ndu",
+                    "NDU_INSTALLER_SHA256": expected_sha,
+                    "NDU_PROC_VERSION": str(proc_ver),
+                }
+                res_pub = subprocess.run(
+                    [str(restricted_bin / "sh"), str(install_sh), "--quiet"],
+                    env=pub_env,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(res_pub.returncode, 0, res_pub.stderr)
+                self.assertEqual(marker.read_text(), f"{host}:1:--quiet")
+            finally:
+                server.shutdown()
+                server.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

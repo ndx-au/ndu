@@ -6,36 +6,134 @@ ndx_install() (
     fail() { printf 'ndx-dev-utils: %s\n' "$*" >&2; exit 1; }
     cd /
     export GH_HOST=github.com GH_PROMPT_DISABLED=1
-    command -v gh >/dev/null || fail 'Install GitHub CLI (gh), then run gh auth login.'
-    gh api user >/dev/null 2>&1 || fail 'Sign in with gh auth login --hostname github.com.'
-    state=$(gh api user/memberships/orgs/ndx-au --jq .state 2>/dev/null) ||
-        fail 'Cannot verify ndx-au membership. Members can try gh auth refresh -h github.com -s read:org.'
-    [ "$state" = active ] || fail 'Active ndx-au membership required.'
-    for repo in resource-cop sleepi ops-mon ops-man; do
-        gh api "repos/ndx-au/$repo/releases?per_page=1" >/dev/null 2>&1 ||
-            fail "Read access required for ndx-au/$repo."
-    done
 
-    python=
-    for candidate in python3 python3.14 python3.13 python3.12 python3.11; do
-        if "$candidate" -I -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
-            python=$candidate
-            break
+    channel=${NDU_CHANNEL:-dev}
+    visibility=${NDU_REPO_VISIBILITY:-private}
+    installer_mode=${NDU_INSTALLER_MODE:-rust}
+    publisher=${NDU_INSTALLER_REPO:-ndx-au/ndu}
+    tag=${NDU_TAG:-v0.2.0-dev.1}
+
+    uname_s=$(uname -s)
+    uname_m=$(uname -m)
+    case "$uname_s" in
+        Linux) os=linux ;;
+        Darwin) os=darwin ;;
+        *) fail 'Requires Linux, WSL 2 or macOS on x86_64 or arm64' ;;
+    esac
+    case "$uname_m" in
+        x86_64|amd64) arch=x86_64 ;;
+        aarch64|arm64) arch=aarch64 ;;
+        *) fail 'Requires Linux, WSL 2 or macOS on x86_64 or arm64' ;;
+    esac
+    host="${os}-${arch}"
+
+    is_wsl2=0
+    if [ "$os" = linux ]; then
+        if [ -n "${WSL_DISTRO_NAME:-}" ] || [ -n "${WSL_INTEROP:-}" ]; then
+            is_wsl2=1
+        elif [ -r "${NDU_PROC_VERSION:-/proc/version}" ]; then
+            if grep -qiE 'microsoft|wsl' "${NDU_PROC_VERSION:-/proc/version}" 2>/dev/null; then
+                is_wsl2=1
+            fi
         fi
-    done
-    if [ -z "$python" ] && command -v uv >/dev/null; then
-        python=$(uv python find '>=3.11' 2>/dev/null || true)
     fi
-    [ -n "$python" ] || fail 'Install Python 3.11 or newer with venv and pip, then retry.'
+    export NDU_TARGET_HOST="$host" NDU_WSL2="$is_wsl2"
+
+    verify_sha256() {
+        file=$1
+        expected=$2
+        actual=
+        if command -v sha256sum >/dev/null 2>&1; then
+            actual=$(sha256sum "$file" | awk '{print $1}')
+        elif command -v shasum >/dev/null 2>&1; then
+            actual=$(shasum -a 256 "$file" | awk '{print $1}')
+        elif command -v openssl >/dev/null 2>&1; then
+            actual=$(openssl dgst -sha256 "$file" | awk '{print $NF}')
+        else
+            fail 'No SHA-256 verification tool available (sha256sum, shasum, or openssl).'
+        fi
+        [ "$actual" = "$expected" ] || fail 'Installer checksum mismatch.'
+    }
+
+    fetch_public() {
+        url=$1
+        dest=$2
+        if command -v curl >/dev/null 2>&1; then
+            curl -fsSL "$url" -o "$dest" || fail "Failed to download $url"
+        elif command -v wget >/dev/null 2>&1; then
+            wget -qO "$dest" "$url" || fail "Failed to download $url"
+        else
+            fail 'Install curl or wget for public channel downloads.'
+        fi
+    }
+
+    if [ "$visibility" = private ]; then
+        command -v gh >/dev/null 2>&1 || fail 'Install GitHub CLI (gh), then run gh auth login.'
+        gh api user >/dev/null 2>&1 || fail 'Sign in with gh auth login --hostname github.com.'
+        state=$(gh api user/memberships/orgs/ndx-au --jq .state 2>/dev/null) ||
+            fail 'Cannot verify ndx-au membership. Members can try gh auth refresh -h github.com -s read:org.'
+        [ "$state" = active ] || fail 'Active ndx-au membership required.'
+        for repo in resource-cop sleepi ops-mon ops-man; do
+            gh api "repos/ndx-au/$repo/releases?per_page=1" >/dev/null 2>&1 ||
+                fail "Read access required for ndx-au/$repo."
+        done
+    elif [ "$visibility" != public ]; then
+        fail "Unsupported repository visibility: $visibility"
+    fi
+
+    if [ "$installer_mode" = python ]; then
+        python=
+        for candidate in python3 python3.14 python3.13 python3.12 python3.11; do
+            if "$candidate" -I -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+                python=$candidate
+                break
+            fi
+        done
+        if [ -z "$python" ] && command -v uv >/dev/null 2>&1; then
+            python=$(uv python find '>=3.11' 2>/dev/null || true)
+        fi
+        [ -n "$python" ] || fail 'Install Python 3.11 or newer with venv and pip, then retry.'
+        work=$(mktemp -d "${TMPDIR:-/tmp}/ndx-dev-utils.XXXXXXXX")
+        trap 'rm -f "$work/installer"; rmdir "$work"' EXIT
+        trap 'exit 1' HUP INT TERM
+        py_repo=${NDU_PYTHON_REPO:-ndx-au/ops-man}
+        py_tag=${NDU_PYTHON_TAG:-v0.1.0-alpha.3}
+        py_sha=${NDU_PYTHON_SHA256:-f46cc7855689996a322039de7cca695aaca3be40548df81afce0000012e98c60}
+        if [ "$visibility" = private ] && [ "$py_tag" = v0.1.0-alpha.3 ] && [ "$py_repo" = ndx-au/ops-man ]; then
+            gh release download v0.1.0-alpha.3 -R ndx-au/ops-man -p ndx-dev-utils -O "$work/installer"
+            verify_sha256 "$work/installer" f46cc7855689996a322039de7cca695aaca3be40548df81afce0000012e98c60
+        elif [ "$visibility" = private ]; then
+            gh release download "$py_tag" -R "$py_repo" -p ndx-dev-utils -O "$work/installer"
+            verify_sha256 "$work/installer" "$py_sha"
+        else
+            base=${NDU_RAW_BASE:-"https://raw.githubusercontent.com/$py_repo"}
+            fetch_public "${base%/}/$py_tag/ndx-dev-utils" "$work/installer"
+            verify_sha256 "$work/installer" "$py_sha"
+        fi
+        "$python" -I "$work/installer" "$@"
+        exit $?
+    fi
+
+    [ -n "${NDU_INSTALLER_SHA256:-}" ] || fail 'NDU_INSTALLER_SHA256 is required for Rust bootstrap verification.'
+    asset="ndx-dev-utils-$host"
     work=$(mktemp -d "${TMPDIR:-/tmp}/ndx-dev-utils.XXXXXXXX")
     trap 'rm -f "$work/installer"; rmdir "$work"' EXIT
     trap 'exit 1' HUP INT TERM
-    gh release download v0.1.0-alpha.3 -R ndx-au/ops-man -p ndx-dev-utils -O "$work/installer"
-    "$python" -I -c 'import hashlib, sys
-with open(sys.argv[1], "rb") as f:
-    sys.exit(hashlib.file_digest(f, "sha256").hexdigest() != sys.argv[2])' \
-        "$work/installer" f46cc7855689996a322039de7cca695aaca3be40548df81afce0000012e98c60 ||
-        fail 'Installer checksum mismatch.'
-    "$python" -I "$work/installer" "$@"
+
+    if [ "$channel" = dev ] && [ "$visibility" = private ]; then
+        gh release download "$tag" -R "$publisher" -p "$asset" -O "$work/installer"
+    elif [ "$channel" = dev ] && [ "$visibility" = public ]; then
+        base=${NDU_RAW_BASE:-"https://raw.githubusercontent.com/$publisher"}
+        fetch_public "${base%/}/$tag/$asset" "$work/installer"
+    elif [ "$channel" = release ]; then
+        base=${NDU_RELEASE_BASE:-"https://github.com/$publisher/releases/download"}
+        fetch_public "${base%/}/$tag/$asset" "$work/installer"
+    else
+        fail "Unsupported channel: $channel"
+    fi
+
+    verify_sha256 "$work/installer" "$NDU_INSTALLER_SHA256"
+    chmod 700 "$work/installer"
+    "$work/installer" "$@"
 )
 ndx_install "$@"

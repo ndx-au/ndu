@@ -405,3 +405,44 @@ fn upgrade_and_removal_preserve_only_user_owned_mesh_state() {
     assert_eq!(fs::read_to_string(&fixture.log).unwrap(), manager_before);
     assert_eq!(sha256_file(&provider_data).unwrap(), history_digest);
 }
+
+#[test]
+fn packaged_daemon_passes_eight_peer_loopback_fleet() {
+    let fixture = Fixture::new("fleet");
+    fixture.package();
+    let release = fixture.write_release("fleet", "0.2.0", Bundle::Present);
+    success(fixture.install(&release, &[]));
+    fixture.quiet_mesh();
+    let result = success(
+        fixture
+            .command("python3")
+            .arg("-B")
+            .arg(Path::new(SOURCE).join("protocol/packaged_fleet.py"))
+            .arg("run")
+            .arg("--meshd")
+            .arg(fixture.installed("meshd"))
+            .arg("--runtime")
+            .arg(&fixture.runtime)
+            .output()
+            .unwrap(),
+    );
+    let report: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(
+        report["peer_telemetry"],
+        serde_json::json!({"healthy":6,"recovered":1,"rejected":1})
+    );
+    assert_eq!(
+        report["viewer_deliveries"],
+        serde_json::json!({"ops-mon":4,"ops-man":10})
+    );
+    assert_eq!(
+        report["meshd_sha256"],
+        &sha256_file(&fixture.installed("meshd")).unwrap()[7..]
+    );
+    assert_eq!(
+        report["healthy_peer_revisions"],
+        serde_json::json!({"0.2.0":3,"0.2.1":3})
+    );
+    assert!(report["fixture_versions"].as_array().unwrap().len() >= 2);
+    println!("{report}");
+}

@@ -7,13 +7,14 @@ use std::process;
 fn print_usage(out: &mut dyn std::io::Write) {
     let _ = writeln!(
         out,
-        "usage: ndx-dev-utils [-h] [--quiet] [--replace] [--force] [--no-services] [--rollback] [-rm] [--validate-manifest PATH] [--pinned-key HEX] [--manifest SRC] [--channel dev|release] [--visibility private|public]"
+        "usage: ndx-dev-utils [-h] [--quiet] [--plain] [--replace] [--force] [--no-services] [--rollback] [-rm] [--validate-manifest PATH] [--pinned-key HEX] [--manifest SRC] [--channel dev|release] [--visibility private|public]"
     );
 }
 
 fn print_help() {
     print_usage(&mut std::io::stdout());
     println!("\nInstall or refresh the coordinated NDX utilities.\n");
+    println!("  --plain  omit terminal artwork\n");
     println!("Documentation: {WIKI_URL}");
 }
 
@@ -36,6 +37,7 @@ fn main() {
                 return;
             }
             "--quiet" | "-q" => opts.quiet = true,
+            "--plain" => opts.plain = true,
             "--replace" => opts.replace = true,
             "--force" => opts.force = true,
             "--no-services" => opts.no_services = true,

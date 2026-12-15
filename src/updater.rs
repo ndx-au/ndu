@@ -18,21 +18,64 @@ use crate::manifest::{
 
 pub const WIKI_URL: &str = "https://github.com/ndx-au/ndu/wiki";
 
-pub const LOGO: &str = r#"
-           .-----------------.
-       .-'                     '-.
-     .'    ##  #  ###   #   #     '.
-    /      ### #  #  #   # #        \
-   |       # # #  #  #    #          |
-    \      # ###  #  #   # #        /
-     '.    #  ##  ###   #   #     .'
-       '-.                     .-'
-             NDX dev utils
-"#;
+const MARKS: [(u16, &str, &str); 3] = [
+    (
+        80,
+        include_str!("../branding/v1/80-ascii.txt"),
+        include_str!("../branding/v1/80-unicode.txt"),
+    ),
+    (
+        48,
+        include_str!("../branding/v1/48-ascii.txt"),
+        include_str!("../branding/v1/48-unicode.txt"),
+    ),
+    (
+        24,
+        include_str!("../branding/v1/24-ascii.txt"),
+        include_str!("../branding/v1/24-unicode.txt"),
+    ),
+];
+
+fn print_mark(out: &mut (impl Write + AsRawFd), plain: bool) {
+    if plain || env::var("TERM").as_deref() == Ok("dumb") {
+        return;
+    }
+    let mut size = libc::winsize {
+        ws_row: 0,
+        ws_col: 0,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    // TIOCGWINSZ succeeds only on a terminal and fills the initialized window size.
+    if unsafe { libc::ioctl(out.as_raw_fd(), libc::TIOCGWINSZ, &mut size) } == -1 {
+        return;
+    }
+    let Some((_, ascii, unicode)) = MARKS.iter().find(|(width, _, _)| *width <= size.ws_col) else {
+        return;
+    };
+    let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .iter()
+        .filter_map(|name| env::var(name).ok())
+        .find(|value| !value.is_empty())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let language = locale.split(['_', '@', '.']).next().unwrap_or_default();
+    let no_color = env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty());
+    let mark = if no_color
+        || matches!(language, "ja" | "ko" | "zh")
+        || !locale.replace('-', "").contains("utf8")
+    {
+        ascii
+    } else {
+        unicode
+    };
+    let _ = out.write_all(mark.as_bytes()).and_then(|()| out.flush());
+}
 
 #[derive(Debug, Clone)]
 pub struct Options {
     pub quiet: bool,
+    pub plain: bool,
     pub replace: bool,
     pub force: bool,
     pub no_services: bool,
@@ -49,6 +92,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             quiet: false,
+            plain: false,
             replace: false,
             force: false,
             no_services: false,
@@ -460,7 +504,7 @@ fn setup_sleepi_venv(folder: &Path, wheel_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn confirm_replace(conflicts: &[PathBuf], quiet: bool) -> Result<bool, String> {
+fn confirm_replace(conflicts: &[PathBuf], opts: &Options) -> Result<bool, String> {
     let names: Vec<String> = conflicts
         .iter()
         .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
@@ -469,7 +513,7 @@ fn confirm_replace(conflicts: &[PathBuf], quiet: bool) -> Result<bool, String> {
         "Existing commands in ~/.local/bin include {}. Run ndx-dev-utils --replace or curl -fsSL https://ndx.au/ndx-dev-utils | sh -s -- --replace to back them up and replace them.",
         names.join(", ")
     );
-    if quiet {
+    if opts.quiet {
         return Err(fallback);
     }
     let tty_r = OpenOptions::new().read(true).open("/dev/tty");
@@ -477,6 +521,7 @@ fn confirm_replace(conflicts: &[PathBuf], quiet: bool) -> Result<bool, String> {
     let (Ok(r_file), Ok(mut w_file)) = (tty_r, tty_w) else {
         return Err(fallback);
     };
+    print_mark(&mut w_file, opts.plain);
     writeln!(w_file, "Found existing commands in ~/.local/bin\n  {}", names.join(", ")).ok();
     writeln!(w_file, "Uninstall will restore the backups.").ok();
     let mut reader = BufReader::new(r_file);
@@ -1067,8 +1112,11 @@ pub fn install(opts: &Options) -> Result<(), String> {
         missing.push(link);
     }
 
+    let consent_needed = !conflicts.is_empty() && !opts.replace;
     if !opts.quiet {
-        println!("{LOGO}");
+        if !consent_needed {
+            print_mark(&mut io::stdout().lock(), opts.plain);
+        }
         println!(
             "Verified access to {}. Selected {} for {}.",
             TOOL_REPOS.join(", "),
@@ -1083,7 +1131,7 @@ pub fn install(opts: &Options) -> Result<(), String> {
             return Err(format!("Cannot replace {}. Move it aside and retry.", path.display()));
         }
     }
-    if !conflicts.is_empty() && !opts.replace && !confirm_replace(&conflicts, opts.quiet)? {
+    if consent_needed && !confirm_replace(&conflicts, opts)? {
         return Ok(());
     }
 

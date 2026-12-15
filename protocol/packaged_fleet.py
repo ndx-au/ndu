@@ -201,14 +201,26 @@ def fleet_main(args):
             daemon.communicate(timeout=3)
 
         stack.callback(cleanup)
+
+        def start_viewer(tool, ordinal, frames):
+            process = viewer(env, tool, socket_path, ordinal, frames)
+
+            def cleanup_viewer():
+                if process.poll() is None:
+                    process.kill()
+                    process.communicate(timeout=3)
+
+            stack.callback(cleanup_viewer)
+            return process
+
         wait_for(socket_path.exists, "installed meshd did not publish owner-only IPC")
         listen = management("status")["listen"].rsplit(":", 1)
         tcp = stack.enter_context(socket.create_connection((listen[0], int(listen[1])), timeout=2))
         stream = stack.enter_context(tcp.makefile("rb"))
         tcp.sendall(b"next\n")
         before = read_summary(stream)
-        ops_mon = viewer(env, "ops-mon", socket_path, 1, 4)
-        ops_man = viewer(env, "ops-man", socket_path, 2, 10)
+        ops_mon = start_viewer("ops-mon", 1, 4)
+        ops_man = start_viewer("ops-man", 2, 10)
         left, right = receive(ops_mon), receive(ops_man)
         left_frames, right_frames = left["frames"], right["frames"]
         observations["viewer_deliveries"] = {"ops-mon": len(left_frames), "ops-man": len(right_frames)}
@@ -222,7 +234,7 @@ def fleet_main(args):
         current_seq = right_frames[-1]["seq"]
         if resumed["seq"] < current_seq or resumed["seq"] <= before["seq"]:
             raise AssertionError("stalled TCP reader replayed a queued snapshot")
-        reconnect = receive(viewer(env, "ops-mon", socket_path, 3, 2))
+        reconnect = receive(start_viewer("ops-mon", 3, 2))
         if reconnect["frames"][0]["seq"] < resumed["seq"]:
             raise AssertionError("reconnecting viewer replayed a prior snapshot")
         observations["publisher_skipped_sequences"] = resumed["seq"] - before["seq"] - 1

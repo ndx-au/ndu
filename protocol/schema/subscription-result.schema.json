@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ndx.au/schemas/ndu/mesh/v1/subscription-result.schema.json",
+  "title": "Mesh v1 Subscription Result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["decision", "reason", "op", "client", "results"],
+  "properties": {
+    "decision": {
+      "type": "string",
+      "const": "accept"
+    },
+    "reason": {
+      "type": "null"
+    },
+    "op": {
+      "type": "string",
+      "enum": ["subscribed", "unsubscribed", "status"]
+    },
+    "client": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "minLength": 36,
+      "maxLength": 36
+    },
+    "results": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 16,
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "ops-mon.sample",
+          "ops-mon.process",
+          "ops-mon.network",
+          "ops-mon.io",
+          "resource-cop.pressure",
+          "resource-cop.journal",
+          "resource-cop.admission",
+          "resource-cop.governor",
+          "resource-cop.capacity",
+          "sleepi.aggregate",
+          "sleepi.wait",
+          "sleepi.action",
+          "ops-man.inspect",
+          "ops-man.command",
+          "command"
+        ]
+      },
+      "additionalProperties": {
+        "type": "string",
+        "enum": ["supported", "unsupported"]
+      }
+    }
+  }
+}

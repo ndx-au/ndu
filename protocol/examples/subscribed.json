@@ -1,0 +1,1 @@
+{"client":"9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d","decision":"accept","op":"subscribed","reason":null,"results":{"command":"unsupported","ops-man.inspect":"supported","ops-mon.sample":"supported","resource-cop.pressure":"supported","sleepi.aggregate":"supported"}}

@@ -44,4 +44,17 @@ unshare -Urn sh -ec '
 '
 ```
 
+For the four-viewer workload, `--challenge` adds a fifth client that sends one request and stalls until it is reset mid-run. The same step removes a secondary fixture listener. The four healthy clients must keep receiving current snapshots. The aggregate byte counter includes the fifth client's TCP traffic. The script refuses this mode unless invoked in a different network namespace from the supplied baseline marker.
+
+```sh
+NDU_MESHD_BASE_NET_NS="$(readlink /proc/self/ns/net)" unshare -Urn sh -ec '
+  ip link set dev lo up
+  ip link add mesh-load type veth peer name mesh-load-peer
+  ip addr add 198.18.0.1/24 dev mesh-load
+  ip link set mesh-load up
+  ip link set mesh-load-peer up
+  python3 -B scripts/measure_meshd.py "$CARGO_TARGET_DIR/debug/meshd" --challenge --known-extra-bytes 1024
+'
+```
+
 The measurement isolates the TCP publisher. Discovery packets and directory traffic are exercised by their separate controlled tests. P04/P08 own native headless operation, authenticated directory infrastructure decisions and approved fleet qualifications.

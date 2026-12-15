@@ -265,3 +265,21 @@ Real LAN, tailnet and native evidence requires operator-approved participants, a
 | --- | --- | --- |
 | [P10-S01](https://github.com/ndx-au/ndu/issues/78) | Provenance inventory and detached import and rollback rehearsal | [ADR 0001](docs/decisions/0001-native-suite-workspace.md) |
 | [P10-S02](https://github.com/ndx-au/ndu/issues/79) | Independent verification of migration readiness evidence | [P10-S01](https://github.com/ndx-au/ndu/issues/78) |
+
+## M3 · Live mesh provider integration
+
+## P11 · Resource Cop producer ingress
+
+**Outcome.** Accept the live Resource Cop mesh exporter through an explicitly enabled owner-only local socket. Feed a bounded latest sample into the existing NDU sampler and Mesh v1 projection. Keep viewer operations on the existing observation socket. Serve concurrent viewers from one sampler without exposing host identifiers, private data, or control actions.
+
+**Prerequisites.** Use the verified [P03 daemon](https://github.com/ndx-au/ndu/issues/41), the Resource Cop exporter revision verified under [Resource Cop P17](https://github.com/ndx-au/resource-cop/issues/94), and a pinned Ops Man viewer. The packaged P08 link trial remains separate.
+
+**Exit gates.** Verify default-off startup, owner-only local ingress, strict Resource Cop envelope validation, bounded connection and frame handling, replay protection, monotonic age, expiry and recovery. NDU retains its own wire identity and emits only current Mesh v1 fields. Prove real Resource Cop telemetry reaches two isolated Ops Man viewers from one sampler, while passive local reads, lease state and normal disable or cleanup remain intact. Record exact revisions, independent controls and separately attributed costs. Preserve live host and native fleet gates.
+
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P11-S01](https://github.com/ndx-au/ndu/issues/81) | Opt-in producer socket, bounded input, freshness and projection | [P03-S08](https://github.com/ndx-au/ndu/issues/41), [Resource Cop P17-S04](https://github.com/ndx-au/resource-cop/issues/94) |
+| [P11-S02](https://github.com/ndx-au/ndu/issues/82) | Isolated live three-product handoff, cost and recovery evidence | [P11-S01](https://github.com/ndx-au/ndu/issues/81) |
+| [P11-S03](https://github.com/ndx-au/ndu/issues/83) | Independent verification of the producer and end-to-end evidence | [P11-S01](https://github.com/ndx-au/ndu/issues/81), [P11-S02](https://github.com/ndx-au/ndu/issues/82) |

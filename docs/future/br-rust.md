@@ -1,6 +1,6 @@
 # br-rust · Rust build runner
 
-Parked product idea. No active roadmap phase, deployment or dependency on suite migration.
+Remote orchestration remains parked. The standalone [ndu-build](https://github.com/ndx-au/ndu-build) CLI provides the local worker primitive. Follow the [busy-host observation procedure](../build-observation.md) after dedicated trials finish. No deployment or suite migration dependency.
 
 ## First experiment
 

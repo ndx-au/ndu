@@ -869,7 +869,11 @@ def install(args):
 
 
 if __name__ == "__main__":
-    parser = InstallerArgumentParser(description=__doc__, epilog=f"Documentation: {WIKI_URL}")
+    # Python 3.14 colors help and usage by default on terminals.
+    parser_options = {"color": False} if sys.version_info >= (3, 14) else {}
+    parser = InstallerArgumentParser(
+        description=__doc__, epilog=f"Documentation: {WIKI_URL}", **parser_options
+    )
     parser.add_argument("--quiet", "-q", action="store_true", help="only report errors")
     parser.add_argument("--plain", action="store_true", help="omit terminal artwork")
     parser.add_argument("--replace", action="store_true", help="back up conflicting commands")

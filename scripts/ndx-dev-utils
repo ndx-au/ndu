@@ -30,8 +30,10 @@ TOOLS = {
     "resource-cop": ["rcop", "resource-copd", "resource-cop-ui", "resource-cop-tray"],
     "sleepi": [],
     "ops-mon": ["ops-mon"],
-    "ops-man": ["ops-man", "ndx-dev-utils"],
+    "ops-man": ["ops-man"],
 }
+INSTALLER_PUBLISHER = "ndx-au/ndu"
+TARGETS = ("linux-x86_64", "linux-aarch64", "darwin-x86_64", "darwin-aarch64")
 TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)-alpha\.(\d+)")
 DIGEST_RE = re.compile(r"^sha256:[a-f0-9]{64}$")
 WIKI_URL = "https://github.com/ndx-au/ndu/wiki"
@@ -50,6 +52,113 @@ def target():
     if arch not in ("x86_64", "aarch64") or sys.platform not in ("linux", "darwin"):
         raise RuntimeError("Requires Linux, WSL 2 or macOS on x86_64 or arm64")
     return f"{sys.platform}-{arch}"
+
+
+def detect_wsl2(env=None, proc_version=None):
+    env_map = os.environ if env is None else env
+    if env_map.get("WSL_DISTRO_NAME") or env_map.get("WSL_INTEROP"):
+        return True
+    if proc_version is None:
+        proc_path = Path("/proc/version")
+        if proc_path.is_file():
+            try:
+                proc_version = proc_path.read_text(errors="replace")
+            except OSError:
+                proc_version = ""
+        else:
+            proc_version = ""
+    lowered = proc_version.lower()
+    return "microsoft" in lowered or "wsl" in lowered
+
+
+def resolve_channel(
+    channel="dev",
+    visibility="private",
+    repo=INSTALLER_PUBLISHER,
+    tag="v0.2.0-dev.1",
+    asset="ndx-dev-utils",
+    raw_base=None,
+    release_base=None,
+):
+    if channel == "dev":
+        if visibility == "private":
+            if not shutil.which("gh"):
+                raise RuntimeError("Install GitHub CLI (gh), then run gh auth login.")
+            return {
+                "channel": "dev",
+                "visibility": "private",
+                "transport": "gh-api",
+                "requires_gh": True,
+                "publisher": repo,
+                "url": f"repos/{repo}/releases/tags/{tag}",
+            }
+        if visibility == "public":
+            base = (raw_base or os.getenv("NDU_RAW_BASE") or f"https://raw.githubusercontent.com/{repo}").rstrip("/")
+            return {
+                "channel": "dev",
+                "visibility": "public",
+                "transport": "anonymous-https",
+                "requires_gh": False,
+                "publisher": repo,
+                "url": f"{base}/{tag}/{asset}",
+            }
+        raise ValueError(f"Unsupported repository visibility: {visibility}")
+    if channel == "release":
+        base = (release_base or os.getenv("NDU_RELEASE_BASE") or f"https://github.com/{repo}/releases/download").rstrip("/")
+        return {
+            "channel": "release",
+            "visibility": visibility,
+            "transport": "pinned-manifest",
+            "requires_gh": False,
+            "publisher": repo,
+            "url": f"{base}/{tag}/{asset}",
+        }
+    raise ValueError(f"Unsupported channel: {channel}")
+
+
+def validate_synthetic_manifest(data):
+    if not isinstance(data, dict):
+        raise ValueError("Synthetic manifest must be a JSON object")
+    installer = data.get("installer")
+    if not isinstance(installer, dict):
+        raise ValueError("Missing installer section")
+    if installer.get("publisher") != INSTALLER_PUBLISHER:
+        raise ValueError(f"Installer publisher must be {INSTALLER_PUBLISHER}")
+    if not isinstance(installer.get("version"), str) or not installer["version"]:
+        raise ValueError("Missing installer version")
+    inst_targets = installer.get("targets")
+    if not isinstance(inst_targets, dict) or set(inst_targets) != set(TARGETS):
+        raise ValueError("Installer targets must cover all four supported platforms")
+    for plat, entry in inst_targets.items():
+        if not isinstance(entry, dict):
+            raise ValueError(f"Invalid installer target entry for {plat}")
+        _validate_digest(entry.get("sha256"), f"installer/{plat}")
+    tools = data.get("tools")
+    if not isinstance(tools, dict) or set(tools) != set(TOOLS):
+        raise ValueError("Tools must include resource-cop, sleepi, ops-mon, ops-man")
+    for repo in TOOLS:
+        entry = tools[repo]
+        if not isinstance(entry, dict):
+            raise ValueError(f"Invalid tool entry for {repo}")
+        if entry.get("publisher") != f"ndx-au/{repo}":
+            raise ValueError(f"Tool publisher for {repo} must be ndx-au/{repo}")
+        if not isinstance(entry.get("version"), str) or not entry["version"]:
+            raise ValueError(f"Missing version for {repo}")
+        if repo == "sleepi":
+            _validate_digest(entry.get("sha256"), "sleepi/wheel")
+        else:
+            targets = entry.get("targets")
+            if not isinstance(targets, dict) or set(targets) != set(TARGETS):
+                raise ValueError(f"Tool {repo} targets must cover all four supported platforms")
+            for plat, assets in targets.items():
+                if not isinstance(assets, dict) or not assets:
+                    raise ValueError(f"Missing assets for {repo}/{plat}")
+                for asset_name, dig in assets.items():
+                    _validate_digest(dig, f"{repo}/{plat}/{asset_name}")
+    wsl2 = data.get("wsl2")
+    if not isinstance(wsl2, dict) or wsl2.get("target_platform") not in ("linux-x86_64", "linux-aarch64"):
+        raise ValueError("Missing or invalid wsl2 host detection metadata")
+    return True
 
 
 def api(path, output=subprocess.PIPE):
@@ -84,7 +193,7 @@ def resolve(host):
     files = {}
     for repo, names in TOOLS.items():
         assets = {a["name"]: a for a in releases[repo][tag] if a["state"] == "uploaded"}
-        required = {n: n if n == "ndx-dev-utils" else f"{n}-{host}" for n in names}
+        required = {n: f"{n}-{host}" for n in names}
         if repo == "sleepi":
             wheels = [n for n in assets if re.fullmatch(r"sleepi-[\w.]+-py3-none-any\.whl", n)]
             if len(wheels) != 1:
@@ -96,6 +205,29 @@ def resolve(host):
             if not re.fullmatch("sha256:[a-f0-9]{64}", digest):
                 raise RuntimeError(f"Missing asset or SHA-256 for {repo}/{filename}")
             files[name] = (f"repos/ndx-au/{repo}/releases/assets/{asset['id']}", digest)
+    # Prefer ndx-au/ndu as the installer publisher; fall back to ops-man only for legacy alpha.3 fixtures.
+    installer_resolved = False
+    try:
+        ndu_rows = json.loads(api("repos/ndx-au/ndu/releases?per_page=100"))
+        ndu_releases = {
+            r["tag_name"]: r["assets"] for r in ndu_rows if not r["draft"] and TAG.fullmatch(r["tag_name"])
+        }
+        if tag in ndu_releases:
+            ndu_assets = {a["name"]: a for a in ndu_releases[tag] if a["state"] == "uploaded"}
+            inst_asset = ndu_assets.get(f"ndx-dev-utils-{host}") or ndu_assets.get("ndx-dev-utils") or {}
+            inst_dig = inst_asset.get("digest") or ""
+            if re.fullmatch("sha256:[a-f0-9]{64}", inst_dig):
+                files["ndx-dev-utils"] = (f"repos/ndx-au/ndu/releases/assets/{inst_asset['id']}", inst_dig)
+                installer_resolved = True
+    except (subprocess.CalledProcessError, KeyError):
+        pass
+    if not installer_resolved:
+        ops_man_assets = {a["name"]: a for a in releases["ops-man"][tag] if a["state"] == "uploaded"}
+        inst_asset = ops_man_assets.get("ndx-dev-utils") or {}
+        inst_dig = inst_asset.get("digest") or ""
+        if not re.fullmatch("sha256:[a-f0-9]{64}", inst_dig):
+            raise RuntimeError("Missing asset or SHA-256 for ndu/ndx-dev-utils")
+        files["ndx-dev-utils"] = (f"repos/ndx-au/ops-man/releases/assets/{inst_asset['id']}", inst_dig)
     return tag, files
 
 
@@ -115,7 +247,7 @@ def build_manifest(
     host,
     files,
     installer_version=None,
-    installer_publisher="ndx-au/ops-man",
+    installer_publisher=INSTALLER_PUBLISHER,
     tool_versions=None,
 ):
     installer_digest = files["ndx-dev-utils"][1]

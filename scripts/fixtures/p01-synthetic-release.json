@@ -1,0 +1,119 @@
+{
+  "schema": 3,
+  "synthetic": true,
+  "channel": "dev",
+  "tag": "v0.2.0-dev.1",
+  "installer": {
+    "version": "0.2.0-dev.1",
+    "publisher": "ndx-au/ndu",
+    "compatible_range": ">=0.2.0-dev.1, <0.3.0",
+    "targets": {
+      "linux-x86_64": {
+        "asset": "ndx-dev-utils-linux-x86_64",
+        "sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "linux-aarch64": {
+        "asset": "ndx-dev-utils-linux-aarch64",
+        "sha256": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "darwin-x86_64": {
+        "asset": "ndx-dev-utils-darwin-x86_64",
+        "sha256": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "darwin-aarch64": {
+        "asset": "ndx-dev-utils-darwin-aarch64",
+        "sha256": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+      }
+    }
+  },
+  "tools": {
+    "resource-cop": {
+      "version": "0.2.1",
+      "publisher": "ndx-au/resource-cop",
+      "compatible_range": ">=0.2.0, <0.3.0",
+      "targets": {
+        "linux-x86_64": {
+          "rcop": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "resource-copd": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "resource-cop-ui": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "resource-cop-tray": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "linux-aarch64": {
+          "rcop": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+          "resource-copd": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbc",
+          "resource-cop-ui": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd",
+          "resource-cop-tray": "sha256:ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde"
+        },
+        "darwin-x86_64": {
+          "rcop": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac",
+          "resource-copd": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbd",
+          "resource-cop-ui": "sha256:ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccce",
+          "resource-cop-tray": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf"
+        },
+        "darwin-aarch64": {
+          "rcop": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad",
+          "resource-copd": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbe",
+          "resource-cop-ui": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccf",
+          "resource-cop-tray": "sha256:ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd0"
+        }
+      }
+    },
+    "sleepi": {
+      "version": "0.2.3",
+      "publisher": "ndx-au/sleepi",
+      "compatible_range": ">=0.2.0, <0.3.0",
+      "asset": "sleepi-0.2.3-py3-none-any.whl",
+      "sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    "ops-mon": {
+      "version": "0.2.0",
+      "publisher": "ndx-au/ops-mon",
+      "compatible_range": ">=0.2.0, <0.3.0",
+      "targets": {
+        "linux-x86_64": {
+          "ops-mon": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        "linux-aarch64": {
+          "ops-mon": "sha256:fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe"
+        },
+        "darwin-x86_64": {
+          "ops-mon": "sha256:fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffd"
+        },
+        "darwin-aarch64": {
+          "ops-mon": "sha256:fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc"
+        }
+      }
+    },
+    "ops-man": {
+      "version": "0.2.2",
+      "publisher": "ndx-au/ops-man",
+      "compatible_range": ">=0.2.0, <0.3.0",
+      "targets": {
+        "linux-x86_64": {
+          "ops-man": "sha256:0000000000000000000000000000000000000000000000000000000000000001"
+        },
+        "linux-aarch64": {
+          "ops-man": "sha256:0000000000000000000000000000000000000000000000000000000000000002"
+        },
+        "darwin-x86_64": {
+          "ops-man": "sha256:0000000000000000000000000000000000000000000000000000000000000003"
+        },
+        "darwin-aarch64": {
+          "ops-man": "sha256:0000000000000000000000000000000000000000000000000000000000000004"
+        }
+      }
+    }
+  },
+  "wsl2": {
+    "target_platform": "linux-x86_64",
+    "detection_env": [
+      "WSL_DISTRO_NAME",
+      "WSL_INTEROP"
+    ],
+    "proc_version_markers": [
+      "Microsoft",
+      "WSL"
+    ],
+    "service_manager": "systemd-user"
+  }
+}

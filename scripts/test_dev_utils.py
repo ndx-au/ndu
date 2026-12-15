@@ -53,9 +53,11 @@ class Suite(unittest.TestCase):
         if path == "user/memberships/orgs/ndx-au":
             return json.dumps({"state": "active"})
         repo = path.split("/")[2]
-        names = [n if n == "ndx-dev-utils" else n + "-" + app.target() for n in app.TOOLS[repo]] or [
-            "sleepi-0.1.0-py3-none-any.whl"
-        ]
+        names = (
+            ["ndx-dev-utils"]
+            if repo == "ndu"
+            else ([n + "-" + app.target() for n in app.TOOLS[repo]] or ["sleepi-0.1.0-py3-none-any.whl"])
+        )
         assets = [
             {
                 "name": n,
@@ -688,7 +690,11 @@ class P00PhaseTests(unittest.TestCase):
                 if path == "user/memberships/orgs/ndx-au":
                     return json.dumps({"state": "active"})
                 repo = path.split("/")[2]
-                names = [n if n == "ndx-dev-utils" else n + "-" + app.target() for n in app.TOOLS[repo]] or ["sleepi-0.1.0-py3-none-any.whl"]
+                names = (
+                    ["ndx-dev-utils"]
+                    if repo == "ndu"
+                    else ([n + "-" + app.target() for n in app.TOOLS[repo]] or ["sleepi-0.1.0-py3-none-any.whl"])
+                )
                 digest = "sha256:" + hashlib.sha256(b"#!/bin/sh\nexit 0\n").hexdigest()
                 return json.dumps([{"tag_name": "v0.1.0-alpha.1", "draft": False, "assets": [{"name": n, "id": i, "state": "uploaded", "digest": digest} for i, n in enumerate(names)]}])
 
@@ -839,6 +845,98 @@ class P00PhaseTests(unittest.TestCase):
             self.assertEqual(
                 [c for c in h.ctl_calls() if "ndx-resource-copd.service" in c and "start" in c], []
             )
+
+
+class P01S01ChannelAndFixtureTests(unittest.TestCase):
+    def test_dev_channel_private_and_public_resolution(self):
+        # Public dev channel succeeds with gh absent from PATH.
+        with patch.object(app.shutil, "which", return_value=None):
+            pub = app.resolve_channel(channel="dev", visibility="public", raw_base="https://raw.example/ndu")
+        self.assertEqual(pub["transport"], "anonymous-https")
+        self.assertFalse(pub["requires_gh"])
+        self.assertEqual(pub["url"], "https://raw.example/ndu/v0.2.0-dev.1/ndx-dev-utils")
+
+        # Private dev channel requires gh and selects gh-api when present.
+        with patch.object(app.shutil, "which", return_value="/usr/bin/gh"):
+            priv = app.resolve_channel(channel="dev", visibility="private")
+        self.assertEqual(priv["transport"], "gh-api")
+        self.assertTrue(priv["requires_gh"])
+        self.assertEqual(priv["publisher"], "ndx-au/ndu")
+
+        # Known-bad control: private channel without gh in PATH fails closed.
+        with patch.object(app.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(RuntimeError, "gh"):
+                app.resolve_channel(channel="dev", visibility="private")
+
+        # Release channel uses pinned-manifest transport.
+        rel = app.resolve_channel(channel="release", visibility="public")
+        self.assertEqual(rel["transport"], "pinned-manifest")
+        self.assertFalse(rel["requires_gh"])
+
+    def test_ndu_installer_publisher_default_and_synthetic_fixture(self):
+        repo_root = Path(__file__).resolve().parent.parent
+        # Historical alpha.3 pin fixture remains intact.
+        alpha3 = json.loads((repo_root / "scripts/fixtures/alpha3-pins.json").read_text())
+        self.assertEqual(alpha3["bootstrap"]["repository"], "ndx-au/ops-man")
+
+        # Synthetic P01 release fixture validates all 4 platforms, 4 tool publishers, NDU installer publisher, and WSL 2.
+        synth = json.loads((repo_root / "scripts/fixtures/p01-synthetic-release.json").read_text())
+        self.assertTrue(app.validate_synthetic_manifest(synth))
+        self.assertEqual(synth["installer"]["publisher"], "ndx-au/ndu")
+        self.assertEqual(
+            set(synth["installer"]["targets"]),
+            {"linux-x86_64", "linux-aarch64", "darwin-x86_64", "darwin-aarch64"},
+        )
+        self.assertEqual(
+            {k: v["publisher"] for k, v in synth["tools"].items()},
+            {
+                "resource-cop": "ndx-au/resource-cop",
+                "sleepi": "ndx-au/sleepi",
+                "ops-mon": "ndx-au/ops-mon",
+                "ops-man": "ndx-au/ops-man",
+            },
+        )
+
+        # WSL 2 host detection via env and /proc/version.
+        self.assertTrue(app.detect_wsl2(env={"WSL_DISTRO_NAME": "Ubuntu"}, proc_version=""))
+        self.assertTrue(app.detect_wsl2(env={}, proc_version="Linux version 5.15.153.1-microsoft-standard-WSL2"))
+        self.assertFalse(app.detect_wsl2(env={}, proc_version="Linux version 6.8.0-generic"))
+
+        # Known-bad controls: omitting ndx-au/ndu or a target host fails validation.
+        bad_pub = json.loads(json.dumps(synth))
+        bad_pub["installer"]["publisher"] = "ndx-au/ops-man"
+        with self.assertRaisesRegex(ValueError, "ndx-au/ndu"):
+            app.validate_synthetic_manifest(bad_pub)
+
+        bad_host = json.loads(json.dumps(synth))
+        del bad_host["installer"]["targets"]["darwin-aarch64"]
+        with self.assertRaisesRegex(ValueError, "four supported platforms"):
+            app.validate_synthetic_manifest(bad_host)
+
+    def test_resolve_prefers_ndu_for_installer(self):
+        host = app.target()
+        digest = "sha256:" + "a" * 64
+        def fake_api(path, output=subprocess.PIPE):
+            if path == "user/memberships/orgs/ndx-au":
+                return json.dumps({"state": "active"})
+            repo = path.split("/")[2]
+            if repo == "ndu":
+                assets = [{"name": f"ndx-dev-utils-{host}", "id": 99, "state": "uploaded", "digest": digest}]
+            elif repo == "sleepi":
+                assets = [{"name": "sleepi-0.2.0-py3-none-any.whl", "id": 1, "state": "uploaded", "digest": digest}]
+            else:
+                assets = [
+                    {"name": f"{n}-{host}", "id": i + 1, "state": "uploaded", "digest": digest}
+                    for i, n in enumerate(app.TOOLS[repo])
+                ]
+            return json.dumps([{"tag_name": "v0.2.0-alpha.1", "draft": False, "assets": assets}])
+
+        with patch.object(app, "api", fake_api):
+            tag, files = app.resolve(host)
+        self.assertEqual(tag, "v0.2.0-alpha.1")
+        self.assertEqual(files["ndx-dev-utils"][0], "repos/ndx-au/ndu/releases/assets/99")
+        manifest = app.build_manifest(tag, host, files)
+        self.assertEqual(manifest["installer"]["publisher"], "ndx-au/ndu")
 
 
 if __name__ == "__main__":

@@ -48,6 +48,8 @@ class ChecklistTests(EvidenceTest):
                         "artifact": f"https://alpha.example.invalid/{name}/linux-x86_64",
                         "sha256": sha256(name.encode()),
                         "owner": f"{name} fixture owner",
+                        "evidence_status": "verified-private" if name == "ops-mon" else "verified",
+                        "evidence": f"fixture {name} target verification",
                     }
                 },
             }
@@ -69,6 +71,7 @@ class ChecklistTests(EvidenceTest):
         self.assertEqual(result, (0, {"first_blocked_step": None}))
         for control, expected in (
             ("missing digest", "candidate-identity"),
+            ("unknown target evidence", "candidate-identity"),
             ("missing sibling", "sibling-and-suite"),
             ("denied approval", "staging"),
             ("stale revision", "provenance"),
@@ -76,7 +79,9 @@ class ChecklistTests(EvidenceTest):
             with self.subTest(control=control):
                 trial = copy.deepcopy(record)
                 if control == "missing digest":
-                    trial["products"]["ndu"]["targets"]["linux-x86_64"]["sha256"] = ""
+                    del trial["products"]["ndu"]["targets"]["linux-x86_64"]["sha256"]
+                elif control == "unknown target evidence":
+                    trial["products"]["ops-mon"]["targets"]["linux-x86_64"]["evidence_status"] = "unknown"
                 elif control == "missing sibling":
                     del trial["siblings"]["sleepi"]
                 elif control == "denied approval":

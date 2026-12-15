@@ -31,11 +31,16 @@ def checklist(record):
     if tuple(sorted(products)) != tuple(sorted(PRODUCTS)):
         return "candidate-identity"
     for product in products.values():
-        targets = product["targets"]
+        targets = product.get("targets", {})
         if not (
-            REVISION.fullmatch(product["revision"]) and product["tag"] and targets
-            and all(target["artifact"] and target["owner"] and DIGEST.fullmatch(target["sha256"])
-                    for target in targets.values())
+            REVISION.fullmatch(product.get("revision") or "") and product.get("tag") and targets
+            and all(
+                target.get("artifact") and target.get("owner")
+                and DIGEST.fullmatch(target.get("sha256") or "")
+                and target.get("evidence_status") in ("verified", "verified-private")
+                and target.get("evidence")
+                for target in targets.values()
+            )
         ):
             return "candidate-identity"
     candidate = digest_record(products)

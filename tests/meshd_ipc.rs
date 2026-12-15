@@ -1034,7 +1034,16 @@ fn p11_producer_bounds_projection_replay_and_cleanup_through_daemon() {
         );
         assert!(Instant::now() < deadline, "replay refreshed expired sample");
     }
-    stop_cli(&runtime);
-    wait_stopped(&mut daemon, &runtime);
+    // SAFETY: the fixture still owns and has not reaped this daemon process.
+    assert_eq!(
+        unsafe { libc::kill(daemon.0.id() as libc::pid_t, libc::SIGTERM) },
+        0
+    );
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while daemon.0.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline, "ingress daemon did not stop");
+        thread::sleep(Duration::from_millis(10));
+    }
     assert!(!path.exists());
+    assert!(!runtime.socket().exists());
 }

@@ -1,6 +1,6 @@
 # Coordinated beta checklist
 
-Use this checklist for NDU, Resource Cop, Sleepi, Ops Mon and Ops Man. Each product owner supplies an exact source revision, release tag, and an entry for each applicable target with an immutable artifact link, SHA-256 digest and evidence owner. A missing target or private evidence stays explicit in the record. Attach an access-controlled reference when an independent reviewer can inspect the evidence there.
+Use this checklist for NDU, Resource Cop, Sleepi, Ops Mon and Ops Man. Each product owner supplies an exact source revision, release tag, and an entry for each applicable target with an immutable artifact link, SHA-256 digest, evidence owner, status and reference. The checker treats unknown evidence as a stop and accepts a verified-private reference for independent review. A missing target or private evidence stays explicit in the record. Attach an access-controlled reference when an independent reviewer can inspect the evidence there.
 
 Check these steps in order against the same candidate identity. The first failing step holds the candidate.
 

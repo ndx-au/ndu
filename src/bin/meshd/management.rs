@@ -1,16 +1,15 @@
 use super::local;
+use ndx_dev_utils::mesh_unit::{
+    executable_for_unit, manager, unit_content, unit_path, MARKER, UNIT,
+};
 use serde_json::{json, Value};
 use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 use std::time::Duration;
-
-const UNIT: &str = "ndu-meshd.service";
-const MARKER: &str = "# Managed by NDU meshd.\n";
 
 pub fn inspect(operation: &str, json: bool) -> io::Result<()> {
     let result = match request(operation)? {
@@ -131,7 +130,7 @@ fn is_private_socket(metadata: &fs::Metadata) -> bool {
 pub fn enable() -> io::Result<()> {
     require_manager()?;
     let path = unit_path()?;
-    let content = unit_content(&env::current_exe()?)?;
+    let content = unit_content(&executable_for_unit(env::current_exe()?))?;
     match read_unit(&path)? {
         Some(existing) if existing != content => {
             return Err(io::Error::other(
@@ -159,24 +158,6 @@ pub fn disable() -> io::Result<()> {
     stop()
 }
 
-fn unit_path() -> io::Result<PathBuf> {
-    let config = env::var_os("XDG_CONFIG_HOME")
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| {
-            env::var_os("HOME")
-                .filter(|path| !path.is_empty())
-                .map(|path| PathBuf::from(path).join(".config"))
-        })
-        .ok_or_else(|| io::Error::other("XDG_CONFIG_HOME or HOME is required"))?;
-    if !config.is_absolute() {
-        return Err(io::Error::other(
-            "meshd configuration directory must be absolute",
-        ));
-    }
-    Ok(config.join("systemd/user").join(UNIT))
-}
-
 fn read_unit(path: &Path) -> io::Result<Option<String>> {
     use std::io::Read;
     let file = match OpenOptions::new()
@@ -200,21 +181,6 @@ fn read_unit(path: &Path) -> io::Result<Option<String>> {
         ));
     }
     Ok(Some(text))
-}
-
-fn unit_content(executable: &Path) -> io::Result<String> {
-    let path = executable
-        .to_str()
-        .filter(|path| !path.chars().any(char::is_control))
-        .ok_or_else(|| io::Error::other("meshd path is unsupported by the service unit"))?;
-    let escaped = path
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('%', "%%")
-        .replace('$', "$$");
-    Ok(format!(
-        "{MARKER}[Unit]\nDescription=NDU Mesh v1 daemon\n\n[Service]\nExecStart=\"{escaped}\" run --persistent\n\n[Install]\nWantedBy=default.target\n"
-    ))
 }
 
 fn publish_unit(path: &Path, content: &str) -> io::Result<()> {
@@ -242,19 +208,4 @@ fn require_manager() -> io::Result<()> {
             "persistent mesh requires a supported systemd user manager",
         ))
     }
-}
-
-fn manager(args: &[&str]) -> io::Result<()> {
-    let result = Command::new("systemctl")
-        .arg("--user")
-        .args(args)
-        .output()?;
-    if result.status.success() {
-        return Ok(());
-    }
-    Err(io::Error::other(format!(
-        "systemctl --user {} failed: {}",
-        args.join(" "),
-        String::from_utf8_lossy(&result.stderr).trim()
-    )))
 }

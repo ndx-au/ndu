@@ -340,3 +340,146 @@ fn abrupt_final_client_exit_removes_endpoint() {
     }
     assert!(!runtime.socket().exists());
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn explicit_user_service_lifecycle_is_bounded_and_passive() {
+    let runtime = Runtime::new();
+    let config = runtime.0.join("config");
+    let path = runtime.0.join("stub");
+    fs::create_dir(&path).unwrap();
+    let calls = runtime.0.join("manager-calls");
+    let trap = runtime.0.join("provider-calls");
+    let rejected = runtime.0.join("manager-denied");
+    let manager = path.join("systemctl");
+    fs::write(
+        &manager,
+        r#"#!/bin/sh
+printf '%s\n' "$*" >> "$NDX_TEST_MANAGER_CALLS"
+if [ -f "$NDX_TEST_MANAGER_DENIED" ]; then
+    printf '%s\n' 'stub denied operation' >&2
+    exit 1
+fi
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&manager, fs::Permissions::from_mode(0o700)).unwrap();
+    for provider in ["resource-cop", "sleepi", "ops-mon", "ops-man"] {
+        let executable = path.join(provider);
+        fs::write(
+            &executable,
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$NDX_TEST_PROVIDER_CALLS\"\nexit 88\n",
+        )
+        .unwrap();
+        fs::set_permissions(executable, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let invoke = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_meshd"))
+            .args(args)
+            .env("XDG_RUNTIME_DIR", &runtime.0)
+            .env("XDG_CONFIG_HOME", &config)
+            .env("PATH", &path)
+            .env("NDX_TEST_MANAGER_CALLS", &calls)
+            .env("NDX_TEST_MANAGER_DENIED", &rejected)
+            .env("NDX_TEST_PROVIDER_CALLS", &trap)
+            .output()
+            .unwrap()
+    };
+    let assert_json_state = |args: &[&str], value: &str| {
+        let result = invoke(args);
+        assert!(result.status.success(), "{:?}", result.stderr);
+        let data: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(data["state"], value);
+        assert_eq!(data["interfaces"], serde_json::json!([]));
+        if args[0] == "peers" {
+            assert_eq!(data["peers"], serde_json::json!([]));
+        }
+        data
+    };
+    assert!(invoke(&[]).status.success());
+    assert_json_state(&["status", "--json"], "disabled");
+    assert_json_state(&["peers", "--json"], "disabled");
+    assert!(!runtime.socket().exists());
+    assert!(!config.exists());
+    assert!(!calls.exists());
+
+    fs::write(&rejected, "").unwrap();
+    let failure = invoke(&["enable"]);
+    assert!(
+        !failure.status.success(),
+        "a denied manager operation was reported successful"
+    );
+    assert!(String::from_utf8_lossy(&failure.stderr).contains("stub denied operation"));
+    assert_json_state(&["status", "--json"], "degraded");
+    fs::remove_file(&rejected).unwrap();
+    assert!(invoke(&["enable"]).status.success());
+    assert!(invoke(&["enable"]).status.success());
+    let unit_path = config.join("systemd/user/ndu-meshd.service");
+    let unit = fs::read_to_string(&unit_path).unwrap();
+    assert!(unit.contains(" run --persistent\n"));
+    assert!(unit.contains("WantedBy=default.target"));
+    assert!(
+        !runtime.socket().exists(),
+        "stub never starts a live system service"
+    );
+    assert!(fs::read_to_string(&calls)
+        .unwrap()
+        .contains("--user enable --now ndu-meshd.service"));
+
+    // Exercise the exact daemon arguments in the unit without contacting systemd.
+    let mut daemon = Daemon(
+        runtime
+            .command()
+            .arg("--persistent")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let mut viewer = subscribe(&runtime, &["ops-man.inspect"]);
+    assert!(frame(&mut viewer)["providers"]
+        .as_object()
+        .unwrap()
+        .is_empty());
+    drop(viewer);
+    thread::sleep(Duration::from_millis(650));
+    assert!(daemon.0.try_wait().unwrap().is_none());
+    assert_eq!(
+        assert_json_state(&["status", "--json"], "running")["persistent"],
+        true
+    );
+    assert!(invoke(&["stop"]).status.success());
+    wait_stopped(&mut daemon, &runtime);
+    assert_json_state(&["status", "--json"], "degraded");
+
+    let mut daemon = Daemon(
+        runtime
+            .command()
+            .arg("--persistent")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    drop(connect(&runtime));
+    assert!(invoke(&["disable"]).status.success());
+    wait_stopped(&mut daemon, &runtime);
+    assert!(invoke(&["disable"]).status.success());
+    assert!(!unit_path.exists());
+    assert_json_state(&["status", "--json"], "disabled");
+    assert!(!trap.exists(), "management reached a provider executable");
+    assert!(fs::read_to_string(&calls)
+        .unwrap()
+        .contains("--user disable --now ndu-meshd.service"));
+}
+
+#[cfg(target_os = "linux")]
+fn wait_stopped(daemon: &mut Daemon, runtime: &Runtime) {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while daemon.0.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline, "managed daemon did not stop");
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!runtime.socket().exists());
+    assert!(!runtime.0.join("ndu/meshd-control.sock").exists());
+}

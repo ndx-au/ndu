@@ -1,3 +1,4 @@
+use super::management;
 use super::sampler::{Sampler, Snapshot, PROVIDERS};
 use ndx_dev_utils::mesh::decode_subscription;
 use std::env;
@@ -14,6 +15,7 @@ use std::time::{Duration, Instant};
 
 const FRAME_BYTES: usize = 16_384;
 const MAX_CLIENTS: usize = 32;
+const MAX_MANAGEMENT: usize = 4;
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub fn directory() -> io::Result<PathBuf> {
@@ -28,7 +30,7 @@ pub fn directory() -> io::Result<PathBuf> {
     Ok(runtime.join("ndu"))
 }
 
-fn owner() -> libc::uid_t {
+pub fn owner() -> libc::uid_t {
     // SAFETY: getuid-style query with no preconditions.
     unsafe { libc::geteuid() }
 }
@@ -61,7 +63,9 @@ impl Drop for Endpoint {
 
 struct Instance {
     listener: UnixListener,
+    control: UnixListener,
     _endpoint: Endpoint,
+    _control_endpoint: Endpoint,
     _lock: File,
 }
 
@@ -104,36 +108,43 @@ impl Instance {
             return Err(error);
         }
 
-        let path = directory.join("meshd.sock");
-        if let Some(metadata) = socket_metadata(&path)? {
-            if !socket_is_abandoned(&path)? {
-                return Err(io::Error::new(
-                    io::ErrorKind::AlreadyExists,
-                    "meshd socket is in use",
-                ));
-            }
-            let current = socket_metadata(&path)?;
-            if !current.is_some_and(|current| {
-                (current.dev(), current.ino()) == (metadata.dev(), metadata.ino())
-            }) {
-                return Err(io::Error::other("meshd socket changed during recovery"));
-            }
-            fs::remove_file(&path)?;
-        }
-        let listener = UnixListener::bind(&path)?;
-        let metadata = fs::symlink_metadata(&path)?;
-        let endpoint = Endpoint {
-            path,
-            identity: (metadata.dev(), metadata.ino()),
-        };
-        fs::set_permissions(&endpoint.path, fs::Permissions::from_mode(0o600))?;
-        listener.set_nonblocking(true)?;
+        let (listener, endpoint) = bind_socket(directory.join("meshd.sock"))?;
+        let (control, control_endpoint) = bind_socket(directory.join("meshd-control.sock"))?;
         Ok(Self {
             listener,
+            control,
             _endpoint: endpoint,
+            _control_endpoint: control_endpoint,
             _lock: lock,
         })
     }
+}
+
+fn bind_socket(path: PathBuf) -> io::Result<(UnixListener, Endpoint)> {
+    if let Some(metadata) = socket_metadata(&path)? {
+        if !socket_is_abandoned(&path)? {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "meshd socket is in use",
+            ));
+        }
+        let current = socket_metadata(&path)?;
+        if !current.is_some_and(|current| {
+            (current.dev(), current.ino()) == (metadata.dev(), metadata.ino())
+        }) {
+            return Err(io::Error::other("meshd socket changed during recovery"));
+        }
+        fs::remove_file(&path)?;
+    }
+    let listener = UnixListener::bind(&path)?;
+    let metadata = fs::symlink_metadata(&path)?;
+    let endpoint = Endpoint {
+        path,
+        identity: (metadata.dev(), metadata.ino()),
+    };
+    fs::set_permissions(&endpoint.path, fs::Permissions::from_mode(0o600))?;
+    listener.set_nonblocking(true)?;
+    Ok((listener, endpoint))
 }
 
 fn socket_metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
@@ -198,7 +209,7 @@ fn socket_is_abandoned(path: &Path) -> io::Result<bool> {
 }
 
 #[cfg(target_os = "linux")]
-fn same_user(stream: &UnixStream) -> bool {
+pub fn same_user(stream: &UnixStream) -> bool {
     // SAFETY: getsockopt writes at most the provided size into initialized storage.
     let mut credentials: libc::ucred = unsafe { mem::zeroed() };
     let mut length = mem::size_of::<libc::ucred>() as libc::socklen_t;
@@ -215,7 +226,7 @@ fn same_user(stream: &UnixStream) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-fn same_user(stream: &UnixStream) -> bool {
+pub fn same_user(stream: &UnixStream) -> bool {
     let mut uid = 0;
     let mut gid = 0;
     // SAFETY: the stream is live and both output pointers are valid.
@@ -266,10 +277,12 @@ struct Client {
     subscription: Option<Subscription>,
     close_after_output: bool,
     read_closed: bool,
+    management: Option<bool>,
+    stop_after_output: bool,
 }
 
 impl Client {
-    fn new(stream: UnixStream) -> io::Result<Self> {
+    fn new(stream: UnixStream, management: Option<bool>) -> io::Result<Self> {
         stream.set_nonblocking(true)?;
         Ok(Self {
             stream: BufReader::with_capacity(4096, stream),
@@ -279,6 +292,8 @@ impl Client {
             subscription: None,
             close_after_output: false,
             read_closed: false,
+            management,
+            stop_after_output: false,
         })
     }
 
@@ -302,16 +317,39 @@ impl Client {
         self.input.extend_from_slice(&chunk[..count]);
         self.stream
             .consume(count + usize::from(delimiter.is_some()));
-        if self.input.len() > FRAME_BYTES {
+        let limit = if self.management.is_some() {
+            16
+        } else {
+            FRAME_BYTES
+        };
+        if self.input.len() > limit {
             self.close_after_output = true;
             self.subscription = None;
             self.respond(b"reason=unbounded\n".to_vec(), now);
         } else if delimiter.is_some() || (eof && !self.input.is_empty()) {
             let request = mem::take(&mut self.input);
-            self.request(&request, now);
+            if let Some(persistent) = self.management {
+                self.management_request(&request, now, persistent);
+            } else {
+                self.request(&request, now);
+            }
         }
         self.read_closed = eof;
         Ok(())
+    }
+
+    fn management_request(&mut self, request: &[u8], now: Instant, persistent: bool) {
+        self.close_after_output = true;
+        let result = match request {
+            b"status" => management::report("status", "running", persistent),
+            b"peers" => management::report("peers", "running", persistent),
+            b"stop" => {
+                self.stop_after_output = true;
+                serde_json::json!({"state": "stopping"})
+            }
+            _ => serde_json::json!({"error": "malformed"}),
+        };
+        self.respond(format!("{result}\n").into_bytes(), now);
     }
 
     fn request(&mut self, request: &[u8], now: Instant) {
@@ -374,6 +412,9 @@ impl Client {
             }
             if output.sent == output.bytes.len() {
                 self.output = None;
+                if self.stop_after_output {
+                    STOP.store(true, Ordering::Relaxed);
+                }
             }
         }
         Ok(true)
@@ -469,16 +510,25 @@ pub fn serve(options: Options) -> io::Result<()> {
     let mut sampler = Sampler::new(options.fixtures, options.interval)?;
     let mut ephemeral_deadline = None;
     while !STOP.load(Ordering::Relaxed) {
-        let mut fds = Vec::with_capacity(clients.len() + 1);
-        fds.push(libc::pollfd {
-            fd: instance.listener.as_raw_fd(),
-            events: if clients.len() < MAX_CLIENTS {
-                libc::POLLIN
-            } else {
-                0
-            },
-            revents: 0,
-        });
+        let mut fds = Vec::with_capacity(clients.len() + 2);
+        let management_count = clients
+            .iter()
+            .filter(|client| client.management.is_some())
+            .count();
+        for (listener, used, limit) in [
+            (
+                &instance.listener,
+                clients.len() - management_count,
+                MAX_CLIENTS,
+            ),
+            (&instance.control, management_count, MAX_MANAGEMENT),
+        ] {
+            fds.push(libc::pollfd {
+                fd: listener.as_raw_fd(),
+                events: if used < limit { libc::POLLIN } else { 0 },
+                revents: 0,
+            });
+        }
         fds.extend(clients.iter().map(|client| libc::pollfd {
             fd: client.stream.get_ref().as_raw_fd(),
             events: if client.output.is_some() {
@@ -495,13 +545,26 @@ pub fn serve(options: Options) -> io::Result<()> {
         }
         let now = Instant::now();
         clients.retain_mut(|client| client.step(now).unwrap_or(false));
-        while clients.len() < MAX_CLIENTS {
-            match instance.listener.accept() {
-                Ok((stream, _)) if same_user(&stream) => clients.push(Client::new(stream)?),
-                Ok(_) => (),
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                Err(error) => return Err(error),
+        for (listener, role, limit) in [
+            (&instance.control, Some(options.persistent), MAX_MANAGEMENT),
+            (&instance.listener, None, MAX_CLIENTS),
+        ] {
+            let mut available = limit
+                - clients
+                    .iter()
+                    .filter(|client| client.management.is_some() == role.is_some())
+                    .count();
+            while available > 0 {
+                match listener.accept() {
+                    Ok((stream, _)) if same_user(&stream) => {
+                        clients.push(Client::new(stream, role)?);
+                        available -= 1;
+                    }
+                    Ok(_) => (),
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(error) => return Err(error),
+                }
             }
         }
         if clients.iter().any(|client| client.subscription.is_some()) {

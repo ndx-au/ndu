@@ -150,6 +150,23 @@ P05 can proceed independently. Start with [P05-S01](https://github.com/ndx-au/nd
 
 **Exit gates.** Require human release and visibility decisions, reproducible checksums, real platform evidence and cold install, upgrade and removal from clean accounts. Preserve closed alpha access rules until promotion.
 
+### Workslice mappings
+
+Start [P06-S01](https://github.com/ndx-au/ndu/issues/56) and [P06-S02](https://github.com/ndx-au/ndu/issues/57) independently. Offline digest and rollback rehearsals can run before candidate staging approval. Keep the approval, real public/native qualification and independent review slices open while required evidence is missing.
+
+The latest published sibling versions observed at phase entry are alpha.3. NDU, Ops Mon and Ops Man remain private. Independent beta qualification is open for [Resource Cop](https://github.com/ndx-au/resource-cop/issues/85), [Sleepi](https://github.com/ndx-au/sleepi/issues/96), [Ops Mon](https://github.com/ndx-au/ops-mon/issues/35) and [Ops Man](https://github.com/ndx-au/ops-man/issues/66). Preserve alpha access rules. Public beta also depends on the applicable constrained-fleet evidence from P08.
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P06-S01](https://github.com/ndx-au/ndu/issues/56) | Release checklist with evidence ownership, approval order and explicit stop conditions | None |
+| [P06-S02](https://github.com/ndx-au/ndu/issues/57) | Pinned five-product audit inventory and release-blocking exceptions | None |
+| [P06-S03](https://github.com/ndx-au/ndu/issues/58) | Local reproducible digests and credential-free dependency checker with failure controls | [P06-S01](https://github.com/ndx-au/ndu/issues/56) |
+| [P06-S04](https://github.com/ndx-au/ndu/issues/59) | Isolated installation and rollback rehearsal using the supported entry point | [P06-S01](https://github.com/ndx-au/ndu/issues/56) |
+| [P06-S05](https://github.com/ndx-au/ndu/issues/60) | Owner-reviewed candidate evidence, sibling qualification and permission to stage | [P06-S01](https://github.com/ndx-au/ndu/issues/56), [P06-S02](https://github.com/ndx-au/ndu/issues/57), P00–P05, applicable P08 and sibling beta evidence |
+| [P06-S06](https://github.com/ndx-au/ndu/issues/61) | Actual anonymous public-source install, upgrade, removal and native evidence | [P06-S03](https://github.com/ndx-au/ndu/issues/58), [P06-S04](https://github.com/ndx-au/ndu/issues/59), [P06-S05](https://github.com/ndx-au/ndu/issues/60) |
+| [P06-S07](https://github.com/ndx-au/ndu/issues/62) | Final human release and visibility decisions tied to qualifying evidence | [P06-S05](https://github.com/ndx-au/ndu/issues/60), [P06-S06](https://github.com/ndx-au/ndu/issues/61) |
+| [P06-S08](https://github.com/ndx-au/ndu/issues/63) | Independent P06 gate review across all required preparations, native evidence and decisions | [P06-S01](https://github.com/ndx-au/ndu/issues/56), [P06-S02](https://github.com/ndx-au/ndu/issues/57), [P06-S03](https://github.com/ndx-au/ndu/issues/58), [P06-S04](https://github.com/ndx-au/ndu/issues/59), [P06-S05](https://github.com/ndx-au/ndu/issues/60), [P06-S06](https://github.com/ndx-au/ndu/issues/61), [P06-S07](https://github.com/ndx-au/ndu/issues/62), All integrated evidence current |
+
 ## M1 · Reliable telemetry on constrained links
 
 Short SSH polls timed out on a constrained WAN while LAN polling succeeded. A compact persistent prototype delivered 12 of 12 updates. Use this as motivation for controlled comparisons. Live mesh qualification remains open. Keep mesh off by default. At phase entry, reconcile existing issues before mapping new slices. Run independent fixture checks while live dependencies are pending. Record sanitized evidence and exact revisions separately for simulations and real hosts. Preserve existing trial, release and human visibility gates.

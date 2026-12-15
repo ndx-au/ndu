@@ -505,6 +505,7 @@ fn p09_packaged_build_cli_and_ownership() {
     let ndu = fixture.installed("ndu");
     assert!(!ndu.exists());
     success(fixture.install(&first, &["--no-services"]));
+    assert!(ndu.exists(), "packaged ndu alias missing");
     assert!(String::from_utf8_lossy(
         &success(
             fixture

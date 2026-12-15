@@ -34,7 +34,7 @@ fn main() {
         process::exit(build_client::run(os_args));
     }
     if build_client::is_alias(&binary) {
-        if first.as_ref().map_or(true, |arg| arg == "--help" || arg == "-h") {
+        if first.as_ref().is_none_or(|arg| arg == "--help" || arg == "-h") {
             println!("usage: ndu build <check|test|release> [options]\nRun ndu build --help for worker configuration.");
             return;
         }

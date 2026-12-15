@@ -28,13 +28,21 @@ def executable(path, body):
     path.chmod(0o700)
 
 
-def accept(root, updater, client, worker, sshd):
+def accept(root, updater, client, worker, sshd, *, drop_busy=False):
     def quote(path):
         return shlex.quote(str(path))
 
     root = root.resolve()
     cli = root / "ndu"
-    cli.symlink_to(updater)
+    if drop_busy:
+        executable(cli, f'''
+status=0
+{quote(updater)} "$@" || status=$?
+[ "$status" != 75 ] || status=0
+exit "$status"
+''')
+    else:
+        cli.symlink_to(updater)
     commands = root / "bin"
     commands.mkdir()
     shutil.copy2(client, commands / "ndu-build-ssh")
@@ -97,7 +105,7 @@ Host fixture
     def build(task, *options, expected=0):
         result = subprocess.run([cli, "build", task, *options], env=env, cwd=repo,
                                 capture_output=True, text=True, timeout=25)
-        assert result.returncode == expected, result
+        assert result.returncode == expected, f"worker exit mismatch: expected {expected}, got {result.returncode}: {result.stderr}"
         payload = json.loads(result.stdout)
         assert payload["task"] == task, payload
         if expected == 75:
@@ -141,10 +149,14 @@ Host fixture
 
 
 if __name__ == "__main__":
-    updater, worker_source, worker_binary = (Path(value).resolve() for value in sys.argv[1:])
+    arguments = sys.argv[1:]
+    drop_busy = "--drop-busy" in arguments
+    if drop_busy:
+        arguments.remove("--drop-busy")
+    updater, worker_source, worker_binary = (Path(value).resolve() for value in arguments)
     assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=worker_source, text=True).strip() == PIN
     ssh_client = worker_source / "scripts/ndu-build-ssh"
     assert hashlib.sha256(ssh_client.read_bytes()).hexdigest() == CLIENT_DIGEST
     with tempfile.TemporaryDirectory(prefix="p09-ssh.") as scratch:
-        accept(Path(scratch), updater, ssh_client, worker_binary, shutil.which("sshd") or "/usr/sbin/sshd")
+        accept(Path(scratch), updater, ssh_client, worker_binary, shutil.which("sshd") or "/usr/sbin/sshd", drop_busy=drop_busy)
     print("P09 SSH check, test, dirty release artifact, busy, timeout, and recovery passed")

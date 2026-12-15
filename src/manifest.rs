@@ -389,7 +389,7 @@ pub fn validate_manifest_full(
         && (manifest.schema != 3
             || manifest.installer.publisher != INSTALLER_PUBLISHER
             || pinned_pub_hex.is_none()
-            || manifest.installer.targets.as_ref().map_or(true, BTreeMap::is_empty))
+            || manifest.installer.targets.as_ref().is_none_or(BTreeMap::is_empty))
     {
         return Err("ndu command requires signed schema 3 NDU installer targets and a pinned key".into());
     }

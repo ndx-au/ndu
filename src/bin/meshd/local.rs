@@ -1,13 +1,15 @@
+use super::sampler::{Sampler, Snapshot, PROVIDERS};
 use ndx_dev_utils::mesh::decode_subscription;
 use std::env;
 use std::fs::{self, DirBuilder, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, BufRead, BufReader, Write};
 use std::mem;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const FRAME_BYTES: usize = 16_384;
@@ -221,71 +223,252 @@ fn same_user(stream: &UnixStream) -> bool {
     result == 0 && uid == owner()
 }
 
-struct Client {
-    stream: UnixStream,
-    input: Vec<u8>,
-    response: Vec<u8>,
+const EPHEMERAL_GRACE: Duration = Duration::from_millis(500);
+static STOP: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn shutdown(_: libc::c_int) {
+    STOP.store(true, Ordering::Relaxed);
+}
+
+pub struct Options {
+    pub fixtures: Option<PathBuf>,
+    pub interval: Duration,
+    pub persistent: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            fixtures: None,
+            interval: Duration::from_secs(5),
+            persistent: false,
+        }
+    }
+}
+
+struct Subscription {
+    id: String,
+    scope: [bool; PROVIDERS.len()],
+    sequence: Option<u64>,
+}
+
+struct Output {
+    bytes: Vec<u8>,
     sent: usize,
     deadline: Instant,
+}
+
+struct Client {
+    stream: BufReader<UnixStream>,
+    input: Vec<u8>,
+    output: Option<Output>,
+    opening_deadline: Instant,
+    subscription: Option<Subscription>,
+    close_after_output: bool,
+    read_closed: bool,
 }
 
 impl Client {
     fn new(stream: UnixStream) -> io::Result<Self> {
         stream.set_nonblocking(true)?;
         Ok(Self {
-            stream,
+            stream: BufReader::with_capacity(4096, stream),
             input: Vec::new(),
-            response: Vec::new(),
-            sent: 0,
-            deadline: Instant::now() + CLIENT_TIMEOUT,
+            output: None,
+            opening_deadline: Instant::now() + CLIENT_TIMEOUT,
+            subscription: None,
+            close_after_output: false,
+            read_closed: false,
         })
     }
 
-    fn read(&mut self) -> io::Result<()> {
-        let mut chunk = [0; 4096];
-        let count = match self.stream.read(&mut chunk) {
-            Ok(count) => count,
+    fn respond(&mut self, bytes: Vec<u8>, now: Instant) {
+        self.output = Some(Output {
+            bytes,
+            sent: 0,
+            deadline: now + CLIENT_TIMEOUT,
+        });
+    }
+
+    fn read(&mut self, now: Instant) -> io::Result<()> {
+        let chunk = match self.stream.fill_buf() {
+            Ok(chunk) => chunk,
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(()),
             Err(error) => return Err(error),
         };
-        let frame = &chunk[..count];
-        let delimiter = frame.iter().position(|byte| *byte == b'\n');
-        self.input
-            .extend_from_slice(&frame[..delimiter.unwrap_or(count)]);
+        let eof = chunk.is_empty();
+        let delimiter = chunk.iter().position(|byte| *byte == b'\n');
+        let count = delimiter.unwrap_or(chunk.len());
+        self.input.extend_from_slice(&chunk[..count]);
+        self.stream
+            .consume(count + usize::from(delimiter.is_some()));
         if self.input.len() > FRAME_BYTES {
-            self.response = b"reason=unbounded\n".to_vec();
-        } else if delimiter.is_some() || count == 0 {
-            self.response = match decode_subscription(&self.input) {
-                Ok(response) => response.into_bytes(),
-                Err(error) => format!("{error}\n").into_bytes(),
-            };
+            self.close_after_output = true;
+            self.subscription = None;
+            self.respond(b"reason=unbounded\n".to_vec(), now);
+        } else if delimiter.is_some() || (eof && !self.input.is_empty()) {
+            let request = mem::take(&mut self.input);
+            self.request(&request, now);
         }
+        self.read_closed = eof;
         Ok(())
     }
 
-    fn step(&mut self) -> io::Result<bool> {
-        if Instant::now() >= self.deadline {
-            return Ok(false);
+    fn request(&mut self, request: &[u8], now: Instant) {
+        let response = match decode_subscription(request) {
+            Ok(response) => response,
+            Err(error) => {
+                self.close_after_output = true;
+                self.subscription = None;
+                self.respond(format!("{error}\n").into_bytes(), now);
+                return;
+            }
+        };
+        let result: serde_json::Value =
+            serde_json::from_str(&response).expect("validated response");
+        let id = result["client"].as_str().expect("validated client");
+        if let Some(subscription) = &self.subscription {
+            if subscription.id != id {
+                self.close_after_output = true;
+                self.subscription = None;
+                self.respond(b"reason=malformed\n".to_vec(), now);
+                return;
+            }
         }
-        if self.response.is_empty() {
-            self.read()?;
+        match result["op"].as_str() {
+            Some("subscribed") => {
+                let allowed = &result["results"];
+                let all = allowed["ops-man.inspect"] == "supported";
+                let scope = [
+                    "ops-mon.sample",
+                    "resource-cop.pressure",
+                    "sleepi.aggregate",
+                ]
+                .map(|key| all || allowed[key] == "supported");
+                self.subscription = Some(Subscription {
+                    id: id.into(),
+                    scope,
+                    sequence: None,
+                });
+            }
+            Some("unsubscribed") => {
+                self.subscription = None;
+                self.close_after_output = true;
+            }
+            _ if self.subscription.is_none() => self.close_after_output = true,
+            _ => (),
         }
-        if !self.response.is_empty() {
-            match self.stream.write(&self.response[self.sent..]) {
+        self.respond(response.into_bytes(), now);
+    }
+
+    fn write(&mut self, now: Instant) -> io::Result<bool> {
+        if let Some(output) = &mut self.output {
+            if now >= output.deadline {
+                return Ok(false);
+            }
+            match self.stream.get_mut().write(&output.bytes[output.sent..]) {
                 Ok(0) => return Ok(false),
-                Ok(count) => self.sent += count,
+                Ok(count) => output.sent += count,
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => (),
                 Err(error) => return Err(error),
             }
+            if output.sent == output.bytes.len() {
+                self.output = None;
+            }
         }
-        Ok(self.response.is_empty() || self.sent < self.response.len())
+        Ok(true)
+    }
+
+    fn step(&mut self, now: Instant) -> io::Result<bool> {
+        if self.subscription.is_none() && now >= self.opening_deadline && self.output.is_none() {
+            return Ok(false);
+        }
+        if self.output.is_none() && !self.close_after_output && !self.read_closed {
+            self.read(now)?;
+        }
+        Ok(self.write(now)?
+            && (self.output.is_some() || !(self.close_after_output || self.read_closed)))
+    }
+
+    fn publish(&mut self, snapshot: &Snapshot, now: Instant) -> io::Result<bool> {
+        if self.output.is_some() || self.close_after_output || self.read_closed {
+            return Ok(true);
+        }
+        let Some(subscription) = &mut self.subscription else {
+            return Ok(true);
+        };
+        if subscription.sequence == Some(snapshot.sequence())
+            || !output_drained(self.stream.get_ref())?
+        {
+            return Ok(true);
+        }
+        let bytes = snapshot.encode(&subscription.scope);
+        subscription.sequence = Some(snapshot.sequence());
+        self.respond(bytes, now);
+        if !self.write(now)? {
+            return Ok(false);
+        }
+        // Nothing entered the socket. Retain no old frame to queue behind newer data.
+        if self.output.as_ref().is_some_and(|output| output.sent == 0) {
+            self.output = None;
+            self.subscription.as_mut().expect("subscribed").sequence = None;
+        }
+        Ok(true)
     }
 }
 
-pub fn serve() -> io::Result<()> {
+#[cfg(target_os = "linux")]
+fn output_drained(stream: &UnixStream) -> io::Result<bool> {
+    let mut queued: libc::c_int = 0;
+    // SAFETY: TIOCOUTQ writes one int to the supplied pointer.
+    let result = unsafe { libc::ioctl(stream.as_raw_fd(), libc::TIOCOUTQ, &mut queued) };
+    if result < 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(queued == 0)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn output_drained(stream: &UnixStream) -> io::Result<bool> {
+    let mut queued: libc::c_int = 0;
+    let mut length = mem::size_of_val(&queued) as libc::socklen_t;
+    // SAFETY: SO_NWRITE writes at most length bytes into the live queued int.
+    let result = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_NWRITE,
+            (&mut queued as *mut libc::c_int).cast(),
+            &mut length,
+        )
+    };
+    if result < 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(queued == 0)
+    }
+}
+
+pub fn serve(options: Options) -> io::Result<()> {
+    // SAFETY: before opening any endpoints, install signal handlers whose only
+    // action is a lock-free store. The main loop performs ordinary cleanup.
+    unsafe {
+        let mut action: libc::sigaction = mem::zeroed();
+        action.sa_sigaction = shutdown as *const () as usize;
+        libc::sigemptyset(&mut action.sa_mask);
+        if libc::sigaction(libc::SIGTERM, &action, std::ptr::null_mut()) < 0
+            || libc::sigaction(libc::SIGINT, &action, std::ptr::null_mut()) < 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        libc::umask(0o077);
+    }
     let instance = Instance::bind()?;
     let mut clients: Vec<Client> = Vec::new();
-    loop {
+    let mut sampler = Sampler::new(options.fixtures, options.interval)?;
+    let mut ephemeral_deadline = None;
+    while !STOP.load(Ordering::Relaxed) {
         let mut fds = Vec::with_capacity(clients.len() + 1);
         fds.push(libc::pollfd {
             fd: instance.listener.as_raw_fd(),
@@ -297,20 +480,21 @@ pub fn serve() -> io::Result<()> {
             revents: 0,
         });
         fds.extend(clients.iter().map(|client| libc::pollfd {
-            fd: client.stream.as_raw_fd(),
-            events: if client.response.is_empty() {
-                libc::POLLIN
-            } else {
+            fd: client.stream.get_ref().as_raw_fd(),
+            events: if client.output.is_some() {
                 libc::POLLOUT
+            } else {
+                libc::POLLIN
             },
             revents: 0,
         }));
         // SAFETY: fds lives throughout poll and contains nfds initialized entries.
-        let ready = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, 100) };
+        let ready = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, 20) };
         if ready < 0 && io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
             return Err(io::Error::last_os_error());
         }
-        clients.retain_mut(|client| client.step().unwrap_or(false));
+        let now = Instant::now();
+        clients.retain_mut(|client| client.step(now).unwrap_or(false));
         while clients.len() < MAX_CLIENTS {
             match instance.listener.accept() {
                 Ok((stream, _)) if same_user(&stream) => clients.push(Client::new(stream)?),
@@ -320,5 +504,20 @@ pub fn serve() -> io::Result<()> {
                 Err(error) => return Err(error),
             }
         }
+        if clients.iter().any(|client| client.subscription.is_some()) {
+            if !options.persistent {
+                ephemeral_deadline = Some(now + EPHEMERAL_GRACE);
+            }
+            sampler.tick(now);
+            if let Some(snapshot) = &sampler.latest {
+                clients.retain_mut(|client| client.publish(snapshot, now).unwrap_or(false));
+            }
+        } else {
+            sampler.deactivate();
+            if ephemeral_deadline.is_some_and(|deadline| deadline <= now) {
+                break;
+            }
+        }
     }
+    Ok(())
 }

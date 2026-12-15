@@ -127,6 +127,33 @@ def watch_discovery():
             require(not worker.is_alive(), "discovery reader survived cleanup")
 
 
+@contextmanager
+def publish_fixtures(directory):
+    stop = threading.Event()
+    failures = []
+
+    def publish():
+        try:
+            while not stop.wait(1):
+                for tool, record in PROVIDERS.items():
+                    pending = directory / f".{tool}.new"
+                    pending.write_bytes(encoded(record))
+                    pending.replace(directory / f"{tool}.json")
+        except OSError as error:
+            failures.append(error)
+
+    worker = threading.Thread(target=publish)
+    worker.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        worker.join(timeout=2)
+        require(not worker.is_alive(), "fixture provider survived cleanup")
+        if failures:
+            raise failures[0]
+
+
 class Viewer:
     def __init__(self, stack, tool, path, settings, seed, address):
         self.tool, self.path, self.settings, self.seed, self.address = tool, path, settings, seed, address
@@ -216,6 +243,8 @@ def check(report):
         rows = viewer["samples"]
         require(rows and all(right["sequence"] > left["sequence"]
                              for left, right in zip(rows, rows[1:])), "packaged stream delivered stale or duplicate data")
+        require(all(0 <= row["age_ms"] <= load_limits()["stale_after_ms"] for row in rows),
+                "packaged stream delivered stale provider data")
         for direction in DIRECTIONS:
             data = viewer["steady_relay"][direction]
             require(data.get("forwarded_bytes", 0) > 0 and
@@ -286,6 +315,7 @@ def observe(args):
         discovery = Counter()
         daemon = None
         if active:
+            stack.enter_context(publish_fixtures(data))
             discovery = stack.enter_context(watch_discovery())
             command = [args.meshd, "run", "--persistent", "--fixture-dir", data,
                        "--fixture-interval-ms", str(CADENCE_MS), "--listen", "lo=127.0.0.1:0", "--lan"]
@@ -368,6 +398,9 @@ def challenge(report):
         rows = mutated["viewers"]["ops-mon"]["samples"]
         rows[1]["sequence"] = rows[0]["sequence"]
 
+    def stale_provider(mutated):
+        mutated["viewers"]["ops-man"]["samples"][0]["age_ms"] = load_limits()["stale_after_ms"] + 1
+
     def no_recovery(mutated):
         rows = mutated["viewers"]["ops-man"]["samples"]
         rows[:] = [row for row in rows if row["received_ms"] < 150_000]
@@ -381,6 +414,7 @@ def challenge(report):
     results = {}
     for inject, expected in (
         (stale, "packaged stream delivered stale or duplicate data"),
+        (stale_provider, "packaged stream delivered stale provider data"),
         (leak, "traffic on unselected interface"),
         (no_recovery, "missing packaged recovery"),
         (worker, "owned worker or endpoint remained"),

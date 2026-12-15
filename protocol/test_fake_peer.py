@@ -32,11 +32,12 @@ class FakePeerTests(unittest.TestCase):
         self.assertEqual(report["healthy_peers"], 6)
         self.assertEqual(report["stalled_peers"], 1)
         self.assertEqual(report["malformed_peers"], 1)
-        self.assertEqual(report["healthy_delivered_per_peer"], [120] * 6)
+        self.assertEqual(report["stalled_replayed_backlog"], 0, "old-session backlog replayed")
+        self.assertEqual(report["unexpected_deliveries_per_peer"], [0] * 8, "unexpected sample delivered")
+        self.assertEqual(report["healthy_delivered_per_peer"], [120] * 6, "latest sample omitted")
         self.assertEqual(
             report["stalled_freshness_transitions"], ["fresh", "stale", "expired", "fresh"]
         )
-        self.assertEqual(report["stalled_replayed_backlog"], 0, "old-session backlog replayed")
         restarted = report["stalled_recovered_frame"]
         self.assertTrue(report["stalled_reconnected"])
         self.assertEqual(str(uuid.UUID(restarted["session"])), restarted["session"])
@@ -143,6 +144,33 @@ class FakePeerTests(unittest.TestCase):
         self.assertEqual(report["stalled_replayed_backlog"], 1)
         with self.assertRaisesRegex(AssertionError, "old-session backlog replayed"):
             self.check_budget_and_isolation(report)
+
+    def test_known_bad_active_session_replay_and_omission_fail_latest_only_gate(self) -> None:
+        pop_latest = fake_peer.LatestOnlyQueue.pop_latest
+        for replacement, diagnostic in (("replay", "unexpected sample"), ("omit", "latest sample omitted")):
+            with self.subTest(replacement=replacement):
+                first_queue = None
+                previous = None
+
+                def replace_delivery(queue):
+                    nonlocal first_queue, previous
+                    raw = pop_latest(queue)
+                    if first_queue is None:
+                        first_queue = queue
+                    if raw is None or queue is not first_queue:
+                        return raw
+                    prior, previous = previous, raw
+                    if json.loads(raw)["seq"] == 20:
+                        return prior if replacement == "replay" else None
+                    return raw
+
+                with patch.object(fake_peer.LatestOnlyQueue, "pop_latest", replace_delivery):
+                    report = fake_peer.run_simulation()
+                self.assertEqual(report["healthy_delivered_per_peer"], [119, 120, 120, 120, 120, 120])
+                expected_unexpected = [int(replacement == "replay")] + [0] * 7
+                self.assertEqual(report["unexpected_deliveries_per_peer"], expected_unexpected)
+                with self.assertRaisesRegex(AssertionError, diagnostic):
+                    self.check_budget_and_isolation(report)
 
     def test_known_bad_malformed_acceptance_fails_same_isolation_gate(self) -> None:
         decode = fake_peer.decode_summary_frame

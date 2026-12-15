@@ -5,7 +5,7 @@ This specification defines the Mesh v1 telemetry frame format, transport framing
 ## Transport
 
 - One UTF-8 JSON object per frame. Streams are NDJSON: each frame is a single line ending in `\n`.
-- The raw limit is `16384` UTF-8 bytes, excluding one trailing NDJSON `\n`. The decoded tree budget is `4096` bytes and its maximum depth is 32. See [the byte-counting rules](COMPATIBILITY.md#raw-and-decoded-limits).
+- The raw limit is `16384` UTF-8 bytes, excluding one trailing NDJSON `\n`. The decoded tree budget is `4096` bytes and its maximum depth is 32. See [the byte-counting rules](COMPATIBILITY.md#raw-and-decoded-limits). Size and depth limits take precedence over an unsupported version.
 - Reject a UTF-8 BOM (`0xEF 0xBB 0xBF`), any NUL byte (`0x00`), non-UTF-8 bytes, a second JSON value on the same line, and trailing junk.
 - Retain one latest frame per subscriber. Backlogs are never replayed after a stall or reconnect.
 

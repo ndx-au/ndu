@@ -67,12 +67,19 @@ impl JVal {
             JVal::Int(i) => out.push_str(&i.to_string()),
             JVal::WideInt(i) => out.push_str(i),
             JVal::Float(f) => {
-                // Match serde_json/Python float formatting
-                let mut buf = serde_json::to_string(f).unwrap_or_else(|_| "0.0".to_string());
-                if !buf.contains('.') && !buf.contains('e') && !buf.contains('E') {
-                    buf.push_str(".0");
+                // Debug uses shortest round-trip float formatting, including a
+                // decimal point for integral floats and exponents below 1e-4.
+                let encoded = format!("{f:?}");
+                if let Some((significand, exponent)) = encoded.split_once("e-") {
+                    out.push_str(significand);
+                    out.push_str("e-");
+                    if exponent.len() == 1 {
+                        out.push('0');
+                    }
+                    out.push_str(exponent);
+                } else {
+                    out.push_str(&encoded);
                 }
-                out.push_str(&buf);
             }
             JVal::Str(s) => {
                 out.push_str(&serde_json::to_string(s).unwrap_or_else(|_| "\"\"".to_string()));
@@ -134,7 +141,7 @@ impl<'a> Parser<'a> {
         if self.pos >= self.bytes.len() {
             return Err(DecodeError::new("malformed"));
         }
-        let val = self.parse_val(0)?;
+        let val = self.parse_val()?;
         self.skip_ws();
         if self.pos != self.bytes.len() {
             return Err(DecodeError::new("malformed"));
@@ -142,15 +149,12 @@ impl<'a> Parser<'a> {
         Ok(val)
     }
 
-    fn parse_val(&mut self, depth: usize) -> Result<JVal, DecodeError> {
-        if depth > MAX_DECODED_DEPTH {
-            return Err(DecodeError::new("oversized"));
-        }
+    fn parse_val(&mut self) -> Result<JVal, DecodeError> {
         self.skip_ws();
         let b = self.peek().ok_or_else(|| DecodeError::new("malformed"))?;
         match b {
-            b'{' => self.parse_obj(depth),
-            b'[' => self.parse_arr(depth),
+            b'{' => self.parse_obj(),
+            b'[' => self.parse_arr(),
             b'"' => self.parse_str().map(JVal::Str),
             b't' => self.expect_lit(b"true", JVal::Bool(true)),
             b'f' => self.expect_lit(b"false", JVal::Bool(false)),
@@ -266,7 +270,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn parse_arr(&mut self, depth: usize) -> Result<JVal, DecodeError> {
+    fn parse_arr(&mut self) -> Result<JVal, DecodeError> {
         self.pos += 1; // '['
         self.skip_ws();
         let mut items = Vec::new();
@@ -275,7 +279,7 @@ impl<'a> Parser<'a> {
             return Ok(JVal::Arr(items));
         }
         loop {
-            items.push(self.parse_val(depth + 1)?);
+            items.push(self.parse_val()?);
             self.skip_ws();
             match self.peek() {
                 Some(b',') => self.pos += 1,
@@ -288,7 +292,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn parse_obj(&mut self, depth: usize) -> Result<JVal, DecodeError> {
+    fn parse_obj(&mut self) -> Result<JVal, DecodeError> {
         self.pos += 1; // '{'
         self.skip_ws();
         let mut map = BTreeMap::new();
@@ -298,9 +302,6 @@ impl<'a> Parser<'a> {
         }
         loop {
             self.skip_ws();
-            if depth == MAX_DECODED_DEPTH {
-                return Err(DecodeError::new("oversized"));
-            }
             let key = self.parse_str()?;
             if map.contains_key(&key) {
                 return Err(DecodeError::new("duplicate-id"));
@@ -310,7 +311,7 @@ impl<'a> Parser<'a> {
                 return Err(DecodeError::new("malformed"));
             }
             self.pos += 1;
-            let val = self.parse_val(depth + 1)?;
+            let val = self.parse_val()?;
             map.insert(key, val);
             self.skip_ws();
             match self.peek() {
@@ -325,6 +326,39 @@ impl<'a> Parser<'a> {
     }
 }
 
+fn check_parse_depth(raw: &[u8]) -> Result<(), DecodeError> {
+    let mut depth = 0usize;
+    let mut in_string = false;
+    let mut escaped = false;
+    for &byte in raw {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_string = false;
+            }
+        } else {
+            match byte {
+                b']' | b'}' => depth = depth.saturating_sub(1),
+                b' ' | b'\t' | b'\r' | b'\n' | b',' | b':' => (),
+                _ => {
+                    if depth > MAX_DECODED_DEPTH {
+                        return Err(DecodeError::new("oversized"));
+                    }
+                    match byte {
+                        b'[' | b'{' => depth += 1,
+                        b'"' => in_string = true,
+                        _ => (),
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn parse_versioned_frame(raw: &[u8]) -> Result<BTreeMap<String, JVal>, DecodeError> {
     if raw.strip_suffix(b"\n").unwrap_or(raw).len() > MAX_FRAME_BYTES {
         return Err(DecodeError::new("oversized"));
@@ -336,16 +370,17 @@ fn parse_versioned_frame(raw: &[u8]) -> Result<BTreeMap<String, JVal>, DecodeErr
     if text.trim().is_empty() {
         return Err(DecodeError::new("malformed"));
     }
+    check_parse_depth(raw)?;
     let root = Parser::new(text).parse_root()?;
     let decoded_size = root.decoded_size();
     let JVal::Obj(obj) = root else {
         return Err(DecodeError::new("malformed"));
     };
-    if !matches!(obj.get("version"), Some(JVal::Int(1))) {
-        return Err(DecodeError::new("unknown-version"));
-    }
     if decoded_size > MAX_DECODED_BYTES {
         return Err(DecodeError::new("oversized"));
+    }
+    if !matches!(obj.get("version"), Some(JVal::Int(1))) {
+        return Err(DecodeError::new("unknown-version"));
     }
     Ok(obj)
 }

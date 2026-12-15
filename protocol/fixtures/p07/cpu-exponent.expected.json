@@ -1,0 +1,1 @@
+{"decision":"accept","freshness":{"ops-mon":"fresh","resource-cop":"fresh","sleepi":"fresh"},"reason":null,"values":{"ops-mon":{"cpu_percent":1e-07,"memory_available_bytes":4294967296},"resource-cop":{"pressure":"normal"},"sleepi":{"asleep":3,"awake":2}}}

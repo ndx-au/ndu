@@ -1,0 +1,142 @@
+{
+  "schema": 1,
+  "installer": {
+    "version": "0.2.0-dev.1",
+    "publisher": "ndx-au/ndu",
+    "manifest": {
+      "path": "scripts/fixtures/p01-synthetic-release.json",
+      "sha256": "0c34413eeb1b2cbf558676d302d345c4bf267596dd0cf22923faec7affe33c09",
+      "revision": "5a6e9a52906cd03dfcd4a1342cca276a329c015d"
+    },
+    "evidence": "fixture"
+  },
+  "meshd": {
+    "protocol_major": 1,
+    "release": null,
+    "native_qualification": "missing"
+  },
+  "roles": {
+    "ops-mon-producer": {
+      "tool": "ops-mon",
+      "capability": "ops-mon.sample",
+      "versions": {
+        "min": "0.2.0",
+        "before": "0.3.0"
+      },
+      "fixture_version": "0.2.0",
+      "fixture": {
+        "path": "protocol/fixtures/adapters/ops-mon.json",
+        "sha256": "83952be0ec4e7cd54e0d6b7b2311718f0864e04a2cb0c28f08ab16fabbb2f66b",
+        "revision": "dbbe26f6ad1deeb9fae620ac3829f87b933e74fd"
+      },
+      "evidence": "fixture",
+      "native_qualification": "unknown"
+    },
+    "ops-mon-viewer": {
+      "tool": "ops-mon",
+      "capability": "ops-mon.sample",
+      "versions": {
+        "min": "0.2.0",
+        "before": "0.3.0"
+      },
+      "fixture_version": "0.2.0",
+      "fixture": {
+        "path": "protocol/fixtures/adapters/ops-mon.json",
+        "sha256": "83952be0ec4e7cd54e0d6b7b2311718f0864e04a2cb0c28f08ab16fabbb2f66b",
+        "revision": "dbbe26f6ad1deeb9fae620ac3829f87b933e74fd"
+      },
+      "evidence": "fixture",
+      "native_qualification": "unknown"
+    },
+    "resource-cop-provider": {
+      "tool": "resource-cop",
+      "capability": "resource-cop.pressure",
+      "versions": {
+        "min": "0.2.0",
+        "before": "0.3.0"
+      },
+      "fixture_version": "0.2.1",
+      "fixture": {
+        "path": "protocol/fixtures/adapters/resource-cop.json",
+        "sha256": "c3410b99d8e7d3b72548058ce1b0e964e8f3d6b9d3a9ca060c289040aeee4bbf",
+        "revision": "dbbe26f6ad1deeb9fae620ac3829f87b933e74fd"
+      },
+      "evidence": "fixture",
+      "native_qualification": "unknown"
+    },
+    "sleepi-provider": {
+      "tool": "sleepi",
+      "capability": "sleepi.aggregate",
+      "versions": {
+        "min": "0.2.0",
+        "before": "0.3.0"
+      },
+      "fixture_version": "0.2.3",
+      "fixture": {
+        "path": "protocol/fixtures/adapters/sleepi.json",
+        "sha256": "90801cc07b2e71e624a29c940c2700dab23c56995e93b907b3de8fec61056a03",
+        "revision": "dbbe26f6ad1deeb9fae620ac3829f87b933e74fd"
+      },
+      "evidence": "fixture",
+      "native_qualification": "unknown"
+    },
+    "ops-man-viewer": {
+      "tool": "ops-man",
+      "capability": "ops-man.inspect",
+      "versions": {
+        "min": "0.2.0",
+        "before": "0.3.0"
+      },
+      "fixture_version": "0.2.2",
+      "fixture": {
+        "path": "protocol/examples/summary.json",
+        "sha256": "fafb32a6a7b526ab48c2dd40fca45ab797d0aff627081de5e41af97626c4adf5",
+        "revision": "09d09419a9ecd995920d117e2b5be29d9d460ad9"
+      },
+      "evidence": "fixture",
+      "native_qualification": "unknown"
+    }
+  },
+  "published_alpha": {
+    "resource-cop": {
+      "publisher": "ndx-au/resource-cop",
+      "tag": "v0.1.0-alpha.3",
+      "assets": {
+        "rcop-linux-x86_64": "sha256:5f9c24aab557955c6072507c79d8949aaa81fe1846cf03e2fae564f2efb855c0",
+        "SHA256SUMS": "sha256:e001b8c25bf8a30e72976341b999aa6e54beb20bbc9e2645085078d503f36d3d"
+      },
+      "sibling_evidence": "https://github.com/ndx-au/resource-cop/issues/80",
+      "native_qualification": "unknown"
+    },
+    "sleepi": {
+      "publisher": "ndx-au/sleepi",
+      "tag": "v0.1.0-alpha.3",
+      "assets": {
+        "SHA256SUMS": "sha256:c6c0ccf59065f3462decda85d8609a538d23280cf1b10b1f00dfd035a0b0f0b6",
+        "sleepi-0.1.0-py3-none-any.whl": "sha256:2657525d6e4de1561a75ecb0d0f7d893ab46130d5d793aa33cfccc27200f360b"
+      },
+      "sibling_evidence": "https://github.com/ndx-au/sleepi/issues/79",
+      "native_qualification": "unknown"
+    },
+    "ops-mon": {
+      "publisher": "ndx-au/ops-mon",
+      "tag": "v0.1.0-alpha.3",
+      "assets": {
+        "ops-mon-linux-x86_64": "sha256:b30987996b6abea8982d445346cf94ff87f354aaf07a8c6b8b84f6dbd9287a7e",
+        "SHA256SUMS": "sha256:7701e1831815e79c6f401f82a49a041530fd586cbe3dfd24bf6a5ce120e593ec"
+      },
+      "sibling_evidence": "https://github.com/ndx-au/ops-mon/issues/29",
+      "native_qualification": "unknown"
+    },
+    "ops-man": {
+      "publisher": "ndx-au/ops-man",
+      "tag": "v0.1.0-alpha.3",
+      "assets": {
+        "ops-man-linux-x86_64": "sha256:77af2e818d6a95e928b9b1538de5e2446031573b83d649c9f61ef8cff7ed8e50",
+        "SHA256SUMS": "sha256:aa43f674af33e1f9e177898cbf2b0994a2644ecd826aef4b470c56203986ad36"
+      },
+      "sibling_evidence": "https://github.com/ndx-au/ops-man/issues/60",
+      "native_qualification": "unknown"
+    }
+  }
+}

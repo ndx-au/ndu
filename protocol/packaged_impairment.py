@@ -241,6 +241,7 @@ def check(report):
             and report["evidence"] == "isolated-packaged-process"
             and report["elapsed_ms"] >= OBSERVATION_S * 1000 - 150, "packaged workload mismatch")
     require(report["pending_workers"] == 0 and not report["residual_endpoints"], "owned worker or endpoint remained")
+    require(report["unrelated_worker_preserved"] is True, "unrelated worker was stopped")
     require(report["fixture_before"] == report["fixture_after"], "provider fixture changed")
     require(not any(report["steady_interfaces"]["p08-unused"].values()), "traffic on unselected interface")
     if profile == "disabled":
@@ -323,6 +324,8 @@ def observe(args):
         def manage(action):
             return subprocess.check_output([args.meshd, action, "--json"], env=env, timeout=3)
 
+        sentinel = stack.enter_context(subprocess.Popen(["sleep", str(OBSERVATION_S + 60)]))
+        stack.callback(lambda: sentinel.poll() is None and sentinel.terminate())
         initial_status = strict_json(manage("status"))
         require(initial_status["state"] != "running" and "listen" not in initial_status,
                 "installed meshd activated on a status query")
@@ -371,6 +374,7 @@ def observe(args):
         if active:
             subprocess.run([args.meshd, "stop"], env=env, timeout=3, check=True, capture_output=True)
             require(daemon.wait(timeout=5) == 0, "installed daemon failed to stop")
+        unrelated_preserved = sentinel.poll() is None
         for tool, viewer in viewers.items():
             samples = viewer.samples
             steady = {
@@ -395,6 +399,7 @@ def observe(args):
         "daemon_sampled_peak_rss_kib": peak_rss,
         "startup_discovery": startup_discovery, "discovery": steady_discovery, "viewers": report_viewers,
         "pending_workers": int(active and daemon.poll() is None),
+        "unrelated_worker_preserved": unrelated_preserved,
         "residual_endpoints": sorted(str(path.relative_to(args.runtime)) for path in args.runtime.glob("ndu/*.sock")),
     }
     if args.profile == "constrained":
@@ -432,6 +437,9 @@ def challenge(report):
     def worker(mutated):
         mutated["pending_workers"] = 1
 
+    def collateral_stop(mutated):
+        mutated["unrelated_worker_preserved"] = False
+
     results = {}
     for inject, expected in (
         (stale, "packaged stream delivered stale or duplicate data"),
@@ -440,6 +448,7 @@ def challenge(report):
         (leak, "traffic on unselected interface"),
         (no_recovery, "missing packaged recovery"),
         (worker, "owned worker or endpoint remained"),
+        (collateral_stop, "unrelated worker was stopped"),
     ):
         mutated = copy.deepcopy(report)
         inject(mutated)

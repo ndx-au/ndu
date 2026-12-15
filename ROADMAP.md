@@ -123,6 +123,22 @@ Use the daemon entry points on isolated processes and controlled networks with f
 
 **Exit gates.** Run eight simulated peers, stalled and malformed sources and mixed revisions. Verify protected fields never cross the boundary. Separately qualify real approved LAN and tailnet sessions, headless persistence and uninstall preserving provider data.
 
+### Workslice mappings
+
+[P04-S01](https://github.com/ndx-au/ndu/issues/46) can start from P01 and the checked-in P02 contracts while P03 is in flight. [P04-S02](https://github.com/ndx-au/ndu/issues/47) follows using pinned synthetic provider and viewer inputs. Packaging activation and fleet process checks use the actual P03 interfaces once available. P03's independent gate remains required at P04 exit.
+
+[P04-S05](https://github.com/ndx-au/ndu/issues/50) and [P04-S06](https://github.com/ndx-au/ndu/issues/51) own real network and native headless qualification. Both require operator-approved artifacts and environments. Keep these slices and [P04-S07](https://github.com/ndx-au/ndu/issues/52) open until the external evidence is independently verified. Fixture runs provide evidence for the local gates.
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P04-S01](https://github.com/ndx-au/ndu/issues/46) | Pinned compatibility matrix, explicit unsupported combinations and standalone checker | Pinned P01 packaging and P02 contracts |
+| [P04-S02](https://github.com/ndx-au/ndu/issues/47) | Passive provider and independent viewer fixture paths with strict field boundaries | [P04-S01](https://github.com/ndx-au/ndu/issues/46) |
+| [P04-S03](https://github.com/ndx-au/ndu/issues/48) | Optional meshd bundle, default-off install, rollback and data-preserving fixture removal | P01 packaging, [P03-S01](https://github.com/ndx-au/ndu/issues/33), [P03-S03](https://github.com/ndx-au/ndu/issues/35) |
+| [P04-S04](https://github.com/ndx-au/ndu/issues/49) | Eight-peer mixed-version fixture fleet through the packaged daemon and both viewers | [P04-S01](https://github.com/ndx-au/ndu/issues/46), [P04-S02](https://github.com/ndx-au/ndu/issues/47), [P04-S03](https://github.com/ndx-au/ndu/issues/48), [P03-S04](https://github.com/ndx-au/ndu/issues/36) |
+| [P04-S05](https://github.com/ndx-au/ndu/issues/50) | Approved native sibling artifacts and separate real LAN and tailnet trials | [P04-S04](https://github.com/ndx-au/ndu/issues/49), [P03-S05](https://github.com/ndx-au/ndu/issues/38), [P03-S06](https://github.com/ndx-au/ndu/issues/39), approved native artifacts and scoped trials |
+| [P04-S06](https://github.com/ndx-au/ndu/issues/51) | Approved native headless persistence and provider data preservation during removal | [P04-S03](https://github.com/ndx-au/ndu/issues/48), approved native platform accounts |
+| [P04-S07](https://github.com/ndx-au/ndu/issues/52) | Independent verification of every P04 exit gate | [P04-S01](https://github.com/ndx-au/ndu/issues/46) through [P04-S06](https://github.com/ndx-au/ndu/issues/51), [P03 independent verification](https://github.com/ndx-au/ndu/issues/41) |
+
 ## P05 · Shared branding and documentation
 
 **M0 entry.** Start immediately from branding/ and docs/neon.md.

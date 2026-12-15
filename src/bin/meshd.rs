@@ -1,9 +1,19 @@
+#[path = "meshd/dial.rs"]
+mod dial;
 #[path = "meshd/local.rs"]
 mod local;
 #[path = "meshd/management.rs"]
 mod management;
+#[path = "meshd/mdns.rs"]
+mod mdns;
+#[path = "meshd/network.rs"]
+mod network;
+#[path = "meshd/registry.rs"]
+mod registry;
 #[path = "meshd/sampler.rs"]
 mod sampler;
+#[path = "meshd/tailnet.rs"]
+mod tailnet;
 
 use std::io;
 use std::path::PathBuf;
@@ -45,9 +55,45 @@ fn run(args: &[std::ffi::OsString]) -> io::Result<()> {
     let mut options = local::Options::default();
     let mut args = args.iter();
     while let Some(flag) = args.next() {
-        if flag == "--persistent" && !options.persistent {
+        if flag == "--lan" && !options.lan {
+            options.lan = true;
+            continue;
+        } else if flag == "--persistent" && !options.persistent {
             options.persistent = true;
             continue;
+        } else if flag == "--tailnet-directory" && options.tailnet.is_none() {
+            if let Some(value) = args.next().and_then(|value| value.to_str()) {
+                let (interface, endpoint) = value
+                    .split_once('=')
+                    .map_or((None, value), |(interface, endpoint)| {
+                        (Some(interface.to_owned()), endpoint)
+                    });
+                if let Ok(endpoint) = endpoint.parse() {
+                    options.tailnet = Some((interface, endpoint));
+                    continue;
+                }
+            }
+        } else if flag == "--listen" && options.network.len() < 8 {
+            if let Some((name, address)) = args
+                .next()
+                .and_then(|value| value.to_str())
+                .and_then(|value| value.split_once('='))
+            {
+                if !name.is_empty()
+                    && !options
+                        .network
+                        .iter()
+                        .any(|selection| selection.name == name)
+                {
+                    if let Ok(address) = address.parse() {
+                        options.network.push(network::Selection {
+                            name: name.into(),
+                            address,
+                        });
+                        continue;
+                    }
+                }
+            }
         } else if flag == "--fixture-dir" && options.fixtures.is_none() {
             options.fixtures = args.next().map(PathBuf::from);
             if options.fixtures.is_some() {
@@ -75,12 +121,20 @@ fn run(args: &[std::ffi::OsString]) -> io::Result<()> {
             "a fixture interval requires --fixture-dir",
         ));
     }
+    if (options.lan || options.tailnet.is_some()) && options.network.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "mesh discovery requires --listen",
+        ));
+    }
     local::serve(options)
 }
 
 fn usage() -> io::Result<()> {
     println!("Usage: meshd <run|enable|disable|status|peers|stop>");
-    println!("       meshd run [--fixture-dir DIR] [--fixture-interval-ms N]");
+    println!(
+        "       meshd run [--listen IFACE=IP:PORT] [--lan] [--tailnet-directory [IFACE=]IP:PORT] [--fixture-dir DIR] [--fixture-interval-ms N]"
+    );
     println!("Local Mesh v1 participation is off until explicitly started.");
     Ok(())
 }

@@ -43,6 +43,22 @@ External qualification, not a required slice and not closable by CI: Neon owns p
 
 **Exit gates.** Validate signed and pinned manifests, mixed compatible versions, partial uploads, malicious paths, downgrade refusal, missing configuration, silent updates and recovery on each platform. Only an approved release can refresh the website pin through its reviewed pipeline.
 
+### Workslice mappings
+
+Composed at P01 entry. No earlier P01 issue existed.
+
+Earliest eligible implementation slice: [P01-S01](https://github.com/ndx-au/ndu/issues/15). [P01-S05](https://github.com/ndx-au/ndu/issues/20) is the independent phase-exit review. Implementers leave it open.
+
+External qualifications, not required slices and not closable by CI/Linux: live native macOS (Intel and Apple Silicon) runtime and LaunchAgent trials, live WSL 2 runtime and systemd-user trials, and reviewed `ndx.au` website pin promotion through the approved release pipeline. Local Linux + cross-platform packaging/unit/integration slices (P01-S01 through P01-S04) remain independently verifiable.
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P01-S01](https://github.com/ndx-au/ndu/issues/15) | Dev channel (authenticated private / raw public), NDU installer publisher, and synthetic release metadata | None |
+| [P01-S02](https://github.com/ndx-au/ndu/issues/16) | Rust updater core, signed/pinned manifest validation, mixed compatible versions, downgrade refusal, malicious paths, and Sleepi Python separation | [P01-S01](https://github.com/ndx-au/ndu/issues/15) |
+| [P01-S03](https://github.com/ndx-au/ndu/issues/18) | Small POSIX bootstrap, Linux/macOS/WSL 2 packaging, and preserved Python fallback | [P01-S01](https://github.com/ndx-au/ndu/issues/15), [P01-S02](https://github.com/ndx-au/ndu/issues/16) |
+| [P01-S04](https://github.com/ndx-au/ndu/issues/19) | Rust-Python parity and partial upload, missing configuration, silent update, and recovery gates | [P01-S02](https://github.com/ndx-au/ndu/issues/16), [P01-S03](https://github.com/ndx-au/ndu/issues/18) |
+| [P01-S05](https://github.com/ndx-au/ndu/issues/20) | Independent phase-exit verification of every P01 gate. Leave open for a reviewer who did not implement the phase | [P01-S01](https://github.com/ndx-au/ndu/issues/15) through [P01-S04](https://github.com/ndx-au/ndu/issues/19) |
+
 ## P02 · Mesh v1 contracts and fixtures
 
 **M0 entry.** Independent of P01. Start from protocol/README.md and the sample frame.

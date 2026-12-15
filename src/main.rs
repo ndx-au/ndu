@@ -1,3 +1,5 @@
+mod build_client;
+
 use ndx_dev_utils::manifest::{validate_manifest_full, SignedManifest};
 use ndx_dev_utils::updater::{install, rollback, uninstall, Options, WIKI_URL};
 use std::env;
@@ -25,6 +27,21 @@ fn exit_usage_err(msg: &str) -> ! {
 }
 
 fn main() {
+    let mut os_args = env::args_os();
+    let binary = os_args.next().unwrap_or_default();
+    let first = os_args.next();
+    if first.as_deref() == Some(std::ffi::OsStr::new("build")) {
+        process::exit(build_client::run(os_args));
+    }
+    if build_client::is_alias(&binary) {
+        if first.as_ref().map_or(true, |arg| arg == "--help" || arg == "-h") {
+            println!("usage: ndu build <check|test|release> [options]\nRun ndu build --help for worker configuration.");
+            return;
+        }
+        eprintln!("ndu: unknown command. Run ndu --help.");
+        process::exit(2);
+    }
+
     unsafe {
         env::set_var("GH_PROMPT_DISABLED", "1");
     }

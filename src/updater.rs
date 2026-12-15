@@ -872,6 +872,16 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
             }
         }
     }
+    let ndu_link = home.join(".local/bin/ndu");
+    let owns_ndu = read_active_manifest(&curr_target.join("release.json"))
+        .is_ok_and(|release| release.installer.ndu_command);
+    let ndu_target = current.join("ndu");
+    let managed_ndu = fs::read_link(&ndu_link).ok().as_ref() == Some(&ndu_target);
+    if manifest.installer.ndu_command
+        && fs::read_link(prev_target.join("ndu")).ok().as_deref() != Some(Path::new("ndx-dev-utils"))
+    {
+        return Err("Previous manifest verification failed for ndu command link.".into());
+    }
     let mesh_link = home.join(".local/bin/meshd");
     let current_has_mesh = read_active_manifest(&curr_target.join("release.json"))
         .is_ok_and(|release| release.meshd.is_some());
@@ -890,7 +900,19 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
     } else if current_has_mesh {
         check_mesh_can_be_removed(&mesh_link)?;
     }
+    let linked_ndu = manifest.installer.ndu_command && !managed_ndu;
+    if linked_ndu {
+        if let Err(error) = symlink(&ndu_target, &ndu_link) {
+            if linked_mesh {
+                let _ = fs::remove_file(&mesh_link);
+            }
+            return Err(format!("Cannot restore managed ndu link: {error}"));
+        }
+    }
     if let Err(error) = atomic_symlink(&prev_target, &current, ".next") {
+        if linked_ndu {
+            let _ = fs::remove_file(&ndu_link);
+        }
         if linked_mesh {
             let _ = fs::remove_file(&mesh_link);
         }
@@ -898,6 +920,9 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
     }
     if current_has_mesh && manifest.meshd.is_none() && managed_mesh_link {
         fs::remove_file(&mesh_link).map_err(|error| format!("Cannot remove old meshd link: {error}"))?;
+    }
+    if owns_ndu && !manifest.installer.ndu_command && managed_ndu {
+        fs::remove_file(&ndu_link).map_err(|error| format!("Cannot remove old ndu link: {error}"))?;
     }
     atomic_symlink(&curr_target, &previous, ".previous.next")?;
     if !opts.quiet {
@@ -934,8 +959,10 @@ pub fn uninstall(opts: &Options) -> Result<(), String> {
 
     let _lock = FileLock::acquire(&root.join(".lock"))?;
     let mesh_link = bindir.join("meshd");
-    let owns_mesh = read_active_manifest(&current.join("release.json"))
-        .is_ok_and(|manifest| manifest.meshd.is_some());
+    let ndu_link = bindir.join("ndu");
+    let active = read_active_manifest(&current.join("release.json")).ok();
+    let owns_ndu = active.as_ref().is_some_and(|manifest| manifest.installer.ndu_command);
+    let owns_mesh = active.as_ref().is_some_and(|manifest| manifest.meshd.is_some());
     if owns_mesh {
         mesh_unit::disable_installed_unit(&mesh_link)
             .map_err(|error| format!("Cannot disable the installed meshd: {error}"))?;
@@ -960,6 +987,13 @@ pub fn uninstall(opts: &Options) -> Result<(), String> {
                     }
                     continue;
                 }
+                if path == ndu_link {
+                    if owns_ndu && fs::read_link(&path).ok() == Some(current.join("ndu")) {
+                        fs::remove_file(&path)
+                            .map_err(|error| format!("Cannot remove managed ndu link: {error}"))?;
+                    }
+                    continue;
+                }
                 if let Ok(meta) = fs::symlink_metadata(&path) {
                     if meta.file_type().is_symlink() {
                         if let Ok(target) = fs::read_link(&path) {
@@ -981,8 +1015,8 @@ pub fn uninstall(opts: &Options) -> Result<(), String> {
                 parents.push(p.to_path_buf());
             }
             let dest = bindir.join(name);
-            if dest == mesh_link && fs::symlink_metadata(&dest).is_ok() {
-                eprintln!("Preserved the current meshd entry; its backup remains at {}.", src.display());
+            if (dest == mesh_link || dest == ndu_link) && fs::symlink_metadata(&dest).is_ok() {
+                eprintln!("Preserved {}; its backup remains at {}.", dest.display(), src.display());
                 continue;
             }
             let _ = fs::rename(&src, &dest);
@@ -1141,10 +1175,12 @@ pub fn install(opts: &Options) -> Result<(), String> {
         );
     }
 
+    let ndu_command = manifest_opt.as_ref().is_some_and(|m| m.installer.ndu_command == Some(true));
     let active_state = ActiveManifest {
         schema: 2,
         host: host.clone(),
         installer: ActiveInstaller {
+            ndu_command,
             version: manifest_opt
                 .as_ref()
                 .map(|m| m.installer.version.clone())
@@ -1166,6 +1202,9 @@ pub fn install(opts: &Options) -> Result<(), String> {
         .filter(|n| !n.ends_with(".whl"))
         .cloned()
         .collect();
+    if ndu_command {
+        names.push("ndu".into());
+    }
     if !names.contains(&"resource-cop".to_string()) {
         names.push("resource-cop".to_string());
     }
@@ -1224,7 +1263,10 @@ pub fn install(opts: &Options) -> Result<(), String> {
     let all_hashes = files.iter().all(|(n, (_, dig))| {
         sha256_file(&current.join(n)).map(|h| h == *dig).unwrap_or(false)
     });
-    let refresh = opts.force || !same_manifest || !all_exec || !all_hashes;
+    let ndu_target = current.join("ndu");
+    let ndu_link = bindir.join("ndu");
+    let alias_intact = !ndu_command || fs::read_link(&ndu_target).ok().as_deref() == Some(Path::new("ndx-dev-utils"));
+    let refresh = opts.force || !same_manifest || !all_exec || !all_hashes || !alias_intact;
 
     let mut folder: Option<PathBuf> = None;
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
@@ -1244,6 +1286,10 @@ pub fn install(opts: &Options) -> Result<(), String> {
             if files.contains_key("rcop") {
                 symlink("rcop", stage_dir.join("resource-cop"))
                     .map_err(|e| format!("Failed to symlink resource-cop: {e}"))?;
+            }
+            if ndu_command {
+                symlink("ndx-dev-utils", stage_dir.join("ndu"))
+                    .map_err(|e| format!("Failed to symlink ndu: {e}"))?;
             }
             fs::write(
                 stage_dir.join("release.json"),
@@ -1328,6 +1374,11 @@ pub fn install(opts: &Options) -> Result<(), String> {
         let _ = fs::rename(&tmp, &backups_path);
     }
 
+    if !ndu_command && old_opt.as_ref().is_some_and(|state| state.installer.ndu_command)
+        && fs::read_link(&ndu_link).ok().as_ref() == Some(&ndu_target)
+    {
+        fs::remove_file(&ndu_link).map_err(|error| format!("Cannot remove old ndu link: {error}"))?;
+    }
     if removing_mesh && is_managed_mesh_link(&mesh_link, &current) {
         fs::remove_file(&mesh_link).map_err(|error| format!("Cannot remove old meshd link: {error}"))?;
     }

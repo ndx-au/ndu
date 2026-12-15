@@ -33,6 +33,8 @@ pub struct InstallerInfo {
     pub digest: Option<String>,
     #[serde(default)]
     pub targets: Option<BTreeMap<String, TargetArtifact>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ndu_command: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -124,6 +126,8 @@ pub struct ActiveMeshDaemon {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ActiveInstaller {
+    #[serde(default)]
+    pub ndu_command: bool,
     pub version: String,
     pub publisher: String,
     pub digest: String,
@@ -381,6 +385,14 @@ pub fn validate_manifest_full(
         }
     }
 
+    if manifest.installer.ndu_command == Some(true)
+        && (manifest.schema != 3
+            || manifest.installer.publisher != INSTALLER_PUBLISHER
+            || pinned_pub_hex.is_none()
+            || manifest.installer.targets.as_ref().map_or(true, BTreeMap::is_empty))
+    {
+        return Err("ndu command requires signed schema 3 NDU installer targets and a pinned key".into());
+    }
     if let Some(meshd) = &manifest.meshd {
         if manifest.schema != 3 || manifest.installer.publisher != INSTALLER_PUBLISHER
             || pinned_pub_hex.is_none()
@@ -426,8 +438,8 @@ pub fn validate_manifest_full(
             }
         }
         if let Some(asset) = &tool.asset {
-            if asset == "meshd" {
-                return Err("meshd is reserved for the signed NDU component".into());
+            if matches!(asset.as_str(), "ndu" | "meshd") {
+                return Err(format!("{asset} is reserved for the signed NDU component"));
             }
             validate_asset_path(asset)?;
         }
@@ -446,8 +458,8 @@ pub fn validate_manifest_full(
                     return Err(format!("Unsupported target platform {plat} in {repo}"));
                 }
                 for (name, dig) in assets {
-                    if name == "meshd" {
-                        return Err("meshd is reserved for the signed NDU component".into());
+                    if matches!(name.as_str(), "ndu" | "meshd") {
+                        return Err(format!("{name} is reserved for the signed NDU component"));
                     }
                     validate_asset_path(name)?;
                     validate_digest(dig, &format!("{repo}/{plat}/{name}"))?;
@@ -552,6 +564,7 @@ mod tests {
             schema: 2,
             host: "linux-x86_64".to_string(),
             installer: ActiveInstaller {
+                ndu_command: false,
                 version: "0.2.5".to_string(),
                 publisher: INSTALLER_PUBLISHER.to_string(),
                 digest: "sha256:".to_string() + &"1".repeat(64),

@@ -80,6 +80,16 @@ impl Fixture {
     }
 
     fn write_release(&self, name: &str, version: &str, bundle: Bundle) -> PathBuf {
+        self.write_release_with_ndu(name, version, bundle, false)
+    }
+
+    fn write_release_with_ndu(
+        &self,
+        name: &str,
+        version: &str,
+        bundle: Bundle,
+        ndu: bool,
+    ) -> PathBuf {
         let release = self.root.join(name);
         fs::create_dir(&release).unwrap();
         let host = target_host().unwrap();
@@ -94,6 +104,22 @@ impl Fixture {
             host.clone(),
             artifact(Path::new(UPDATER), format!("ndx-dev-utils-{host}")),
         )]));
+        if ndu {
+            let package = self.root.join("package");
+            let descriptor: Value =
+                serde_json::from_slice(&fs::read(package.join("packaging-manifest.json")).unwrap())
+                    .unwrap();
+            if descriptor["ndu_command"] == true {
+                manifest.installer.ndu_command = Some(true);
+                let native = format!("ndx-dev-utils-{host}");
+                manifest
+                    .installer
+                    .targets
+                    .as_mut()
+                    .unwrap()
+                    .insert(host.clone(), artifact(&package.join(&native), native));
+            }
+        }
         for (tool, files) in [
             ("resource-cop", &["rcop", "resource-copd"][..]),
             ("ops-mon", &["ops-mon"][..]),
@@ -454,4 +480,147 @@ fn packaged_daemon_passes_eight_peer_loopback_fleet() {
     );
     assert!(report["fixture_versions"].as_array().unwrap().len() >= 2);
     println!("{report}");
+}
+
+#[test]
+fn p09_packaged_build_cli_and_ownership() {
+    let fixture = Fixture::new("p09");
+    let package = fixture.package();
+    let legacy = fixture.write_release("legacy", "0.2.0", Bundle::Absent);
+    let first = fixture.write_release_with_ndu("first", "0.2.1", Bundle::Absent, true);
+    let next = fixture.write_release_with_ndu("next", "0.2.2", Bundle::Absent, true);
+    let ssh_config = fixture.home.join(".ssh/config");
+    fs::create_dir(ssh_config.parent().unwrap()).unwrap();
+    fs::write(&ssh_config, "user-owned config").unwrap();
+    success(fixture.install(&legacy, &["--no-services"]));
+    let ndu = fixture.installed("ndu");
+    assert!(!ndu.exists());
+    success(fixture.install(&first, &["--no-services"]));
+    assert!(String::from_utf8_lossy(
+        &success(
+            fixture
+                .command(&ndu)
+                .args(["build", "--help"])
+                .output()
+                .unwrap(),
+        )
+        .stdout
+    )
+    .contains("usage: ndu build"));
+    let historical = fixture.installed("ndx-dev-utils");
+    assert!(String::from_utf8_lossy(
+        &success(fixture.command(&historical).arg("--help").output().unwrap(),).stdout
+    )
+    .contains("usage: ndx-dev-utils"));
+    let worker = fixture.stubs.join("ndu-build-ssh");
+    script(
+        &worker,
+        r#"printf '%s
+' "$PWD" "$@" >&2
+printf '{"status":"fixture"}
+'
+exit "${FIXTURE_STATUS:-0}""#,
+    );
+    for (task, code) in [("check", 0), ("test", 75), ("release", 124)] {
+        let reply = fixture
+            .command(&ndu)
+            .current_dir(&fixture.root)
+            .env("NDU_BUILD_WORKER", "worker-default")
+            .env("FIXTURE_STATUS", code.to_string())
+            .args(["build", task])
+            .output()
+            .unwrap();
+        assert_eq!(reply.status.code(), Some(code));
+        assert_eq!(reply.stdout, b"{\"status\":\"fixture\"}\n");
+        assert_eq!(
+            String::from_utf8_lossy(&reply.stderr),
+            format!(
+                "{}\nsubmit\nworker-default\n{task}\n",
+                fixture.root.display()
+            )
+        );
+    }
+    let release = success(
+        fixture
+            .command(&ndu)
+            .env("NDU_BUILD_WORKER", "other")
+            .args([
+                "build",
+                "release",
+                "--worker",
+                "preferred",
+                "--include",
+                "src/file with spaces.rs",
+                "--include",
+                "src/extra.rs",
+                "--artifact",
+                "sample",
+                "--output",
+                "local out",
+            ])
+            .output()
+            .unwrap(),
+    );
+    assert!(String::from_utf8_lossy(&release.stderr).contains(
+        "\nsubmit\npreferred\nrelease\n--include\nsrc/file with spaces.rs\n--include\nsrc/extra.rs\n--artifact\nsample\n--output\nlocal out\n"));
+    for args in [
+        vec!["build", "check"],
+        vec!["build", "check", "--worker", "-oProxyCommand=bad"],
+        vec!["build", "check", "--worker", "bad;alias"],
+        vec!["build", "build", "--worker", "fixture"],
+        vec![
+            "build",
+            "test",
+            "--worker",
+            "fixture",
+            "--artifact",
+            "sample",
+            "--output",
+            "a",
+        ],
+        vec!["build", "release", "--worker", "fixture", "--output", "a"],
+        vec![
+            "build",
+            "test",
+            "--worker",
+            "fixture",
+            "--include",
+            "../outside",
+        ],
+    ] {
+        let rejected = fixture.command(&ndu).args(&args).output().unwrap();
+        assert_eq!(rejected.status.code(), Some(2), "{args:?}");
+        assert!(rejected.stdout.is_empty());
+    }
+    let missing = fixture
+        .command(&ndu)
+        .env("PATH", &fixture.root)
+        .args(["build", "check", "--worker", "fixture"])
+        .output()
+        .unwrap();
+    assert_eq!(missing.status.code(), Some(127));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("Install the pinned client"));
+    success(
+        fixture
+            .command(&historical)
+            .arg("--rollback")
+            .output()
+            .unwrap(),
+    );
+    assert!(fs::symlink_metadata(&ndu).is_err());
+    success(
+        fixture
+            .command(&historical)
+            .arg("--rollback")
+            .output()
+            .unwrap(),
+    );
+    assert!(ndu.exists());
+    success(fixture.install(&next, &["--no-services"]));
+    assert!(ndu.exists());
+    success(fixture.uninstall());
+    assert!(fs::symlink_metadata(&ndu).is_err());
+    assert_eq!(fs::read_to_string(ssh_config).unwrap(), "user-owned config");
+    assert!(worker.exists());
+    assert!(package.join("packaging-manifest.json").exists());
 }

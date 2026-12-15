@@ -184,8 +184,10 @@ def run_simulation(
     queues = [LatestOnlyQueue() for _ in range(peers)]
     stalled_idx, malformed_idx = peers - 2, peers - 1
     healthy_delivered = [0] * stalled_idx
+    unexpected_deliveries = [0] * peers
     stalled_states: list[str] = []
-    stalled_delivered: list[dict[str, Any]] = []
+    stalled_replayed = 0
+    original_session = sessions[stalled_idx]
     malformed_rejected = 0
     retry_delays = []
     retry_times = []
@@ -271,20 +273,30 @@ def run_simulation(
                 continue
             ledger.record("telemetry", from_peer=delivered)
             _, metadata = decode_summary_frame(delivered)
+            # A delivered frame must match the latest scheduled sample. Counting
+            # every valid frame would let a repeat stand in for a missing sample.
+            identity = (metadata["peer"], metadata["session"], metadata["seq"])
+            if identity != (peer_ids[idx], sessions[idx], seq):
+                unexpected_deliveries[idx] += 1
+                if idx == stalled_idx and metadata["peer"] == peer_ids[idx]:
+                    is_prior_session = recovered_ms is not None and metadata["session"] == original_session
+                    is_prior_sample = metadata["session"] == sessions[idx] and metadata["seq"] < seq
+                    stalled_replayed += is_prior_session or is_prior_sample
+                continue
             if idx == stalled_idx:
-                stalled_delivered.append(metadata)
                 stalled_states.append(metadata["freshness"]["ops-mon"])
-                if recovered_ms is not None and recovered_frame is None:
+                if recovered_ms is not None and seq == 0:
                     recovered_frame = json.loads(delivered)
                 continue
 
             healthy_delivered[idx] += 1
-            compressed = zlib.compress(raw, level=6)
+            frame = json.loads(delivered)
+            compressed = zlib.compress(delivered, level=6)
             # A four-byte encoded length prefixes each separately compressed frame.
             packet = struct.pack(">I", len(compressed)) + compressed
             bounded = zlib.decompressobj()
             expanded = bounded.decompress(packet[4:], limits["max_decoded_bytes"] + 1)
-            if expanded != raw or not bounded.eof or len(expanded) > limits["max_decoded_bytes"]:
+            if expanded != delivered or not bounded.eof or len(expanded) > limits["max_decoded_bytes"]:
                 raise ValueError("Compression comparison exceeded its decoded-size ceiling")
             patch = _delta(previous[idx], frame)
             if _merge_patch(previous[idx], patch) != frame:
@@ -292,7 +304,7 @@ def run_simulation(
             delta_wire = _wire(patch)
             previous[idx] = frame
             for encoding, size in (
-                ("compact_ndjson", len(raw)), ("zlib", len(packet)), ("delta", len(delta_wire))
+                ("compact_ndjson", len(delivered)), ("zlib", len(packet)), ("delta", len(delta_wire))
             ):
                 comparison_totals[encoding][idx] += size
 
@@ -304,14 +316,10 @@ def run_simulation(
             (ledger.total() - ledger.bytes["telemetry"]["from_peer"] + size) / duration_s
             for ledger, size in zip(ledgers[:stalled_idx], sizes)
         ]
-        comparison[f"{encoding}_avg_frame_bytes"] = round(sum(sizes) / count, 2)
+        comparison[f"{encoding}_avg_frame_bytes"] = round(sum(sizes) / count, 2) if count else 0
         comparison[f"{encoding}_avg_bps"] = round(sum(rates) / len(rates), 3)
         comparison[f"{encoding}_max_bps"] = round(max(rates), 3)
 
-    original_session = stalled_delivered[0]["session"]
-    replayed = sum(
-        metadata["session"] == original_session for metadata in stalled_delivered[2:]
-    )
     return {
         "budget_target_bps": 512,
         "cadence_s": cadence_s,
@@ -330,7 +338,7 @@ def run_simulation(
         "seed": seed,
         "stalled_peers": 1,
         "stalled_reconnected": recovered_frame is not None,
-        "stalled_replayed_backlog": replayed,
+        "stalled_replayed_backlog": stalled_replayed,
         "stalled_saw_expired": "expired" in stalled_states,
         "stalled_saw_stale": "stale" in stalled_states,
         "stalled_freshness_transitions": [
@@ -340,6 +348,7 @@ def run_simulation(
         "stalled_recovered_frame": recovered_frame,
         "startup_bytes_per_peer": len(request) + len(response),
         "startup_bytes_by_direction_per_peer": {"to_peer": len(request), "from_peer": len(response)},
+        "unexpected_deliveries_per_peer": unexpected_deliveries,
         "steady_wire_bytes_per_peer": [ledger.bytes for ledger in ledgers],
         "steady_wire_messages_per_peer": [ledger.messages for ledger in ledgers],
     }

@@ -60,7 +60,31 @@ class DecodeError(Exception):
         self.reason = reason
 
 
-def _parse_json_strict(raw: bytes) -> Any:
+def _check_parse_depth(text: str) -> None:
+    """Bound nesting before the JSON parser allocates nested objects."""
+    depth = 0
+    in_string = False
+    escaped = False
+    for char in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char in "]}":
+            depth = max(0, depth - 1)
+        elif char not in " \t\r\n,:":
+            if depth > MAX_DECODED_DEPTH:
+                raise DecodeError("oversized")
+            if char in "[{":
+                depth += 1
+            elif char == '"':
+                in_string = True
+
+
+def _parse_json_strict(raw: bytes, *, bound_depth: bool = False) -> Any:
     if len(raw.removesuffix(b"\n")) > MAX_FRAME_BYTES:
         raise DecodeError("oversized")
     if raw.startswith(b"\xef\xbb\xbf") or b"\x00" in raw:
@@ -72,6 +96,9 @@ def _parse_json_strict(raw: bytes) -> Any:
 
     if not text.strip():
         raise DecodeError("malformed")
+
+    if bound_depth:
+        _check_parse_depth(text)
 
     def no_dups(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         d: dict[str, Any] = {}
@@ -105,23 +132,35 @@ def _parse_json_strict(raw: bytes) -> Any:
         raise DecodeError("oversized") from exc
 
 
+
+def _parse_versioned_frame(raw: bytes) -> dict[str, Any]:
+    obj = _parse_json_strict(raw, bound_depth=True)
+    if not isinstance(obj, dict):
+        raise DecodeError("malformed")
+    _check_decoded_size(obj)
+    ver = obj.get("version")
+    if not _is_int(ver) or ver != 1:
+        raise DecodeError("unknown-version")
+    return obj
+
+
 def _check_decoded_size(root: dict[str, Any]) -> None:
-    pending: list[tuple[Any, int]] = [(root, 0)]
+    pending: list[Any] = [root]
     charge = 0
     while pending:
-        value, depth = pending.pop()
+        value = pending.pop()
         charge += 8
         if isinstance(value, dict):
-            pending.extend((key, depth + 1) for key in value)
-            pending.extend((item, depth + 1) for item in value.values())
+            pending.extend(value)
+            pending.extend(value.values())
         elif isinstance(value, list):
-            pending.extend((item, depth + 1) for item in value)
+            pending.extend(value)
         elif isinstance(value, str):
             try:
                 charge += len(value.encode("utf-8"))
             except UnicodeEncodeError as exc:
                 raise DecodeError("malformed") from exc
-        if depth > MAX_DECODED_DEPTH or charge > MAX_DECODED_BYTES:
+        if charge > MAX_DECODED_BYTES:
             raise DecodeError("oversized")
 
 
@@ -143,15 +182,7 @@ def _classify_age(age_ms: int) -> str:
 
 def decode_summary_frame(raw: bytes) -> tuple[dict[str, Any], dict[str, Any]]:
     """Decode one summary frame. Returns (normalized_result, frame_metadata)."""
-    obj = _parse_json_strict(raw)
-    if not isinstance(obj, dict):
-        raise DecodeError("malformed")
-
-    ver = obj.get("version")
-    if not _is_int(ver) or ver != 1:
-        raise DecodeError("unknown-version")
-
-    _check_decoded_size(obj)
+    obj = _parse_versioned_frame(raw)
 
     for ck in COMMAND_KEYS:
         if ck in obj:
@@ -265,15 +296,7 @@ def decode_summary_frame(raw: bytes) -> tuple[dict[str, Any], dict[str, Any]]:
 
 
 def decode_subscription(raw: bytes) -> dict[str, Any]:
-    obj = _parse_json_strict(raw)
-    if not isinstance(obj, dict):
-        raise DecodeError("malformed")
-
-    ver = obj.get("version")
-    if not _is_int(ver) or ver != 1:
-        raise DecodeError("unknown-version")
-
-    _check_decoded_size(obj)
+    obj = _parse_versioned_frame(raw)
 
     op = obj.get("op")
     if isinstance(op, str) and op in COMMAND_OPS:

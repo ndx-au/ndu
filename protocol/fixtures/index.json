@@ -427,6 +427,41 @@
       "decision": "reject",
       "reason": "unknown-version",
       "expected": "protocol/fixtures/p07/version-float.expected.json"
+    },
+    {
+      "path": "protocol/fixtures/p07/cpu-exponent.json",
+      "kind": "summary",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/p07/cpu-exponent.expected.json"
+    },
+    {
+      "path": "protocol/fixtures/p07/cpu-exponent-cutover.json",
+      "kind": "summary",
+      "decision": "accept",
+      "reason": null,
+      "expected": "protocol/fixtures/p07/cpu-exponent-cutover.expected.json"
+    },
+    {
+      "path": "protocol/fixtures/p07/version-and-depth-limit.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "oversized",
+      "expected": "protocol/fixtures/p07/decoded-depth-over.expected.json"
+    },
+    {
+      "path": "protocol/fixtures/p07/version-and-decoded-byte-limit.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "oversized",
+      "expected": "protocol/fixtures/p07/decoded-4097.expected.json"
+    },
+    {
+      "path": "protocol/fixtures/p07/version-and-depth-boundary.json",
+      "kind": "summary",
+      "decision": "reject",
+      "reason": "unknown-version",
+      "expected": "protocol/fixtures/p07/version-float.expected.json"
     }
   ],
   "p07": {
@@ -459,7 +494,12 @@
         "protocol/fixtures/p07/decoded-4096.json",
         "protocol/fixtures/p07/decoded-4097.json",
         "protocol/fixtures/p07/decoded-scalar-array-expansion.json",
-        "protocol/fixtures/p07/decoded-depth-over.json"
+        "protocol/fixtures/p07/decoded-depth-over.json",
+        "protocol/fixtures/p07/cpu-exponent.json",
+        "protocol/fixtures/p07/cpu-exponent-cutover.json",
+        "protocol/fixtures/p07/version-and-depth-limit.json",
+        "protocol/fixtures/p07/version-and-decoded-byte-limit.json",
+        "protocol/fixtures/p07/version-and-depth-boundary.json"
       ],
       "delayed-provider": [
         "protocol/fixtures/valid/summary-delayed-provider.json"

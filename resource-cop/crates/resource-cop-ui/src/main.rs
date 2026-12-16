@@ -88,10 +88,10 @@ impl ResourceCopApp {
         if matches!(self.state.active_tab, ActiveTab::Processes) {
             self.state.refresh_processes();
         }
-        if matches!(self.state.active_tab, ActiveTab::Audit) {
-            if let Ok(inc) = fetch_incidents(self.state.socket_override.as_deref(), 20) {
-                self.state.incidents = inc.incidents;
-            }
+        if matches!(self.state.active_tab, ActiveTab::Audit)
+            && let Ok(inc) = fetch_incidents(self.state.socket_override.as_deref(), 20)
+        {
+            self.state.incidents = inc.incidents;
         }
     }
 }
@@ -109,10 +109,10 @@ impl eframe::App for ResourceCopApp {
         self.state.poll_background_tasks();
         self.poll_if_due();
 
-        if let Some(limit) = self.smoke_exit_after {
-            if self.started_at.elapsed() >= limit {
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-            }
+        if let Some(limit) = self.smoke_exit_after
+            && self.started_at.elapsed() >= limit
+        {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
 
         ui.ctx().request_repaint_after(self.refresh_interval);

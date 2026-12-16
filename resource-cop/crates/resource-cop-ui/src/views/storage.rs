@@ -69,15 +69,14 @@ pub fn render(ui: &mut egui::Ui, state: &mut UiState) {
                 egui::Button::new("Preview Safe Clean (--dry-run)"),
             )
             .clicked()
+            && let Some(ref report) = state.disk_report
         {
-            if let Some(ref report) = state.disk_report {
-                state.clean_preview_lines = build_dry_run_preview(&report.items);
-                state.clean_confirm_armed = !state.clean_preview_lines.is_empty();
-                state.action_banner = Some(format!(
-                    "Dry-run preview: {} safe item(s) eligible for cleanup",
-                    state.clean_preview_lines.len()
-                ));
-            }
+            state.clean_preview_lines = build_dry_run_preview(&report.items);
+            state.clean_confirm_armed = !state.clean_preview_lines.is_empty();
+            state.action_banner = Some(format!(
+                "Dry-run preview: {} safe item(s) eligible for cleanup",
+                state.clean_preview_lines.len()
+            ));
         }
 
         if ui

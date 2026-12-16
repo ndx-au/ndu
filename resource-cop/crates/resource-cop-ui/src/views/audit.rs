@@ -50,10 +50,10 @@ pub fn render(ui: &mut egui::Ui, state: &mut UiState) {
                 Err(err) => state.action_banner = Some(err),
             }
         }
-        if ui.button("Refresh Incidents").clicked() {
-            if let Ok(inc) = fetch_incidents(state.socket_override.as_deref(), 20) {
-                state.incidents = inc.incidents;
-            }
+        if ui.button("Refresh Incidents").clicked()
+            && let Ok(inc) = fetch_incidents(state.socket_override.as_deref(), 20)
+        {
+            state.incidents = inc.incidents;
         }
     });
 
@@ -79,26 +79,25 @@ pub fn render(ui: &mut egui::Ui, state: &mut UiState) {
                     ui.label(RichText::new(sev_label).strong().color(sev_color));
                     ui.strong(&finding.id);
                     ui.label(&finding.message);
-                    if let Some(action) = PolkitAction::from_finding_id(&finding.id) {
-                        if !matches!(finding.severity, AuditSeverity::Ok)
-                            && ui.small_button("Fix via Polkit").clicked()
-                        {
-                            match spawn_polkit_remediation(action) {
-                                Ok(msg) => state.action_banner = Some(msg),
-                                Err(err) => state.action_banner = Some(err),
-                            }
+                    if let Some(action) = PolkitAction::from_finding_id(&finding.id)
+                        && !matches!(finding.severity, AuditSeverity::Ok)
+                        && ui.small_button("Fix via Polkit").clicked()
+                    {
+                        match spawn_polkit_remediation(action) {
+                            Ok(msg) => state.action_banner = Some(msg),
+                            Err(err) => state.action_banner = Some(err),
                         }
                     }
                 });
-                if let Some(ref rem) = finding.remediation {
-                    if !rem.diff.is_empty() {
-                        ui.label(
-                            RichText::new(&rem.diff)
-                                .monospace()
-                                .size(11.0)
-                                .color(Color32::LIGHT_GRAY),
-                        );
-                    }
+                if let Some(ref rem) = finding.remediation
+                    && !rem.diff.is_empty()
+                {
+                    ui.label(
+                        RichText::new(&rem.diff)
+                            .monospace()
+                            .size(11.0)
+                            .color(Color32::LIGHT_GRAY),
+                    );
                 }
             });
             ui.add_space(4.0);

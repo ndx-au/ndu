@@ -145,31 +145,30 @@ pub fn render(ui: &mut egui::Ui, state: &mut UiState) {
                             }
                         }
 
-                        if ui.small_button("Terminate").clicked() {
-                            if let Some(pid) = first_pid {
-                                #[cfg(unix)]
-                                match safe_reap_pid(
-                                    pid,
-                                    Path::new("/proc"),
-                                    &state.allowlist,
-                                    Duration::from_millis(250),
-                                ) {
-                                    Ok(outcome) => {
-                                        state.action_banner =
-                                            Some(format!("Terminated PID {pid} ({outcome:?})"));
-                                        state.refresh_processes();
-                                    }
-                                    Err(e) => {
-                                        state.action_banner =
-                                            Some(format!("Terminate blocked: {e}"))
-                                    }
+                        if ui.small_button("Terminate").clicked()
+                            && let Some(pid) = first_pid
+                        {
+                            #[cfg(unix)]
+                            match safe_reap_pid(
+                                pid,
+                                Path::new("/proc"),
+                                &state.allowlist,
+                                Duration::from_millis(250),
+                            ) {
+                                Ok(outcome) => {
+                                    state.action_banner =
+                                        Some(format!("Terminated PID {pid} ({outcome:?})"));
+                                    state.refresh_processes();
                                 }
-                                #[cfg(not(unix))]
-                                {
-                                    state.action_banner = Some(format!(
-                                        "Terminate PID {pid} via Job Object or Freeze on Windows"
-                                    ));
+                                Err(e) => {
+                                    state.action_banner = Some(format!("Terminate blocked: {e}"))
                                 }
+                            }
+                            #[cfg(not(unix))]
+                            {
+                                state.action_banner = Some(format!(
+                                    "Terminate PID {pid} via Job Object or Freeze on Windows"
+                                ));
                             }
                         }
                     });

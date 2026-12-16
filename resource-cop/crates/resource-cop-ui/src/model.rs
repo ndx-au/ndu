@@ -380,11 +380,10 @@ impl UiState {
             let mut deleted_count: usize = 0;
             for p in paths {
                 if let Ok(outcome) = safe_delete_path(Path::new(&p), &roots, &opts.proc_root, false)
+                    && outcome.deleted
                 {
-                    if outcome.deleted {
-                        freed_bytes += outcome.bytes;
-                        deleted_count += 1;
-                    }
+                    freed_bytes += outcome.bytes;
+                    deleted_count += 1;
                 }
             }
             let report = scan_disk(&opts);
@@ -396,36 +395,36 @@ impl UiState {
     pub fn poll_background_tasks(&mut self) {
         #[cfg(unix)]
         {
-            if let Some(ref rx) = self.storage_scan_rx {
-                if let Ok(report) = rx.try_recv() {
-                    match report {
-                        Ok(report) => self.disk_report = Some(report),
-                        Err(message) => self.action_banner = Some(message),
-                    }
-                    self.storage_scanning = false;
-                    self.storage_scan_rx = None;
+            if let Some(ref rx) = self.storage_scan_rx
+                && let Ok(report) = rx.try_recv()
+            {
+                match report {
+                    Ok(report) => self.disk_report = Some(report),
+                    Err(message) => self.action_banner = Some(message),
                 }
+                self.storage_scanning = false;
+                self.storage_scan_rx = None;
             }
-            if let Some(ref rx) = self.storage_clean_rx {
-                if let Ok((deleted_count, freed_bytes, report)) = rx.try_recv() {
-                    let report = match report {
-                        Ok(report) => report,
-                        Err(message) => {
-                            self.storage_cleaning = false;
-                            self.storage_clean_rx = None;
-                            self.action_banner = Some(message);
-                            return;
-                        }
-                    };
-                    self.disk_report = Some(report);
-                    self.clean_preview_lines.clear();
-                    self.storage_cleaning = false;
-                    self.storage_clean_rx = None;
-                    self.action_banner = Some(format!(
-                        "Safe clean completed: removed {deleted_count} item(s), reclaimed {:.2} MiB",
-                        freed_bytes as f64 / (1024.0 * 1024.0)
-                    ));
-                }
+            if let Some(ref rx) = self.storage_clean_rx
+                && let Ok((deleted_count, freed_bytes, report)) = rx.try_recv()
+            {
+                let report = match report {
+                    Ok(report) => report,
+                    Err(message) => {
+                        self.storage_cleaning = false;
+                        self.storage_clean_rx = None;
+                        self.action_banner = Some(message);
+                        return;
+                    }
+                };
+                self.disk_report = Some(report);
+                self.clean_preview_lines.clear();
+                self.storage_cleaning = false;
+                self.storage_clean_rx = None;
+                self.action_banner = Some(format!(
+                    "Safe clean completed: removed {deleted_count} item(s), reclaimed {:.2} MiB",
+                    freed_bytes as f64 / (1024.0 * 1024.0)
+                ));
             }
         }
     }

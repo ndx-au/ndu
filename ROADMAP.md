@@ -497,3 +497,13 @@ Enter after P34. Retain P33 evidence and keep unresolved qualifications open.
 | [P35-S03](https://github.com/ndx-au/ndu/issues/195) | Replay operator guidance and terminal controls | P34-S03 #192 and #187 #188 |
 | [P35-S04](https://github.com/ndx-au/ndu/issues/196) | Verify all seven operational skills | P35-S02 and #189 |
 | [P35-S05](https://github.com/ndx-au/ndu/issues/197) | Isolate parallel tray execution and daemon descriptor tests after the first parallel run exposed cross-test interference | P34-S03 |
+
+### P36 · Integrated Linux qualification
+
+Enter after the five local P35 outcomes. The independent gate must distinguish local evidence from native hosted and physical trials. P33 remains separately tracked.
+
+| Slice | Outcome | Depends on |
+| --- | --- | --- |
+| [P36-S01](https://github.com/ndx-au/ndu/issues/198) | Reconcile integrated Linux checks | P35-S01 through S05 |
+| [P36-S02](https://github.com/ndx-au/ndu/issues/199) | Qualify pressure and mixed-version workflows | P35-S01 through S05 |
+| [P36-S03](https://github.com/ndx-au/ndu/issues/200) | Independent decision on the local candidate | P36-S01 and P36-S02 |

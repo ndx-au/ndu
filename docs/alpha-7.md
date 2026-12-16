@@ -11,3 +11,51 @@ Retain standalone operation, legacy machine streams and older installs. Verify u
 On Linux the guard samples leader RSS roughly every 5 ms and group RSS every fifth tick, plus scan time. It waits for surviving group members before releasing the lease. A sustained aggregate above the ceiling triggers group termination and exit 137. A high event counts an upward crossing. The compatibility field `oom_killed` includes a guard termination. Check `memory_guard` for `sampled_group_rss`, `cgroup`, `job_object` or `unobserved` before attributing the event. Unobserved peak zero supplies no memory evidence.
 
 Brief spikes, unreadable processes and children leaving the group can escape sampling. RSS can double-count shared pages. Group scans cost more with larger process tables. A background member remaining in the group can delay completion. Native user scopes and other operating systems require separate qualification.
+
+## Linux replay
+
+Rust 1.97.1 on x86-64, isolated homes, private runtime and Cargo paths. Product revision 7d019fc and terminal harness 29c54a0. Tests use disposable services. The release channel remains unchanged.
+
+| Check | Before | Replay |
+| --- | --- | --- |
+| Launcher with two workers, 56 MiB cap | Exited successfully in 39 ms before workers allocated | Exit 137 whether the launcher waits or exits first. Each worker requested 32 MiB after 150 ms. |
+| High crossings | A leader-only sample reset group pressure | One continuous high event. Five runs of the four CLI cases plus the stress harness passed. |
+| Fresh admission | A missing age could raise a denial | Online 120 ms denial retained. Null and 10,000 ms excluded. |
+| Human guidance | Custom config failure could suggest the default config. Invalid multi-host read suggested another invalid read. | Explicit file validation and one-shot help respectively. Independent short PTY checks improved from 56/60 to 60/60 after draining queued output. |
+| Tray fixture and adapter lifetime | Concurrent test saw a busy executable. Process-wide descriptors grew from 6 to 8. | Use an existing executable and a fresh test process. An intentional leaked file in a disposable source copy failed at 4 to 5 descriptors. |
+
+Seven runs each of bare `sleep .25` and `rcop run --profile test --ram 64M --report-json -- sleep .25` during concurrent compilation gave median wall times of 255.8 and 319.5 ms and child CPU times of 1.4 and 85.5 ms. Python monotonic timing and RUSAGE_CHILDREN include CLI startup and scope probing, excluding the separately running daemon. This cost warrants follow-up on hosts with many processes.
+
+In tmux 3.5a with NO_COLOR, one local and eight synthetic SSH readings, all four displays (120×36, 80×24, 40×12, 24×8) pinned 31% memory PSI on linker. Hiding guidance kept the alert and restoring guidance then pressing p removed the pin. Standalone showed only the local host. One `ndu --agent` response took 1,792 o200k_base tokens versus 2,063 for combined stdout and stderr of six legacy calls on that fixture. The calls used Ops Mon sample-all, Ops Man status, Resource Cop snapshot, Sleepi status, meshd status and NDU doctor with JSON where supported. Six synthetic remotes measured zero and one was unavailable. No remote worker or live network was exercised by the fixture.
+
+The coordinator paired with digest-checked alpha.6 Linux siblings returned 3 with a local sample and an unsupported group probe. Pairing only the alpha.4 broker with this coordinator correctly marked absent tools. These are mixed binary checks, separate from full upgrades. Comparing alpha.6 and this candidate revealed an inherited [history change](https://github.com/ndx-au/ndu/issues/153). A missing journal now yields `no_recorded_data` and exit 0 where alpha.6 returned an error and exit 1. Consumers must inspect status. This difference requires explicit release review.
+
+## Verification commands
+
+Use independent temporary homes, runtime directories, build outputs and stub service managers. Finish each Cargo invocation before rebuilding the same targets. The workspace, ingress and package tests compare binary digests. Set BIN to a fixed copy of the workspace debug binaries, WORKER to the ndu-build checkout at 8ba04caf8a3bc743480568ddb2bb5565469e65d4 and WORKER_BIN to its separately built debug executable.
+
+```sh
+cargo build --workspace --bins --locked
+cargo fmt --all -- --check
+cargo check --workspace --all-targets --locked
+cargo clippy --workspace --all-targets --locked
+cargo test --workspace --locked --no-fail-fast
+RUST_TEST_THREADS=1 cargo test --workspace --locked --no-fail-fast
+for p in ndx-dev-utils ops-man ops-mon rcop resource-copd sleepi
+do
+    cargo build --locked -p "$p"
+done
+NDU_TEST_RUST_BIN="$BIN/ndx-dev-utils" python3 -B scripts/test_dev_utils.py
+python3 -B scripts/test_skills.py
+python3 -B scripts/test_pressure_console.py "$BIN"
+python3 -B scripts/test_build_ssh.py "$BIN/ndx-dev-utils" "$WORKER" "$WORKER_BIN"
+python3 -B scripts/test_rcop_ingress.py "$BIN/meshd" "$BIN/resource-copd" "$BIN/rcop"
+python3 -B scripts/check_manual_links.py
+python3 -B scripts/test_beta_evidence.py
+sh -n install.sh
+shellcheck install.sh
+```
+
+Both final Cargo suites passed 373 tests, failed zero and ignored three. Two require disposable network namespaces and one exports a fixture. Earlier parallel results were 371/2/3. An intermediate serialized run passed 372 with one failure after a simultaneous single-package rebuild changed the installer digest. The installer rejected staging. Replaying after all individual builds finished passed. The build, format, check, lint and shell commands succeeded with six existing vendored crossterm warnings. Installer tests passed 25/25, skill catalog 4/4 and pressure console 13/13 including seven extracted skill commands. SSH loopback, ingress, manual link and local installer evidence scripts passed.
+
+The fallback test exercises bounded allocations with an isolated daemon. The user-manager test can skip when the manager is absent. Do not infer native cgroup enforcement or real fleet resilience from these counts.

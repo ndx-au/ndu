@@ -289,7 +289,7 @@ pub mod live {
     type DispatchSourceT = *mut DispatchObject;
     type DispatchQueueT = *mut DispatchObject;
 
-    extern "C" {
+    unsafe extern "C" {
         static _dispatch_source_type_memorypressure: DispatchObject;
         fn dispatch_get_global_queue(identifier: isize, flags: usize) -> DispatchQueueT;
         fn dispatch_source_create(

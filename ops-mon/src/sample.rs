@@ -159,7 +159,7 @@ fn number(s: &str) -> Option<f64> {
         .filter(|x| x.is_finite() && *x >= 0.)
 }
 
-fn pressure(text: &str) -> Option<f64> {
+pub(crate) fn pressure(text: &str) -> Option<f64> {
     let some = text.lines().find_map(|line| line.strip_prefix("some "))?;
     let avg = some
         .split_ascii_whitespace()
@@ -231,16 +231,23 @@ impl Raw<'_> {
 }
 
 fn busy(old: &Sample, new: &Sample) -> Option<f64> {
-    let mut total = 0u128;
-    let mut working = 0u128;
-    for (index, tick) in new.cpu.iter().enumerate() {
-        let delta = tick.checked_sub(old.cpu[index])? as u128;
-        total += delta;
-        if !matches!(index, 3 | 4) {
-            working += delta;
-        }
+    let mut delta = [0; 8];
+    for (index, tick) in delta.iter_mut().enumerate() {
+        *tick = new.cpu[index].checked_sub(old.cpu[index])?;
     }
+    busy_ticks(delta)
+}
+
+pub(crate) fn busy_ticks(ticks: [u64; 8]) -> Option<f64> {
+    let total: u128 = ticks.iter().map(|&tick| u128::from(tick)).sum();
+    let working = total - u128::from(ticks[3]) - u128::from(ticks[4]);
     (total > 0).then(|| 100. * working as f64 / total as f64)
+}
+
+impl Sample {
+    pub(crate) fn same_boot(&self, next: &Self) -> bool {
+        next.boot_id == self.boot_id && next.uptime >= self.uptime
+    }
 }
 
 fn rates(old: &Sample, new: &Sample, elapsed: Duration) -> Option<[f64; 2]> {
@@ -335,8 +342,7 @@ impl Observation {
         self.cpu = None;
         self.rates = None;
         if let Some((old, then)) = &self.last
-            && next.boot_id == old.boot_id
-            && next.uptime >= old.uptime
+            && old.same_boot(&next)
         {
             self.cpu = busy(old, &next);
             self.rates = rates(old, &next, now.saturating_sub(*then));
@@ -344,6 +350,14 @@ impl Observation {
         self.last = Some((next, now));
         self.recovered = self.failed;
         self.failed = false;
+    }
+
+    pub(crate) fn continues(&self, next: &Sample) -> bool {
+        !self.failed
+            && self
+                .last
+                .as_ref()
+                .is_some_and(|(old, _)| old.same_boot(next))
     }
 
     pub fn telemetry(&self) -> HostTelemetry {

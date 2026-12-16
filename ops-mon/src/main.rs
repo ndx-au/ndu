@@ -94,6 +94,7 @@ fn parse(args: impl Iterator<Item = OsString>) -> Result<Option<Options>, String
 
 mod app;
 mod collector;
+mod diagnostics;
 mod mesh;
 mod pool;
 mod producer;
@@ -203,7 +204,8 @@ fn main() -> ExitCode {
             }
         };
     }
-    match launch(options, app::run) {
+    let bare = options.config.is_none() && !options.mesh;
+    match launch(options, |profile| app::run(profile, bare)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             // A terminal hangup can close stderr at the same time as stdin.

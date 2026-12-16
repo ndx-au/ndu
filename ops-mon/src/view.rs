@@ -1,3 +1,4 @@
+use crate::diagnostics::Diagnostic;
 use crate::{
     profile::{Glyphs, Metric, Mode, Profile, Theme},
     sample::{Observation, Reading, Status},
@@ -14,10 +15,15 @@ use ratatui::{
 use std::time::Duration;
 use unicode_width::UnicodeWidthStr;
 
+mod local;
+
 pub struct View {
+    pub local_default: bool,
+    local: local::LocalView,
     bars: bool,
     footer: bool,
     selected: usize,
+    selected_id: Option<String>,
     mode: Mode,
     focused: bool,
     paused: bool,
@@ -42,9 +48,12 @@ impl View {
                 .is_some_and(|s| s.to_ascii_lowercase().contains("utf")),
         };
         Self {
+            local_default: false,
+            local: local::LocalView::default(),
             bars: profile.bars,
             footer: profile.footer,
             selected: 0,
+            selected_id: None,
             mode: profile.mode,
             paused: false,
             focused: false,
@@ -60,11 +69,20 @@ impl View {
 
     // Use the same monotonic clock as sampling, but never trigger a poll.
     pub fn tick(&mut self, p: &Profile, now: Duration) -> bool {
-        let removed_selection = self.selected >= p.hosts.len();
-        if removed_selection {
-            self.selected = p.hosts.len().saturating_sub(1);
+        let previous = self.selected;
+        let selected = self
+            .selected_id
+            .as_ref()
+            .and_then(|id| p.hosts.iter().position(|host| &host.id == id));
+        let removed_selection = self.selected_id.is_some() && selected.is_none();
+        self.selected =
+            selected.unwrap_or_else(|| self.selected.min(p.hosts.len().saturating_sub(1)));
+        if removed_selection || previous != self.selected {
             self.scroll = 0;
             self.reset_dwell(p, now);
+        }
+        if self.selected_id.as_deref() != p.hosts.get(self.selected).map(|h| h.id.as_str()) {
+            self.selected_id = p.hosts.get(self.selected).map(|h| h.id.clone());
         }
         let expired = self.notice.is_some_and(|(_, until)| now >= until);
         if expired {
@@ -80,7 +98,7 @@ impl View {
             self.move_host(p, 1, now);
             return true;
         }
-        expired || removed_selection
+        expired || removed_selection || previous != self.selected
     }
 
     pub fn key(&mut self, key: KeyEvent, p: &Profile, now: Duration) -> bool {
@@ -96,6 +114,15 @@ impl View {
             _ if self.help => return false,
             Char('?') => {
                 self.help = true;
+                return false;
+            }
+            Esc | Enter if self.focused && self.diagnostic_target(p).is_some() => {
+                self.focused = false;
+                self.reset_dwell(p, now);
+                return false;
+            }
+            _ if self.diagnostic_target(p).is_some() => {
+                self.local.key(key.code);
                 return false;
             }
             Char('l' | 'h') | Left | Right if p.hosts.len() == 1 => "1 host",
@@ -165,6 +192,7 @@ impl View {
 
     fn move_host(&mut self, p: &Profile, step: usize, now: Duration) {
         self.selected = (self.selected + step) % p.hosts.len();
+        self.selected_id = Some(p.hosts[self.selected].id.clone());
         self.scroll = 0;
         self.reset_dwell(p, now);
     }
@@ -179,6 +207,13 @@ impl View {
         }
     }
 
+    pub fn diagnostic_target(&self, p: &Profile) -> Option<usize> {
+        let host = p.hosts.get(self.selected)?;
+        ((self.local_default || self.focused) && !host.mesh && host.ssh.is_none())
+            .then_some(self.selected)
+    }
+
+    #[cfg(test)]
     pub fn draw(
         &mut self,
         frame: &mut Frame,
@@ -186,51 +221,72 @@ impl View {
         observations: &[Observation],
         now: Duration,
     ) {
+        self.draw_with_diagnostics(frame, p, observations, &[], now);
+    }
+
+    pub fn draw_with_diagnostics(
+        &mut self,
+        frame: &mut Frame,
+        p: &Profile,
+        observations: &[Observation],
+        diagnostics: &[Diagnostic],
+        now: Duration,
+    ) {
         let mut area = frame.area();
         if area.width < 24 || area.height < 8 {
             frame.render_widget(Paragraph::new("Resize 24x8  q quit"), area);
             return;
         }
-        if self.help {
-            let brand = if area.width >= 40 {
-                if self.ascii {
-                    "NDU - OPS MON"
-                } else {
-                    "NDU · OPS MON"
-                }
-            } else {
-                "OPS MON"
-            };
-            let keys = format!(
-                "{brand}    ? / Esc close\n\
-                 h/l  previous / next\n\
-                 j/k  scroll down / up\n\
-                 g/s  grid / slideshow\n\
-                 Space  pause / resume\n\
-                 Enter  focus / return\n\
-                 b bars    f footer\n\
-                 q quit    ! warn !! crit"
+        if let Some(index) = self.diagnostic_target(p) {
+            let empty = Diagnostic::default();
+            self.local.draw(
+                frame,
+                local::Context {
+                    host: &p.hosts[index],
+                    ascii: self.ascii,
+                    help: self.help,
+                    focused: self.focused,
+                    profile: p,
+                    observation: &observations[index],
+                    diagnostic: diagnostics.get(index).unwrap_or(&empty),
+                    now,
+                },
             );
-            frame.render_widget(Paragraph::new(keys), area);
+            return;
+        }
+        if self.help {
+            let mut lines = vec!["OPS MON HELP", "? / Esc close  q quit"];
+            if !self.focused {
+                lines.push("Enter focus");
+                lines.push(if self.mode == Mode::Grid {
+                    "s slideshow"
+                } else {
+                    "g grid"
+                });
+            } else {
+                lines.push("Enter / Esc return");
+                lines.push("g grid  s slideshow");
+            }
+            if p.hosts.len() > 1 {
+                lines.push("h/l previous / next host");
+                if self.mode == Mode::Slideshow && !self.focused {
+                    lines.push(if self.paused {
+                        "Space resume"
+                    } else {
+                        "Space pause"
+                    });
+                }
+            }
+            if self.max_scroll > 0 {
+                lines.push("j/k scroll");
+            }
+            lines.push("b bars  f footer");
+            frame.render_widget(Paragraph::new(lines.join("\n")), area);
             return;
         }
         let top = area.rows().next().unwrap();
         area.y += 1;
-        area.height -= 1;
-        if self.footer {
-            area.height -= 1;
-            let hint = if area.width >= 80 {
-                "h/l host  j/k scroll  g grid  s slides  Space pause  Enter focus  ? help  q quit"
-            } else if area.width >= 40 {
-                "h/l host  g/s mode  ? help  q quit"
-            } else {
-                "h/l host  ? help  q quit"
-            };
-            frame.render_widget(
-                Paragraph::new(hint),
-                Rect::new(area.x, area.bottom(), area.width, 1),
-            );
-        }
+        area.height -= 1 + u16::from(self.footer);
 
         // Keep a stable page size across hosts with different metric lists.
         // Reserve enough rows for readings before spending any on borders.
@@ -281,6 +337,42 @@ impl View {
             let (c, r) = (slot % columns, slot / columns);
             let cell = Rect::new(x(c), y(r), x(c + 1) - x(c), y(r + 1) - y(r));
             self.pane(frame, cell, p, index, &observations[index], now);
+        }
+        if self.footer {
+            let mut hints = vec!["? help", "q quit"];
+            if count > 1 && self.mode == Mode::Slideshow && !self.focused {
+                hints.push(if self.paused {
+                    "Space resume"
+                } else {
+                    "Space pause"
+                });
+            }
+            hints.push(if self.focused {
+                "Esc return"
+            } else {
+                "Enter focus"
+            });
+            if count > 1 {
+                hints.push("h/l host");
+            }
+            if !self.focused {
+                hints.push(if self.mode == Mode::Grid {
+                    "s slides"
+                } else {
+                    "g grid"
+                });
+            }
+            let mut hint = hints[0].to_owned();
+            for item in &hints[1..] {
+                if hint.len() + item.len() + 2 <= area.width as usize {
+                    hint.push_str("  ");
+                    hint.push_str(item);
+                }
+            }
+            frame.render_widget(
+                Paragraph::new(hint),
+                Rect::new(area.x, area.bottom(), area.width, 1),
+            );
         }
     }
 

@@ -1,0 +1,20 @@
+name: Public distribution guides
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  public-guides:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -B scripts/check_manual_links.py
+      - name: Check public install commands and portable examples
+        shell: bash
+        run: |
+          set -eu
+          for guide in README.md {ops-man,ops-mon,sleepi,resource-cop}/README.md docs/ndx-dev-utils.md skills/ndu-install/SKILL.md; do
+            grep -Fq 'curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh' "$guide"
+            if grep -En 'gh auth login|gh api user|/home/[a-z0-9_-]+/|https?://[^/ ]+\.(lan|ts\.net)(/|$)' "$guide"; then exit 1; fi
+          done

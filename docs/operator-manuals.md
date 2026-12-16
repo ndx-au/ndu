@@ -1,6 +1,10 @@
 # NDX developer utilities manuals
 
-For the published `v0.1.0-alpha.3` suite, start with the [installer manual](ndx-dev-utils.md) or the [NDU wiki](https://github.com/ndx-au/ndu/wiki). The four components each publish their own release. Sleepi supplies the alpha.3 bootstrap and Ops Man supplies its pinned installer payload.
+Use the [installer manual](ndx-dev-utils.md) and [NDU wiki](https://github.com/ndx-au/ndu/wiki). All new binaries come from [NDU releases](https://github.com/ndx-au/ndu/releases). No GitHub account is needed.
+
+## Historical alpha.3 references
+
+These original component manuals and releases are retained for migration research only.
 
 | Component | Manual | Published version |
 | --- | --- | --- |

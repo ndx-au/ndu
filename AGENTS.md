@@ -61,7 +61,7 @@ Default to ephemeral GitHub-hosted runners (for example `ubuntu-latest`) with le
 
 ## Project: ndu (NDX Dev Utilities)
 
-Repository: `ndx-au/ndu` (private). MIT License, Copyright (c) 2026 NDX.
+Repository: `ndx-au/ndu` (public alpha). MIT License, Copyright (c) 2026 NDX.
 
 **Purpose.** Coordinate NDX development utilities, including the intended sibling tools `resource-cop`, `sleepi`, `ops-man`, and `ops-mon`. This repository is the coordinating surface for those utilities; individual tool implementations may live here or in linked repositories as the roadmap defines them.
 

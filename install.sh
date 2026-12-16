@@ -130,6 +130,9 @@ ndx_install() (
             fetch_public "${base%/}/$py_tag/ndx-dev-utils" "$work/installer"
             verify_sha256 "$work/installer" "$py_sha"
         fi
+        if [ "$visibility" = private ] && [ "$py_repo" = ndx-au/ndu ]; then
+            export NDU_RELEASE_TAG="$py_tag"
+        fi
         "$python" -I "$work/installer" "$@"
         exit $?
     fi
@@ -164,6 +167,9 @@ ndx_install() (
 
     verify_sha256 "$work/installer" "$installer_sha"
     chmod 700 "$work/installer"
+    if [ "$channel" = dev ] && [ "$visibility" = private ] && [ "$publisher" = ndx-au/ndu ]; then
+        export NDU_RELEASE_TAG="$tag"
+    fi
     "$work/installer" "$@"
 )
 ndx_install "$@"

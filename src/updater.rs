@@ -416,11 +416,15 @@ fn resolve_from_gh(
     )?)
     .map_err(|_| "Invalid NDU release JSON".to_string())?;
     let installer_name = format!("ndx-dev-utils-{host}");
+    let pinned_tag = std::env::var("NDU_RELEASE_TAG").ok();
     let release = rows
         .iter()
         .filter(|release| {
             !release.draft
                 && parse_alpha_tag(&release.tag_name).is_some()
+                && pinned_tag
+                    .as_ref()
+                    .is_none_or(|tag| tag == &release.tag_name)
                 && release.assets.iter().any(|asset| {
                     asset.state == "uploaded"
                         && (asset.name == installer_name || asset.name == CONSOLIDATED_MARKER)
@@ -428,7 +432,11 @@ fn resolve_from_gh(
         })
         .max_by_key(|release| parse_alpha_tag(&release.tag_name))
         .ok_or_else(|| {
-            format!("No native NDU installer release for {host}; retry after publication")
+            if let Some(tag) = pinned_tag {
+                format!("No native NDU installer release for {host} at {tag}")
+            } else {
+                format!("No native NDU installer release for {host}; retry after publication")
+            }
         })?;
     if release
         .assets

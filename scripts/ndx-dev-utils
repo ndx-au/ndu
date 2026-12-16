@@ -250,7 +250,10 @@ def resolve(host):
                 if "ndx-dev-utils" in assets or CONSOLIDATED_MARKER in assets]
     if not eligible:
         raise RuntimeError("No NDU Python fallback release; retry after publication")
-    tag = max(eligible, key=version)
+    pinned_tag = os.environ.get("NDU_RELEASE_TAG")
+    if pinned_tag is not None and pinned_tag not in eligible:
+        raise RuntimeError(f"No NDU Python fallback release at {pinned_tag}")
+    tag = pinned_tag if pinned_tag is not None else max(eligible, key=version)
     assets = candidates[tag]
     files = {}
     release_asset(files, assets, "ndx-dev-utils", "ndx-dev-utils", "ndu")

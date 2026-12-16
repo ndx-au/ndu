@@ -269,7 +269,10 @@ if path.startswith("repos/ndx-au/") and "/releases?per_page=100" in path:
         {{"name": n, "id": i + 1, "state": "uploaded", "digest": digest}}
         for i, n in enumerate(tools[repo])
     ]
-    print(json.dumps([{{"tag_name": tag, "draft": False, "assets": assets}}]))
+    rows = [{{"tag_name": tag, "draft": False, "assets": assets}}]
+    if repo == "ndu" and state.get("newer_tag"):
+        rows.append({{"tag_name": state["newer_tag"], "draft": False, "assets": assets}})
+    print(json.dumps(rows))
     sys.exit(0)
 
 if accept_octets and "/releases/assets/" in path:
@@ -1050,7 +1053,16 @@ class P01S03BootstrapAndPackagingTests(unittest.TestCase):
             subprocess.run([sys.executable, script, artifacts, output], check=True)
             marker = json.loads((output / "ndu-consolidated-v1.json").read_text())
             self.assertEqual(marker["schema"], 1)
-            self.assertEqual(len(marker["assets"]), 38)
+            self.assertEqual(len(marker["assets"]), 42)
+            repo = script.parent.parent
+            for asset, source in (
+                ("LICENSE", repo / "LICENSE"),
+                ("LICENSE-Crossterm", repo / "vendor/crossterm/LICENSE"),
+                ("THIRD-PARTY-NOTICES.md", repo / "docs/release-notices.md"),
+                ("SOURCE-ATTRIBUTION.md", repo / "docs/native-workspace-import.md"),
+            ):
+                self.assertIn(asset, marker["assets"])
+                self.assertEqual((output / asset).read_bytes(), source.read_bytes())
             for name, digest in marker["assets"].items():
                 self.assertEqual(hashlib.sha256((output / name).read_bytes()).hexdigest(), digest)
 
@@ -1106,9 +1118,11 @@ class P01S03BootstrapAndPackagingTests(unittest.TestCase):
                     (restricted_bin / tool).symlink_to(found)
 
             marker = tmp_path / "executed.txt"
+            effective_pin = tmp_path / "resolver-pin"
             payload = (
                 f"#!/bin/sh\n"
                 f"printf '%s:%s:%s' \"$NDU_TARGET_HOST\" \"$NDU_WSL2\" \"$*\" > '{marker}'\n"
+                f"printf '%s' \"${{NDU_RELEASE_TAG:-}}\" > '{effective_pin}'\n"
             ).encode()
             expected_sha = hashlib.sha256(payload).hexdigest()
 
@@ -1170,6 +1184,7 @@ exit 1
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(download_tag.read_text(), expected_tag)
+                self.assertEqual(effective_pin.read_text(), expected_tag)
 
             # 2. Known-bad control: corrupt 1 byte of downloaded binary -> aborts on checksum mismatch before exec
             marker.unlink()
@@ -1382,10 +1397,15 @@ class P01S04ParityAndGatesTests(unittest.TestCase):
                             else:
                                 self.assertFalse(current.exists())
                             h.set_gh_state(
-                                tag="v0.1.0-alpha.5", consolidated=True, deny_repos=list(app.TOOLS),
+                                tag="v0.1.0-alpha.5", newer_tag="v0.1.0-alpha.6",
+                                consolidated=True, deny_repos=list(app.TOOLS),
                             )
+                            command, environment = h.invocation(["--no-services"])
                             before = len(h.gh_calls())
-                            installed = h.run("--no-services")
+                            installed = subprocess.run(
+                                command, env={**environment, "NDU_RELEASE_TAG": "v0.1.0-alpha.5"},
+                                capture_output=True, text=True,
+                            )
                             self.assertEqual(installed.returncode, 0, installed.stderr)
                             self.assertTrue(all(
                                 "repos/ndx-au/ndu/" in call[-1] or

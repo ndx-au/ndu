@@ -28,6 +28,10 @@ def assemble(artifacts, output):
     sources.update({
         "install.sh": root / "install.sh",
         "ndx-dev-utils": root / "scripts/ndx-dev-utils",
+        "LICENSE": root / "LICENSE",
+        "LICENSE-Crossterm": root / "vendor/crossterm/LICENSE",
+        "THIRD-PARTY-NOTICES.md": root / "docs/release-notices.md",
+        "SOURCE-ATTRIBUTION.md": root / "docs/native-workspace-import.md",
     })
     for name, source in sources.items():
         if not source.is_file() or source.is_symlink() or source.stat().st_size == 0:
@@ -37,7 +41,7 @@ def assemble(artifacts, output):
     for name, source in sorted(sources.items()):
         destination = output / name
         shutil.copyfile(source, destination)
-        destination.chmod(0o755)
+        destination.chmod(0o644 if name.startswith(("LICENSE", "THIRD-PARTY-", "SOURCE-")) else 0o755)
         with destination.open("rb") as stream:
             digests[name] = hashlib.file_digest(stream, "sha256").hexdigest()
     marker_name = "ndu-consolidated-v1.json"

@@ -59,7 +59,7 @@ Pass 1 reviewed `5a55bbffe268c51b3ff0c75a3aac18f2e9e5a99e` on 2026-12-16T13:22:4
 
 ## Exit gate and known-bad controls
 
-Debian 13 x86-64 and Python 3.13.5. The source was exported from the reviewed commit into a private `/mnt/build` job because the shared checkout contained unrelated edits. Git reported a good SSH signature for NDX Agent. At review start the live `origin/main` was `1b2145dbd4038f87395adbff50588bf598d08219`.
+Debian 13 x86-64 and Python 3.13.5. The source was exported from the reviewed commit into a private scratch directory because the shared checkout contained unrelated edits. Git reported a good SSH signature for NDX Agent. At review start the live `origin/main` was `1b2145dbd4038f87395adbff50588bf598d08219`.
 
 The repository checks passed with `python3 -B scripts/test_dev_utils.py` (25 tests), `sh -n install.sh` and `shellcheck install.sh`.
 

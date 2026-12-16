@@ -4,6 +4,10 @@
 
 The candidate is on `candidate/ndu-m7`. The public installer still selects alpha.6. The installer retest used signed `3b3b706`. M7 adds automatic scoped mesh participation, a standalone override, live provider summaries, a diagnostic single-host view, automatic fleet transitions and revised operator diagnostics.
 
+### Latest qualification
+
+See the [mesh qualification register](docs/ux/mesh-qualification.md) for physical blockers and the [pressure retest](docs/ux/pressure-retest.md) for the negotiated extension that supersedes the original pressure finding. The WSL 2 standalone trial passed. No firewall changes or release promotion occurred.
+
 ### Verified operator outcomes
 
 All ten regular workflows and the [native package matrix](https://github.com/ndx-au/ndu/actions/runs/49823619461) passed on `3b3b706`. [Ops Man terminal CI](https://github.com/ndx-au/ndu/actions/runs/49823622410) required a retry after a macOS shutdown failure during incomplete input. The [same exit code recurred in mesh mode](https://github.com/ndx-au/ndu/actions/runs/49826188718). A subsequent fix distinguishes explicit writer cancellation from genuine output failures and handles interrupted input during shutdown. The original logs did not capture the exact error. Check the candidate head for subsequent CI results.

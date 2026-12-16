@@ -141,7 +141,7 @@ def check_terminal_and_branding(scratch):
 
     # Below-minimum narrow fallback
     with terminal(BIN, (31, 11), fixture="demo", **env) as tty:
-        narrow = tty.wait("q quit | Resize to 80x24")
+        narrow = tty.wait("h hints q quit")
         tty.quit()
 
     print("Terminal sizes and NDU branding fallbacks passed")
@@ -212,10 +212,10 @@ def main():
         demo_raw = run_raw(["status", "--fixture", "demo", "--json"], scratch).stdout
         rejects("mixed stdout diagnostics on --json", json.JSONDecodeError, parse_single_json, b"warn: debug\n" + demo_raw)
 
-        def require_resize_msg(screen_text):
-            assert "Resize to 80x24" in screen_text
+        def require_compact_controls(screen_text):
+            assert "h hints q quit" in screen_text
 
-        rejects("unguarded narrow-terminal overflow", AssertionError, require_resize_msg, narrow.replace("Resize to 80x24", ""))
+        rejects("missing compact controls", AssertionError, require_compact_controls, narrow.replace("h hints q quit", ""))
 
         def require_wiki_on_stderr(res):
             check_human_usage(res, ["bogus"])

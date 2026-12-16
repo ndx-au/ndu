@@ -103,17 +103,17 @@ impl Probe {
     fn read(&self, limit: u64) -> Result<Value, &'static str> {
         // Re-enter the exact executable for suite diagnostics, including a symlink install.
         let mut cmd = if self.tool == "ndu" {
-            let mut command = Command::new(env::current_exe().map_err(|_| "missing_binary")?);
             #[cfg(unix)]
             {
                 use std::os::unix::process::CommandExt;
+                let mut command = Command::new(env::current_exe().map_err(|_| "missing_binary")?);
                 command.arg0("ndu");
+                command
             }
             #[cfg(not(unix))]
             {
                 return Err("unsupported");
             }
-            command
         } else {
             Command::new(binary(self.tool))
         };
@@ -638,7 +638,10 @@ pub fn finish(tool: &str, code: ExitCode) -> ExitCode {
             "\nOptions: --agent (passive JSON)  --probe-timeout-ms 1..30000  --no-hints\nConfig & precedence: {config}\nAgent exit codes: 0 complete, 2 usage, 3 partial, 4 unavailable, 77 refused\nExamples: {tool} --agent   |   {example}"
         );
     } else if std::io::stdout().is_terminal()
-        && !(argv.is_empty() && matches!(tool, "ops-man" | "ops-mon"))
+        // A viewer restores blocking terminal flags on exit. Writing a
+        // footer afterwards can hang forever if the output queue is paused.
+        && tool != "ops-mon"
+        && !(argv.is_empty() && tool == "ops-man")
         && !has("tui")
         && !has("build")
         && !has("dashboard")

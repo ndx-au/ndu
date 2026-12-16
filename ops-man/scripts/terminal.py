@@ -125,7 +125,7 @@ def journey(binary, size, captures, **env):
 
 def narrow(binary, **env):
     with terminal(binary, (30, 10), **env) as tty:
-        tty.wait("Resize to 80x24", timeout=1)
+        tty.wait("Provider health", "h hints q quit", "ops-man status", "--json", timeout=1)
         tty.quit()
 
 
@@ -232,8 +232,8 @@ def controls():
                 execute!(stdout(), EnterAlternateScreen)?;
                 return Err(io::Error::other("injected draw error"));
             }''')
-        inject(root, "render.rs", '"q quit | Resize to 80x24"',
-               'if std::env::var_os("OM_NARROW").is_some() {""} else {"q quit | Resize to 80x24"}')
+        inject(root, "render.rs", '"1-6 view h hints q quit"',
+               'if std::env::var_os("OM_NARROW").is_some() {""} else {"1-6 view h hints q quit"}')
         inject(root, "render.rs", "if c.is_control()",
                'if c.is_control() && std::env::var_os("OM_LEAK").is_none()')
         target = root / "target"
@@ -249,7 +249,7 @@ def controls():
         for setting, operation, failure in [
             ("OM_INDEX", lambda **kw: journey(binary, (80,24), None, **kw), "> indexer"),
             ("OM_RAW", lambda **kw: interrupted(binary, **kw), "termios not restored"),
-            ("OM_NARROW", lambda **kw: narrow(binary, **kw), "Resize to 80x24"),
+            ("OM_NARROW", lambda **kw: narrow(binary, **kw), "h hints q quit"),
             ("OM_LEAK", lambda **kw: challenge(binary, **kw), "safe?"),
         ]:
             try:

@@ -15,5 +15,5 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: cargo test --locked --bin meshd
-      - run: cargo test --locked --test meshd_ipc p11_producer
+      - run: cargo test --locked -p ndx-dev-utils --bin meshd
+      - run: cargo test --locked -p ndx-dev-utils --test meshd_ipc p11_producer

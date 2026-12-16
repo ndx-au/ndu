@@ -1,0 +1,48 @@
+name: resource-cop release binaries
+on:
+  workflow_dispatch:
+  push:
+    branches: ['integrate/native-suite', 'release/dev-utils-*']
+permissions:
+  contents: read
+env:
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+defaults:
+  run:
+    working-directory: resource-cop
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-22.04, target: linux-x86_64}
+          - {os: ubuntu-24.04-arm, target: linux-aarch64}
+          - {os: macos-15, target: darwin-aarch64}
+          - {os: macos-15-intel, target: darwin-x86_64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and smoke test
+        shell: bash
+        run: |
+          set -eu
+          machine=$(uname -m)
+          if [[ "$machine" == arm64 ]]; then machine=aarch64; fi
+          test "$(uname -s | tr '[:upper:]' '[:lower:]')-$machine" = "${{ matrix.target }}"
+          cargo build --locked --release -p rcop -p resource-copd -p resource-cop-ui -p resource-cop-tray
+          ../target/release/rcop --help
+          ../target/release/resource-copd --help
+          ../target/release/resource-cop-ui --help
+          mkdir artifacts
+          for name in rcop resource-copd resource-cop-tray resource-cop-ui; do
+            cp "../target/release/$name" "artifacts/$name-${{ matrix.target }}"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resource-cop-${{ matrix.target }}
+          path: resource-cop/artifacts/*
+          if-no-files-found: error

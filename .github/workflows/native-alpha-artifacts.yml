@@ -1,5 +1,8 @@
 name: Native alpha artifacts
-on: [workflow_dispatch]
+on:
+  workflow_dispatch:
+  push:
+    branches: ['integrate/native-suite']
 
 permissions:
   contents: read
@@ -19,12 +22,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: rustup toolchain install 1.97.1 --profile minimal
       - name: Build and smoke-test the release binaries
         env:
           NDU_HOST: ${{ matrix.host }}
         run: |
-          cargo +1.97.1 build --locked --release --bin ndx-dev-utils --bin meshd
+          cargo build --locked -p ndx-dev-utils --release --bin ndx-dev-utils --bin meshd
           mkdir -p artifacts
           install -m 0755 target/release/ndx-dev-utils "artifacts/ndx-dev-utils-$NDU_HOST"
           install -m 0755 target/release/meshd "artifacts/meshd-$NDU_HOST"

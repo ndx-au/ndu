@@ -1,0 +1,25 @@
+name: Ops Man terminal lifecycle
+on: [push, pull_request]
+permissions:
+  contents: read
+env:
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+defaults:
+  run:
+    working-directory: ops-man
+jobs:
+  pty:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build locked dashboard
+        run: cargo build --locked -p ops-man
+      - name: Exercise terminal lifecycle
+        run: python3 scripts/check_p13.py ../target/debug/ops-man

@@ -1,0 +1,24 @@
+name: Ops Man Linux candidate
+on: workflow_dispatch
+
+permissions:
+  contents: read
+env:
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+defaults:
+  run:
+    working-directory: ops-man
+
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: scripts/package.sh "$RUNNER_TEMP/candidate"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ops-man-linux-x86_64-${{ github.sha }}
+          path: ${{ runner.temp }}/candidate/
+          if-no-files-found: error

@@ -1,0 +1,33 @@
+name: Ops Man contract CI
+on: [push, pull_request]
+permissions:
+  contents: read
+env:
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+defaults:
+  run:
+    working-directory: ops-man
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo fmt -p ops-man -- --check
+      - run: cargo clippy --locked -p ops-man --all-targets -- -D warnings
+      - run: cargo build --locked -p ops-man
+      - run: cargo test --locked -p ops-man
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install 'jsonschema>=4.18,<5' pyte==0.8.2
+      - run: python3 scripts/check_cli.py ../target/debug/ops-man
+      - run: python3 scripts/check_providers.py ../target/debug/ops-man
+      - run: python3 scripts/terminal.py ../target/debug/ops-man
+      - run: python3 scripts/check_console.py ../target/debug/ops-man
+      - run: python3 scripts/check_actions.py ../target/debug/ops-man
+      - run: python3 scripts/check_incidents.py ../target/debug/ops-man
+      - run: python3 scripts/check_remote.py ../target/debug/ops-man
+      - run: python3 scripts/check_p09.py ../target/debug/ops-man
+      - run: python3 scripts/check_p12.py ../target/debug/ops-man

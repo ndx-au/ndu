@@ -1,0 +1,27 @@
+name: Ops Mon terminal CI
+on: [push, pull_request]
+permissions:
+  contents: read
+env:
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+defaults:
+  run:
+    working-directory: ops-mon
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo fmt -p ops-mon -- --check
+      - run: cargo build --locked -p ops-mon
+      - run: cargo clippy --locked -p ops-mon --all-targets -- -D warnings
+      - run: cargo test --locked -p ops-mon
+      - run: python3 tests/terminal_lifecycle.py ../target/debug/ops-mon --mesh-fixture fixtures/mesh/peers-lan.json
+      - if: runner.os == 'Linux'
+        run: python3 tests/terminal_lifecycle.py ../target/debug/ops-mon --ssh-reuse

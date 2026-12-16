@@ -1,5 +1,17 @@
 # Full-auto exit report
 
+## M6 · PARTIAL_WITH_BLOCKERS
+
+P18–P26 passed for [v0.1.0-alpha.5](https://github.com/ndx-au/ndu/releases/tag/v0.1.0-alpha.5) at signed source `8ec057f`. P27 remains partial. The [artifact workflow](https://github.com/ndx-au/ndu/actions/runs/49776375097) built 36 executables on four targets. All eleven source workflows passed. Resource Cop's tray handoff test encountered a temporary executable-busy error and passed on rerun. The SSH fixture budget was raised to 15 seconds while retaining its deliberate 30-second timeout control.
+
+We verified the archive digest, signed the native release manifest with Ed25519, compared all 45 draft assets byte-for-byte and verified the public assets anonymously. The public catalogue in `c837289` requires glibc 2.39 for both Linux architectures. The wiki revision is `e486c53`.
+
+Clean Linux x86-64 homes exercised the exact raw GitHub curl command without gh, Python or Cargo, plus JSON diagnostics, fleet sampling, skills and quiet refresh. Independent loopback migration used actual alpha.4 binaries and signed alpha.5 assets. Unsigned metadata and missing Sleepi aborted before activation. An unchanged update fetched only catalogue and manifest. Offline rollback refused modified files, then succeeded with restored binaries. Cancellation and confirmed uninstall preserved Sleepi state.
+
+[Website PR 22](https://github.com/ndx-au/ndx.au_website/pull/22) passed validation and awaits independent review. The production deploy job is intentionally skipped on PRs. Verify the serving endpoint after deployment. [P27 field work](https://github.com/ndx-au/ndu/issues/148) includes live macOS and WSL, user service managers and a constrained remote connection. Hosted cross-builds and simulated SSH do not qualify these trials.
+
+## Historical consolidation report
+
 This report covers the independently verified native workspace integration. The [earlier candidate in PR #84](https://github.com/ndx-au/ndu/pull/84) is in the parent history, along with prior work from PRs #43 and #80.
 
 - Repository and branch — `ndx-au/ndu`, `integrate/native-suite`

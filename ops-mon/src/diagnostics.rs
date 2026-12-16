@@ -11,6 +11,7 @@ use std::{
 pub enum Field<T> {
     Value(T),
     Baseline,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     Restricted,
     Unavailable,
     Unsupported,

@@ -1,5 +1,11 @@
 # Agent workflow
 
+## Native workspace scope
+
+Use `map:ops-mon` with the shared NDX workflow skills and resolve it from the NDU workspace root. Read this product's roadmap and keep its progress, state and fixes under this directory. Preserve historical issue links to the original repository. File new issues against NDU with the `[map:ops-mon]` selector and avoid expanding a historical issue number without its repository.
+
+Run Cargo against the shared root lockfile. Select this product with `-p ops-mon` for builds and checks. Coordinate changes to the root manifests, lockfile, shared code and GitHub workflows with the integration writer.
+
 ## Start or resume
 
 Read the local product requirements document (PRD), [roadmap](ROADMAP.md), relevant decisions and recent [.progress](.progress/README.md) entries. Check the working tree, branch and destination repository. For an active phase, fetch the mapped issues and comments before choosing work. Use the PRD for product intent, the roadmap for scope and gates, GitHub issues for execution state and dotProgress for history.
@@ -8,7 +14,7 @@ Read the local product requirements document (PRD), [roadmap](ROADMAP.md), relev
 
 1. Translate the PRD into milestones with user outcomes and qualification criteria. Give phases stable IDs starting at P00. Record each phase's dependencies, scope, entry conditions and measurable integrated exit gates. Track setup as General work until real milestones exist.
 2. At phase entry, verify prerequisites and search open and closed issues for existing work or regressions. Compose all known slices for this phase. Size each around one independently verifiable outcome. Keep later phases at roadmap level.
-3. Create one issue per slice before implementation. Use the [workslice template](.github/ISSUE_TEMPLATE/workslice.md). Map each Pnn-Snn ID, issue link and dependency in the roadmap. Assign every phase deliverable and integrated gate to a slice. Make external qualification explicit at the milestone where it is needed.
+3. Create one issue per slice before implementation. Use the [workslice template](../.github/ISSUE_TEMPLATE/workslice.md). Map each Pnn-Snn ID, issue link and dependency in the roadmap. Assign every phase deliverable and integrated gate to a slice. Make external qualification explicit at the milestone where it is needed.
 4. Reconcile state and select the earliest unblocked slice. After each verified result, refine remaining issues. Preserve IDs and history. Document scope changes, rationale and replacement mappings in the roadmap and affected issues.
 
 ## Implement and verify
@@ -53,7 +59,7 @@ Append exactly one entry for each meaningful session, including partial work, de
 
 ## CI runner selection
 
-Default to ephemeral GitHub-hosted runners (for example `ubuntu-latest`) with least-privilege permissions (`contents: read` and `persist-credentials: false`), especially for public repositories and untrusted pull requests. If a developer instantiates a private repository from this template and wants to use private or self-hosted runners, implementing and configuring those runners (routing, access controls, and isolation) is the responsibility of that repository's maintainers per internal operations policy. Use the manual [CI runner check](.github/workflows/ci.yml) to verify runner assignment.
+Default to ephemeral GitHub-hosted runners (for example `ubuntu-latest`) with least-privilege permissions (`contents: read` and `persist-credentials: false`), especially for public repositories and untrusted pull requests. If a developer instantiates a private repository from this template and wants to use private or self-hosted runners, implementing and configuring those runners (routing, access controls, and isolation) is the responsibility of that repository's maintainers per internal operations policy. Use the manual [CI runner check](../.github/workflows/ci.yml) to verify runner assignment.
 
 ## Project scope
 

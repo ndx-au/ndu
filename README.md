@@ -23,6 +23,12 @@ An upgrade keeps the preceding suite files for `ndx-dev-utils --rollback`. Sleep
 
 The website publishes a reviewed copy of `install.sh` at release time. Alpha.3 remains available from the original publishers. NDU now owns future installer work. The native Rust installer and mesh daemon ship from this repository. Applications keep working independently.
 
+## Developing the workspace
+
+The NDU installer and meshd share this Rust workspace with [Sleepi](sleepi/), [Resource Cop](resource-cop/), [Ops Man](ops-man/) and [Ops Mon](ops-mon/). Install the toolchain pinned in `rust-toolchain.toml`. From the repository root, use `cargo test --workspace --locked` for the full suite or `cargo test --locked -p ops-mon` for a specific package. Linux builds of the Resource Cop tray require the native packages listed in its CI workflow. NDU Build remains independently installable from its own repository.
+
+Use each product's `map:<path>` selector for planning and delivery. Source pins, historical issue boundaries and rollback are recorded in the [workspace import record](docs/native-workspace-import.md).
+
 ## Contributor entry points
 
 | Doc | Role |

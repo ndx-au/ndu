@@ -66,7 +66,8 @@ impl Selection {
 
 unsafe fn ipv4(address: *const libc::sockaddr) -> Ipv4Addr {
     let address = address.cast::<libc::sockaddr_in>();
-    Ipv4Addr::from((*address).sin_addr.s_addr.to_ne_bytes())
+    // SAFETY: the caller supplies a valid IPv4 socket address from getifaddrs.
+    Ipv4Addr::from(unsafe { (*address).sin_addr.s_addr }.to_ne_bytes())
 }
 
 #[derive(Clone, Copy)]

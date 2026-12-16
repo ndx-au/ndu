@@ -19,6 +19,8 @@ All ten regular workflows and the [native package matrix](https://github.com/ndx
 
 [Viewer ownership](docs/ux/viewer-ownership.md) passed both launch orders. The [LAN trial](docs/ux/mesh-traffic.md) observed only multicast membership reports during withdrawal. The [installer trial](docs/ux/package-routes.md) found a premature release switch when a managed unit had local edits. Signed `0cbebef` fixed this. Independent Linux package verification and the workspace regression passed. The [native package workflow](https://github.com/ndx-au/ndu/actions/runs/49831353160) builds this revision. Native user sessions and online upgrades remain unqualified.
 
+[Physical LAN trial](docs/ux/physical-lan.md) confirmed one-way live Linux fleet monitoring, loss and recovery. Reverse delivery and automatic macOS LAN identification failed.
+
 ### Resume
 
 Complete the [Resource Cop export gate](https://github.com/ndx-au/ndu/issues/155), then recheck #171 and #173. Preserve the Ops Man #98 and #99 action provenance requirements. Complete the component platform gates, managed Linux and macOS user sessions, separate real LAN and tailnet runs, WSL and physical Moshi evidence. Keep the candidate unpublished until P32 passes. No website deployment or live infrastructure changes were made during this run.

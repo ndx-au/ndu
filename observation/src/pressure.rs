@@ -49,21 +49,24 @@ pub(super) fn observe(data: &mut Value, alarms: &mut Vec<Value>, gaps: &mut Vec<
                 host["sample"] = Value::Null;
                 continue;
             }
-            let local = host["source"] == "local";
-            sample(&mut host["sample"], id, local, alarms, gaps);
+            let source = host["source"].as_str().unwrap_or("unknown").to_owned();
+            if !matches!(source.as_str(), "local" | "ssh") {
+                gaps.push(json!({"source":"ops-mon","host":id,"reason":"unknown_provenance"}));
+            }
+            sample(&mut host["sample"], id, &source, alarms, gaps);
         }
     } else if data.is_object() {
-        sample(data, json!("local"), true, alarms, gaps)
+        sample(data, json!("local"), "local", alarms, gaps)
     }
 }
 fn sample(
     value: &mut Value,
     id: Value,
-    local: bool,
+    source: &str,
     alarms: &mut Vec<Value>,
     gaps: &mut Vec<Value>,
 ) {
-    if local {
+    if source == "local" {
         value["cpu_pressure_percent"] = json!(cpu_psi());
         value["thermal_zone_max_c"] = json!(thermal());
     }
@@ -88,7 +91,10 @@ fn sample(
         "cpu_percent",
         "load_1m",
     ] {
-        let Some(n) = value[key].as_f64() else {
+        let Some(n) = value[key]
+            .as_f64()
+            .filter(|n| !key.ends_with("_pressure_percent") || (0.0..=100.0).contains(n))
+        else {
             states[key] = json!("unavailable");
             value[key] = Value::Null;
             gaps.push(json!({"source":"ops-mon","host":id,"metric":key,"reason":"unavailable"}));
@@ -96,7 +102,7 @@ fn sample(
         };
         states[key] = json!(if n == 0. { "live_zero" } else { "live" });
         if key.ends_with("_pressure_percent") && n >= 10. {
-            alarms.push(json!({"source":if local{"local"}else{"ssh"},"host":id,"metric":key,"value":n,"threshold":10,"relationship":"observed_overlap","recommendation":"Inspect workloads before reducing build parallelism"}));
+            alarms.push(json!({"source":source,"host":id,"metric":key,"value":n,"threshold":10,"relationship":"observed_overlap","recommendation":"Inspect workloads before reducing build parallelism"}));
         }
     }
     value["states"] = states;
@@ -170,6 +176,7 @@ mod tests {
         observe(&mut d, &mut alarms, &mut gaps);
         assert_eq!(alarms.len(), 1);
         assert_eq!(alarms[0]["host"], "current");
+        assert_eq!(alarms[0]["source"], "unknown");
         assert_eq!(gaps[0]["reason"], "stale");
         assert_eq!(
             d["hosts"][1]["sample"]["states"]["memory_pressure_percent"],

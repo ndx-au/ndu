@@ -100,6 +100,19 @@ exit 2""")
         self.agent("rcop", "budget", "--json", codes=(77,))
         self.agent("ops-mon", "--unknown", codes=(2,))
 
+    def test_exact_provider_actions_and_age(self):
+        data = self.agent("rcop", "incidents", "--history")
+        self.assertEqual(data["next_actions"][0]["argv"],
+                         ["rcop", "incidents", "--history", "--last", "10", "--json"])
+        self.stub("rcop", """echo '{"schema_version":1,"availability":"online","freshness":"fresh","sample_age_ms":10000,"admission":{"decision":"deny"}}'""")
+        stale = self.agent("ndu")
+        self.assertEqual(stale["facts"]["rcop"]["freshness"], "stale")
+        self.assertFalse(any(a["source"] == "rcop" for a in stale["anomalies"]))
+        self.stub("ops-mon", """echo '{"version":1,"age_ms":10000,"io_pressure_percent":81}'""")
+        stale = self.agent("ndu")
+        self.assertNotIn("ops-mon", stale["facts"])
+        self.assertFalse(stale["anomalies"])
+
     def test_partial_timeout(self):
         self.stub("ssh", "sleep 5")
         (self.root / "profile").write_text('{"version":1,"hosts":[{"id":"slow","ssh":"slow"}]}')

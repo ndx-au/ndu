@@ -86,7 +86,7 @@ impl Probe {
                                 .all(|h| h["id"].is_string() && h["freshness"].is_string())
                     })
             }
-            ("ops-mon", _) => data["version"] == 1 && data["age_ms"].is_number(),
+            ("ops-mon", _) => data["version"] == 1 && data["age_ms"].is_u64(),
             ("sleepi", "summary") => data["services"].is_array(),
             ("sleepi", _) => data.is_array(),
             ("rcop", "snapshot") => data["schema_version"] == 1 && data["availability"].is_string(),
@@ -346,12 +346,15 @@ fn run(tool: &str, version: &str, mut a: Vec<&str>) -> (Value, u8) {
                         p.tool
                     },
                     p.read(timeout),
+                    p.args,
                 )
             })
         })
         .collect();
     for job in jobs {
-        let (source, data) = job.join().unwrap_or(("probe", Err("worker_failed")));
+        let (source, data, args) = job
+            .join()
+            .unwrap_or(("probe", Err("worker_failed"), vec![]));
         match data {
             Err(reason) => gaps.push(json!({"source":source,"reason":reason})),
             Ok(mut data) => {
@@ -411,6 +414,17 @@ fn run(tool: &str, version: &str, mut a: Vec<&str>) -> (Value, u8) {
                 if source == "ndu" && data["healthy"] == false {
                     gaps.push(json!({"source":"installation","reason":"unhealthy"}));
                 }
+                if source == "ops-mon" && data["age_ms"].as_u64().is_some_and(|ms| ms >= 10_000) {
+                    gaps.push(json!({"source":source,"host":"local","reason":"stale","age_ms":data["age_ms"]}));
+                    continue;
+                }
+                if source == "rcop"
+                    && data["sample_age_ms"]
+                        .as_u64()
+                        .is_some_and(|ms| ms >= 10_000)
+                {
+                    data["freshness"] = json!("stale");
+                }
                 if source == "ops-mon" {
                     pressure::observe(&mut data, &mut anomalies, &mut gaps);
                     pressure::compact(&mut data, &mut gaps);
@@ -447,25 +461,11 @@ fn run(tool: &str, version: &str, mut a: Vec<&str>) -> (Value, u8) {
                 {
                     gaps.push(json!({"source":source,"reason":if data["availability"]=="offline"||data["outcome"]=="unavailable"{"unavailable"}else{"stale"}}));
                 }
-                let next: &[&str] = match source {
-                    "ndu" => &["ndu", "doctor", "--json"],
-                    "ops-mon" => &["ops-mon", "--sample-all"],
-                    "ops-man" => &["ops-man", "doctor", "--json"],
-                    "rcop" => &["rcop", "snapshot", "--json"],
-                    "sleepi" => &["sleepi", "status"],
-                    _ => &["meshd", "peers", "--json"],
-                };
-                let scoped = if a.contains(&"--host") || a.contains(&"--config") {
-                    let mut command = vec![source];
-                    command.extend(&a);
-                    command.push("--agent");
-                    command
-                } else if source == "ops-mon" && !a.contains(&"--sample-all") && tool == "ops-mon" {
-                    vec!["ops-mon", "--sample"]
-                } else {
-                    next.to_vec()
-                };
-                let next = scoped;
+                // A mixed installation has only proved support for the exact
+                // provider read. Keep its host, profile and subcommand intact.
+                let next = std::iter::once(source)
+                    .chain(args.iter().map(String::as_str))
+                    .collect::<Vec<_>>();
                 if !data.is_null() {
                     actions.push(json!({"id":source,"argv":next,"purpose":"verify","requires":[source],"risk":"read_only","mutates":false}));
                 }
@@ -519,6 +519,8 @@ fn run(tool: &str, version: &str, mut a: Vec<&str>) -> (Value, u8) {
             .unwrap_or(actions.len());
         actions.insert(index,json!({"id":"worker","argv":["ndu","build","--agent"],"purpose":"verify_client_only","risk":"read_only","requires":["ndu-build-ssh"],"mutates":false}));
     }
+    let mut seen = std::collections::HashSet::new();
+    gaps.retain(|gap| seen.insert(gap.to_string()));
     result["capabilities"]["observed_sources"] =
         json!(facts.as_object().unwrap().keys().collect::<Vec<_>>());
     let code = if facts

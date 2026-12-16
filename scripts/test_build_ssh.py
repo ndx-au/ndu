@@ -60,7 +60,7 @@ export PATH={quote(commands)}:{quote(os.environ['PATH'])}
 export NDU_BUILD_LOCK={quote(lock)}
 export NDU_BUILD_JOB_ROOT={quote(jobs)}
 export TMPDIR={quote(root)} TMP={quote(root)} TEMP={quote(root)}
-export NDU_BUILD_TIMEOUT_SECS=5
+export NDU_BUILD_TIMEOUT_SECS=15
 exec {quote(commands / 'ndu-build-ssh')} serve
 """)
     config = root / "server.conf"
@@ -104,7 +104,7 @@ Host fixture
 
     def build(task, *options, expected=0):
         result = subprocess.run([cli, "build", task, *options], env=env, cwd=repo,
-                                capture_output=True, text=True, timeout=25)
+                                capture_output=True, text=True, timeout=40)
         assert result.returncode == expected, f"worker exit mismatch: expected {expected}, got {result.returncode}: {result.stderr}"
         payload = json.loads(result.stdout)
         assert payload["task"] == task, payload

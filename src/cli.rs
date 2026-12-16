@@ -40,7 +40,7 @@ fn help(topic: Option<&str>) -> Result<(), String> {
             println!("Usage: ndu {} [--json]", topic.unwrap());
         }
         Some("rollback" | "uninstall") => {
-            println!("Usage: ndu {} [--quiet] [--no-services]", topic.unwrap());
+            println!("Usage: ndu {} [--quiet]", topic.unwrap());
         }
         Some("skills") => println!(
             "Usage: ndu skills <install|update|list|remove> [--skill-harness NAME]... [--quiet]\n\nHarnesses: agents, codex, claude, opencode, agy\nUse ndu skills list --json for machine-readable output."
@@ -88,7 +88,7 @@ fn release_options(
             "--plain" if install => options.plain = true,
             "--replace" if install => options.replace = true,
             "--force" if install => options.force = true,
-            "--no-services" if command != "check" => options.no_services = true,
+            "--no-services" if install => options.no_services = true,
             "--binaries-only" if install => {
                 options.no_services = true;
                 options.no_skills = true;

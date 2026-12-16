@@ -278,7 +278,7 @@ ndx_install() (
         export NDU_RELEASE_TAG="$tag" NDU_CHANNEL="$public_channel" NDU_REPO_VISIBILITY=public
         export NDU_OFFER_SKILLS="${NDU_OFFER_SKILLS:-1}"
     elif [ "$channel" = dev ] && [ "$visibility" = private ] && [ "$publisher" = ndx-au/ndu ]; then
-        export NDU_RELEASE_TAG="$tag"
+        export NDU_RELEASE_TAG="$tag" NDU_CHANNEL="$channel" NDU_REPO_VISIBILITY="$visibility"
     fi
     "$work/installer" "$@"
 )

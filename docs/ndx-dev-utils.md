@@ -8,7 +8,7 @@ Run from any directory as your normal user on Linux, WSL 2 or macOS (x86-64 or A
 curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh
 ```
 
-The bootstrap verifies the native installer. The installer checks the signed release manifest and executable hashes before activation. To inspect the script first, read [install.sh](https://github.com/ndx-au/ndu/blob/main/install.sh). For binaries only, replace `| sh` with `| sh -s -- --no-services`. Add `$HOME/.local/bin` to PATH if necessary.
+The bootstrap verifies the native installer. The installer checks the signed release manifest and executable hashes before activation. To inspect the script first, read [install.sh](https://github.com/ndx-au/ndu/blob/main/install.sh). For binaries only, replace `| sh` with `| sh -s -- --binaries-only`. Add `$HOME/.local/bin` to PATH if necessary.
 
 ## First run and maintenance
 
@@ -67,7 +67,7 @@ Refresh includes the installer itself. A version change or forced reinstall can 
 
 ## Alpha coverage
 
-Native builds target x86_64 and Arm64. Use a glibc Linux environment such as Ubuntu 22.04 on Intel/AMD or 24.04 on Arm, including inside WSL 2.  Desktop tools need a graphical session. The macOS builds use macOS 15 runners and have no Apple notarization. Ops Man controls require Linux. Ops Mon omits local network and PSI metrics on macOS and collects remote telemetry from Linux. Live macOS service operation, WSL 2 and production readiness remain to be qualified.
+Native builds target x86_64 and Arm64. The bootstrap compares the installed glibc version with the requirements derived from the release binaries, including on WSL 2.  Desktop tools need a graphical session. The macOS builds use macOS 15 runners and have no Apple notarization. Ops Man controls require Linux. Ops Mon omits local network and PSI metrics on macOS and collects remote telemetry from Linux. Live macOS service operation, WSL 2 and production readiness remain to be qualified.
 
 ## Optional agent skills
 

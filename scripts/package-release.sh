@@ -79,7 +79,7 @@ done
 mesh_field=""
 if [ -n "$mesh_targets" ]; then
     manifest_source="$(dirname "$0")/../Cargo.toml"
-    mesh_version=$(sed -n 's/^version = "\([0-9][0-9A-Za-z.+-]*\)"$/\1/p' "$manifest_source")
+    mesh_version=$(sed -n '/^version = "/ { s/^version = "//; s/"$//; p; q; }' "$manifest_source")
     [ -n "$mesh_version" ] || { printf 'Missing meshd package version\n' >&2; exit 1; }
     mesh_field=$(printf ',"meshd":{"version":"%s","targets":{%s}}' "$mesh_version" "$mesh_targets")
 fi

@@ -18,6 +18,8 @@ use crate::manifest::{
 
 use crate::mesh_unit;
 
+#[cfg(target_os = "linux")]
+mod elf_compat;
 mod release;
 
 pub const WIKI_URL: &str = "https://github.com/ndx-au/ndu/wiki";
@@ -108,16 +110,7 @@ impl Default for Options {
             manifest: None,
             validate_manifest: None,
             pinned_key: None,
-            channel: env::var("NDU_CHANNEL")
-                .ok()
-                .or_else(|| {
-                    let path = home_dir()
-                        .ok()?
-                        .join(".local/share/ndx-dev-utils/current/channel");
-                    let channel = fs::read_to_string(path).ok()?;
-                    matches!(channel.as_str(), "alpha" | "beta" | "stable").then_some(channel)
-                })
-                .unwrap_or_else(|| "alpha".to_string()),
+            channel: env::var("NDU_CHANNEL").unwrap_or_default(),
             version: None,
             visibility: env::var("NDU_REPO_VISIBILITY").unwrap_or_else(|_| "public".to_string()),
         }
@@ -1524,6 +1517,10 @@ pub fn install(opts: &Options) -> Result<(), String> {
                     }
                 } else {
                     fetch_asset(src, &stage_dir, name, dig)?;
+                }
+                #[cfg(target_os = "linux")]
+                if public_channel.is_some() {
+                    elf_compat::check(&stage_dir.join(name))?;
                 }
             }
             if files.contains_key("rcop") {

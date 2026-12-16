@@ -129,6 +129,22 @@ pub fn default_channel_resolution(
 }
 
 pub(crate) fn install_channel(channel: &str, visibility: &str) -> Result<&'static str, String> {
+    let saved;
+    let channel = match (channel, visibility) {
+        ("", "private") => "dev",
+        ("", "public") => {
+            saved = crate::updater::home_dir().ok().and_then(|home| {
+                std::fs::read_to_string(home.join(".local/share/ndx-dev-utils/current/channel"))
+                    .ok()
+            });
+            match saved.as_deref() {
+                Some("beta") => "beta",
+                Some("stable") => "stable",
+                _ => "alpha",
+            }
+        }
+        _ => channel,
+    };
     match (channel, visibility) {
         ("dev", "private") => Ok("dev"),
         ("alpha" | "release", "public") => Ok("alpha"),
@@ -138,5 +154,16 @@ pub(crate) fn install_channel(channel: &str, visibility: &str) -> Result<&'stati
             "Unsupported {visibility} install channel: {channel}"
         )),
         _ => Err(format!("Unsupported repository visibility: {visibility}")),
+    }
+}
+
+#[cfg(test)]
+mod install_channel_tests {
+    use super::install_channel;
+
+    #[test]
+    fn explicit_private_visibility_defaults_to_dev() {
+        assert_eq!(install_channel("", "private").unwrap(), "dev");
+        assert!(install_channel("alpha", "private").is_err());
     }
 }

@@ -153,9 +153,14 @@ impl Latest {
             return None;
         }
         let mut view = json!({"age_ms": age as u64});
-        if matches!(sample.pressure, Pressure::BelowAdvisory) {
-            view["pressure"] = json!("normal");
-        }
+        let band = match sample.pressure {
+            Pressure::BelowAdvisory => "normal",
+            Pressure::Advisory => "elevated",
+            Pressure::Containment => "high",
+            Pressure::Emergency => "critical",
+            Pressure::Unknown => return Some(view),
+        };
+        view["pressure"] = json!(band);
         Some(view)
     }
 }
@@ -343,7 +348,10 @@ mod tests {
         let mut restart = sample(0, json!(2), "advisory");
         restart["session"] = json!("33333333-3333-3333-3333-333333333333");
         assert!(latest.ingest(restart.to_string().as_bytes(), later));
-        assert_eq!(latest.project(later), Some(json!({"age_ms": 2})));
+        assert_eq!(
+            latest.project(later),
+            Some(json!({"age_ms": 2,"pressure":"elevated"}))
+        );
         assert!(!latest.ingest(
             sample(3, json!(0), "below_advisory").to_string().as_bytes(),
             later
@@ -352,6 +360,43 @@ mod tests {
         restart["providers"]["resource-cop"]["age_ms"] = Value::Null;
         assert!(latest.ingest(restart.to_string().as_bytes(), later));
         assert_eq!(latest.project(later), None);
+    }
+
+    #[test]
+    fn pressure_extension_preserves_legacy_decoding_and_unrelated_providers() {
+        use ndx_dev_utils::mesh::{decode_summary, valid_pressure_v2_summary};
+        let now = Instant::now();
+        for (band, visible) in [
+            ("below_advisory", "normal"),
+            ("advisory", "elevated"),
+            ("containment", "high"),
+            ("emergency", "critical"),
+        ] {
+            let mut latest = Latest::default();
+            assert!(latest.ingest(sample(1, json!(0), band).to_string().as_bytes(), now));
+            let mut frame: Value =
+                serde_json::from_str(include_str!("../../../protocol/examples/summary.json"))
+                    .unwrap();
+            let providers = &mut frame["providers"];
+            providers["resource-cop"] = latest.project(now).unwrap();
+            assert_eq!(providers["resource-cop"]["pressure"], visible);
+            let mut raw = frame.to_string().into_bytes();
+            assert!(valid_pressure_v2_summary(&raw));
+            assert_eq!(decode_summary(&raw).is_ok(), visible == "normal");
+            crate::sampler::legacy_pressure(&mut raw);
+            assert!(decode_summary(&raw).is_ok());
+            let legacy: Value = serde_json::from_slice(&raw).unwrap();
+            assert_eq!(
+                legacy["providers"].get("resource-cop").is_some(),
+                visible == "normal"
+            );
+            assert_eq!(
+                legacy["providers"]["ops-mon"],
+                frame["providers"]["ops-mon"]
+            );
+            frame["providers"]["resource-cop"]["pressure"] = json!("unbounded");
+            assert!(!valid_pressure_v2_summary(frame.to_string().as_bytes()));
+        }
     }
 
     #[test]

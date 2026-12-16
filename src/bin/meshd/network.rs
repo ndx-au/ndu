@@ -191,12 +191,12 @@ impl Network {
         })
     }
 
-    pub fn automatic(identity: (&str, &str)) -> Self {
+    pub fn automatic(identity: (&str, &str), only: Option<Transport>) -> Self {
         Self {
             links: Vec::new(),
             registry: Registry::default(),
             probes: BTreeMap::new(),
-            automatic: Some(Automatic::new(identity.1)),
+            automatic: Some(Automatic::new(identity.1, only)),
         }
     }
 
@@ -325,6 +325,7 @@ impl Network {
                 .probes
                 .entry(advertisement.peer.clone())
                 .or_insert_with(|| Probe {
+                    bands: self.automatic.is_some(),
                     endpoint,
                     local: advertisement.local,
                     instance: advertisement.instance.clone(),
@@ -344,8 +345,8 @@ impl Network {
                     .iter()
                     .find(|link| link.automatic.is_some() && *link.address().ip() == probe.local)
                     .map(Link::interface);
-                match Exchange::start_on(probe.local, endpoint, b"next\n".to_vec(), now, interface)
-                {
+                let request = if probe.bands { b"nxt2\n" } else { b"next\n" };
+                match Exchange::start_on(probe.local, endpoint, request.to_vec(), now, interface) {
                     Ok(exchange) => probe.exchange = Some(exchange),
                     Err(_) => {
                         probe.complete(now, "unavailable");
@@ -356,7 +357,17 @@ impl Network {
             match probe.exchange.as_mut().unwrap().advance(now, 16_384) {
                 Ok(None) => continue,
                 Ok(Some(raw)) => {
-                    if let Some(frame) = self.registry.validate(&advertisement.peer, endpoint, &raw)
+                    if probe.bands && raw == b"reason=malformed" {
+                        // A v1 broker rejects the extension. Retry once with its original
+                        // vocabulary and remember the downgrade for this route instance.
+                        probe.bands = false;
+                        probe.exchange = None;
+                        probe.next = now;
+                        continue;
+                    }
+                    if let Some(frame) =
+                        self.registry
+                            .validate(&advertisement.peer, endpoint, &raw, probe.bands)
                         && (self.automatic.is_none() || frame["session"] == advertisement.instance)
                     {
                         probe.accept(frame, now);
@@ -562,6 +573,7 @@ impl Link {
 }
 
 struct Probe {
+    bands: bool,
     endpoint: SocketAddrV4,
     local: Ipv4Addr,
     instance: String,
@@ -681,6 +693,7 @@ struct Reader {
     sent: usize,
     last: Option<u64>,
     next: bool,
+    bands: bool,
     subscribed: bool,
     closing: bool,
     deadline: Instant,
@@ -698,6 +711,7 @@ impl Reader {
             sent: 0,
             last: None,
             next: false,
+            bands: false,
             subscribed: false,
             closing: false,
             deadline: now + REQUEST_TIMEOUT,
@@ -720,7 +734,8 @@ impl Reader {
                     let count = end.map_or(input.len(), |index| index + 1);
                     self.input.extend_from_slice(&input[..count]);
                     self.socket.consume(count);
-                    if end.is_some() && self.input == b"next\n" {
+                    if end.is_some() && (self.input == b"next\n" || self.input == b"nxt2\n") {
+                        self.bands = self.input == b"nxt2\n";
                         self.next = true;
                         // A second request distinguishes a viewer from a discovery probe.
                         self.subscribed |= self.last.is_some();
@@ -752,6 +767,9 @@ impl Reader {
             snapshot.filter(|snapshot| self.next && self.last != Some(snapshot.sequence()))
         {
             self.output = scoped.map_or_else(|| snapshot.encode(&[true; 3]), <[u8]>::to_vec);
+            if !self.bands {
+                super::sampler::legacy_pressure(&mut self.output);
+            }
             self.last = Some(snapshot.sequence());
             self.next = false;
         }
@@ -782,6 +800,7 @@ mod tests {
     fn replay_does_not_stop_a_real_zero_from_aging_or_expiring() {
         let now = Instant::now();
         let mut probe = Probe {
+            bands: false,
             endpoint: "127.0.0.1:43111".parse().unwrap(),
             local: Ipv4Addr::LOCALHOST,
             instance: "e40a491c-ade4-4410-b2c6-244dd561e208".to_owned(),

@@ -68,10 +68,18 @@ pub fn decision(key: &str) -> &'static str {
 }
 
 pub fn current() -> Option<Lan> {
+    identify().ok()
+}
+
+pub fn identify() -> Result<Lan, &'static str> {
     let (interface, gateway, mac) = gateway()?;
-    let selection = Selection::on_lan(&interface, gateway)?;
-    let (network, mask) = selection.scope().ok()?.prefix();
-    Some(Lan {
+    let selection =
+        Selection::on_lan(&interface, gateway).ok_or("lan-interface-unavailable-or-ambiguous")?;
+    let (network, mask) = selection
+        .scope()
+        .map_err(|_| "lan-interface-changed")?
+        .prefix();
+    Ok(Lan {
         selection,
         key: hex::encode(Sha256::digest(format!(
             "ndu mesh LAN v1 {mac} {gateway} {network} {mask}"
@@ -79,11 +87,16 @@ pub fn current() -> Option<Lan> {
     })
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(test, target_os = "linux", target_os = "macos"))]
 fn valid_mac(mac: &str) -> Option<String> {
+    if mac
+        .split(':')
+        .any(|s| !(1..=2).contains(&s.len()) || !s.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
+        return None;
+    }
     let bytes = mac
         .split(':')
-        .filter(|part| (1..=2).contains(&part.len()))
         .map(|part| u8::from_str_radix(part, 16))
         .collect::<Result<Vec<_>, _>>()
         .ok()?;
@@ -94,10 +107,11 @@ fn valid_mac(mac: &str) -> Option<String> {
 }
 
 #[cfg(target_os = "linux")]
-fn gateway() -> Option<(String, Ipv4Addr, String)> {
-    let routes = std::fs::read_to_string("/proc/net/route").ok()?;
-    let neighbors = std::fs::read_to_string("/proc/net/arp").ok()?;
-    linux_gateway(&routes, &neighbors)
+fn gateway() -> Result<(String, Ipv4Addr, String), &'static str> {
+    let routes = std::fs::read_to_string("/proc/net/route").map_err(|_| "lan-route-unavailable")?;
+    let neighbors =
+        std::fs::read_to_string("/proc/net/arp").map_err(|_| "lan-neighbor-unavailable")?;
+    linux_gateway(&routes, &neighbors).ok_or("lan-unidentified")
 }
 
 #[cfg(target_os = "linux")]
@@ -139,39 +153,101 @@ fn linux_gateway(routes: &str, neighbors: &str) -> Option<(String, Ipv4Addr, Str
 }
 
 #[cfg(target_os = "macos")]
-fn gateway() -> Option<(String, Ipv4Addr, String)> {
-    let route = super::discovery::command("/sbin/route", &["-n", "get", "default"], 8192).ok()?;
-    let route = std::str::from_utf8(&route).ok()?;
-    let field = |key: &str| {
-        route
-            .lines()
-            .find_map(|line| line.trim().strip_prefix(key).map(str::trim))
-    };
-    let interface = field("interface:")?;
-    let gateway = field("gateway:")?.parse::<Ipv4Addr>().ok()?;
+fn gateway() -> Result<(String, Ipv4Addr, String), &'static str> {
+    use super::discovery::command;
+    let route = command("/sbin/route", &["-n", "get", "default"], 8192)
+        .map_err(|_| "lan-route-command-failed")?;
+    let (interface, gateway) =
+        mac_route(std::str::from_utf8(&route).map_err(|_| "lan-route-encoding")?)?;
     let address = gateway.to_string();
-    let arp = super::discovery::command("/usr/sbin/arp", &["-n", &address], 8192).ok()?;
-    let mut entries = std::str::from_utf8(&arp).ok()?.lines().filter_map(|line| {
-        let fields: Vec<_> = line.split_whitespace().collect();
-        if fields.get(1)?.trim_matches(['(', ')']) == address
-            && fields.get(2) == Some(&"at")
-            && fields.get(4) == Some(&"on")
-            && fields.get(5) == Some(&interface)
-        {
-            return valid_mac(fields.get(3)?);
+    let lookup = |args: &[&str]| {
+        let arp =
+            command("/usr/sbin/arp", args, 16384).map_err(|_| "lan-neighbor-command-failed")?;
+        mac_neighbor(
+            std::str::from_utf8(&arp).map_err(|_| "lan-neighbor-encoding")?,
+            interface,
+            gateway,
+        )
+    };
+    // Scope the lookup to the active link when the default lookup misses it.
+    let mac = match lookup(&["-n", &address]) {
+        Err("lan-neighbor-missing" | "lan-neighbor-command-failed") => {
+            lookup(&["-n", "-a", "-i", interface])?
         }
-        None
-    });
-    let mac = entries.next()?;
-    if entries.next().is_some() {
-        return None;
+        other => other?,
+    };
+    Ok((interface.to_owned(), gateway, mac))
+}
+
+#[cfg(any(test, target_os = "macos"))]
+fn mac_route(route: &str) -> Result<(&str, Ipv4Addr), &'static str> {
+    let field = |key: &str| {
+        let mut fields = route
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix(key).map(str::trim));
+        let value = fields.next()?;
+        (!value.is_empty() && fields.next().is_none()).then_some(value)
+    };
+    let interface = field("interface:").ok_or("lan-route-interface-missing")?;
+    let gateway = field("gateway:")
+        .and_then(|ip| ip.parse().ok())
+        .ok_or("lan-route-gateway-missing")?;
+    Ok((interface, gateway))
+}
+
+#[cfg(any(test, target_os = "macos"))]
+fn mac_neighbor(arp: &str, interface: &str, gateway: Ipv4Addr) -> Result<String, &'static str> {
+    let mut found = None;
+    for line in arp.lines() {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        let Some(on) = fields.iter().position(|word| *word == "on") else {
+            continue;
+        };
+        if fields.get(on + 1) != Some(&interface)
+            || on < 3
+            || fields[on - 2] != "at"
+            || fields[on - 3]
+                .trim_matches(['(', ')'])
+                .parse::<Ipv4Addr>()
+                .ok()
+                != Some(gateway)
+        {
+            continue;
+        }
+        let mac = valid_mac(fields[on - 1]).ok_or("lan-neighbor-unresolved")?;
+        if found.replace(mac).is_some() {
+            return Err("lan-neighbor-ambiguous");
+        }
     }
-    Some((interface.to_owned(), gateway, mac))
+    found.ok_or("lan-neighbor-missing")
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn gateway() -> Option<(String, Ipv4Addr, String)> {
-    None
+fn gateway() -> Result<(String, Ipv4Addr, String), &'static str> {
+    Err("lan-platform-unsupported")
+}
+
+#[test]
+fn mac_route_and_neighbor_are_scoped_and_normalized() {
+    let route = "  gateway: 192.0.2.1\n  interface: en7\n";
+    let (iface, ip) = mac_route(route).unwrap();
+    let line = "? (192.0.2.1) at 2:0:ab:c:de:f on en7 ifscope [ethernet]\n";
+    assert_eq!(mac_neighbor(line, iface, ip).unwrap(), "0200ab0cde0f");
+    assert_eq!(
+        mac_neighbor(&line.replace("? (192.0.2.1)", "192.0.2.1"), iface, ip).unwrap(),
+        "0200ab0cde0f"
+    );
+    assert_eq!(mac_neighbor(line, "en8", ip), Err("lan-neighbor-missing"));
+    assert_eq!(
+        mac_neighbor(&line.repeat(2), iface, ip),
+        Err("lan-neighbor-ambiguous")
+    );
+    assert_eq!(
+        mac_neighbor(&line.replace("2:0:ab:c:de:f", "(incomplete)"), iface, ip),
+        Err("lan-neighbor-unresolved")
+    );
+    assert!(mac_route(&route.repeat(2)).is_err());
+    assert!(valid_mac("02:00::ab:0c:de:0f").is_none());
 }
 
 #[cfg(all(test, target_os = "linux"))]

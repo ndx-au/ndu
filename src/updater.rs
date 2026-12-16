@@ -1919,6 +1919,16 @@ pub fn install(opts: &Options) -> Result<(), String> {
         println!("Inspect installation   ~/.local/bin/ndu doctor");
         println!("Explore read-only demo ~/.local/bin/ops-man tui --fixture demo");
         println!("Set up or retry user services   ~/.local/bin/ndu update");
+        println!();
+        println!("Mesh networking");
+        println!("  TCP 43111    Telemetry");
+        println!("  UDP 5353     LAN discovery (mDNS)");
+        println!();
+        println!("  Your firewall may require permission for meshd.");
+        println!("  Only enable sharing on trusted networks.");
+        println!();
+        println!("  Check connectivity: ~/.local/bin/ndu mesh status");
+        println!("  Run diagnostics:    ~/.local/bin/ndu doctor");
     }
     Ok(())
 }

@@ -1134,3 +1134,40 @@ fn p11_producer_bounds_projection_replay_and_cleanup_through_daemon() {
     assert!(!path.exists());
     assert!(!runtime.socket().exists());
 }
+
+#[test]
+fn diagnostic_transport_modes_exclude_the_other_scope() {
+    for (flag, other) in [("--lan-only", "tailnet"), ("--tailnet-only", "lan")] {
+        let rt = Runtime::new();
+        let _child = Daemon(
+            rt.command()
+                .args(["--auto", "--persistent", flag])
+                .env("HOME", &rt.0)
+                .env("PATH", &rt.0)
+                .env("XDG_CONFIG_HOME", &rt.0)
+                .spawn()
+                .unwrap(),
+        );
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let out = Command::new(env!("CARGO_BIN_EXE_meshd"))
+                .args(["status", "--json"])
+                .env("HOME", &rt.0)
+                .env("XDG_RUNTIME_DIR", &rt.0)
+                .output()
+                .unwrap();
+            let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
+            if v["scopes"].as_array().is_some_and(|scopes| {
+                scopes.iter().any(|s| {
+                    s["kind"] == other
+                        && s["listening"] == "inactive"
+                        && s["reason"] == "excluded-by-mode"
+                })
+            }) {
+                break;
+            }
+            assert!(Instant::now() < deadline, "{flag}: {v}");
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+}

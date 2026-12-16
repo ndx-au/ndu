@@ -16,3 +16,5 @@ An upgrade can require the new bootstrap to pick the consolidated bundle. Use do
 For a requested public installation use `curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh`. For an existing installation use `ndu doctor`, `ndu check` and, when approved, `ndu update`. Never request GitHub credentials for these steps.
 
 On versions with automatic mesh, explain that normal installation can publish aggregate readings to eligible tailnet peers and that LAN sharing is a separate per-network choice. The installer option `--standalone` persists a user opt-out. The viewer option affects only that invocation. Use `ndu mesh status --json` and `ndu mesh peers --json` to distinguish user policy, broker ownership, routes and fresh observations. Preserve separately managed services.
+
+Explain the firewall advisory when relevant. LAN discovery uses UDP 5353 multicast and telemetry uses TCP 43111 on the reporting host. Check for a pending macOS application prompt or a Linux inbound policy decision. On WSL 2, check the guest network mode and distinguish host from guest reachability. Never change firewall rules as part of installation.

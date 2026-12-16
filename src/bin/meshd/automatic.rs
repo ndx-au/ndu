@@ -66,6 +66,7 @@ impl<T: Send + 'static> Refresh<T> {
 }
 
 pub struct Automatic {
+    only: Option<Transport>,
     seed: Option<String>,
     session: String,
     generation: u64,
@@ -81,8 +82,9 @@ pub struct Automatic {
 }
 
 impl Automatic {
-    pub fn new(session: &str) -> Self {
+    pub fn new(session: &str, only: Option<Transport>) -> Self {
         Self {
+            only,
             seed: seed().ok(),
             session: session.to_owned(),
             generation: 0,
@@ -121,11 +123,15 @@ impl Automatic {
             self.tailnet_reason = "mesh-identity-unavailable";
             return;
         }
-        if let Some(lan) = self.lan_refresh.poll(now, lan::current) {
+        if self.only != Some(Transport::Tailnet)
+            && let Some(lan) = self.lan_refresh.poll(now, lan::current)
+        {
             self.lan = lan;
             self.lan_refresh.schedule(now, true, Duration::from_secs(1));
         }
-        if let Some(status) = self.tailnet_refresh.poll(now, Status::read) {
+        if self.only == Some(Transport::Lan) {
+            self.tailnet_reason = "excluded-by-mode";
+        } else if let Some(status) = self.tailnet_refresh.poll(now, Status::read) {
             self.tailnet_refresh
                 .schedule(now, status.is_ok(), Duration::from_secs(5));
             self.tailnet = match status {
@@ -148,7 +154,9 @@ impl Automatic {
             };
             None
         });
-        if self.lan.is_none() {
+        if self.only == Some(Transport::Tailnet) {
+            self.lan_reason = "excluded-by-mode";
+        } else if self.lan.is_none() {
             self.lan_reason = "lan-unidentified";
         }
         if let Some((key, selection)) = lan_target {

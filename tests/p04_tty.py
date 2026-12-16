@@ -61,6 +61,14 @@ prompt_skills = (b"Install optional NDU agent skills", b"yes")
 def check_handoff(transcript):
     for command in (b"~/.local/bin/ndu doctor", b"~/.local/bin/ops-man tui --fixture demo", b"~/.local/bin/ndu update"):
         assert command in transcript, transcript
+    assert transcript.count(b"Mesh networking") == 1, transcript
+    advisory = transcript.split(b"~/.local/bin/ndu update", 1)[1]
+    for text in (
+        b"Mesh networking", b"TCP 43111", b"UDP 5353", b"LAN discovery (mDNS)",
+        b"firewall may require permission for meshd", b"trusted networks",
+        b"~/.local/bin/ndu mesh status", b"~/.local/bin/ndu doctor",
+    ):
+        assert text in advisory, transcript
 
 
 for flag, unit_expected in (("--quiet", True), ("--binaries-only", False)):
@@ -69,6 +77,8 @@ for flag, unit_expected in (("--quiet", True), ("--binaries-only", False)):
     assert b"[y/N]" not in transcript, transcript
     if flag == "--binaries-only":
         check_handoff(transcript)
+    else:
+        assert b"Mesh networking" not in transcript, transcript
     assert not (other / ".claude/skills/ndu").exists()
     assert (other / ".config/systemd/user/ndu-meshd.service").exists() == unit_expected
 transcript = run(home, [bootstrap], [prompt_path, prompt_skills])

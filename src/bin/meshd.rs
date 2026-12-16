@@ -37,7 +37,10 @@ fn main() -> ExitCode {
         [op] if op == "lan-scope" => {
             println!(
                 "{}",
-                serde_json::json!({"scope": lan::current().map(|lan| lan.key)})
+                match lan::identify() {
+                    Ok(lan) => serde_json::json!({"scope": lan.key}),
+                    Err(reason) => serde_json::json!({"scope": null, "reason": reason}),
+                }
             );
             Ok(())
         }
@@ -72,6 +75,13 @@ fn run(args: &[std::ffi::OsString]) -> io::Result<()> {
     while let Some(flag) = args.next() {
         if flag == "--auto" && !options.auto {
             options.auto = true;
+            continue;
+        } else if (flag == "--lan-only" || flag == "--tailnet-only") && options.only.is_none() {
+            options.only = Some(if flag == "--lan-only" {
+                registry::Transport::Lan
+            } else {
+                registry::Transport::Tailnet
+            });
             continue;
         } else if flag == "--lan" && !options.lan {
             options.lan = true;
@@ -146,6 +156,12 @@ fn run(args: &[std::ffi::OsString]) -> io::Result<()> {
             "mesh discovery requires --listen",
         ));
     }
+    if options.only.is_some() && !options.auto {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "transport isolation requires --auto",
+        ));
+    }
     let explicit = options.fixtures.is_some() || !options.network.is_empty();
     if options.auto && explicit {
         return Err(io::Error::new(
@@ -164,7 +180,7 @@ fn run(args: &[std::ffi::OsString]) -> io::Result<()> {
 fn usage() -> io::Result<()> {
     println!("Usage: meshd <run|enable|disable|status|peers|stop>");
     println!(
-        "       meshd run [--auto] [--persistent] [--listen IFACE=IP:PORT] [--lan] [--tailnet-directory [IFACE=]IP:PORT] [--fixture-dir DIR] [--fixture-interval-ms N] [--resource-cop-ingress PATH]"
+        "       meshd run [--auto [--lan-only|--tailnet-only]] [--persistent] [--listen IFACE=IP:PORT] [--lan] [--tailnet-directory [IFACE=]IP:PORT] [--fixture-dir DIR] [--fixture-interval-ms N] [--resource-cop-ingress PATH]"
     );
     Ok(())
 }

@@ -15,3 +15,5 @@ description: Observe a local host and configured fleet, compare host health, mon
 Specialist skills cover narrower tasks when installed. Their names are `ndu-ops-mon`, `ndu-ops-man`, `ndu-rcop`, `ndu-sleepi`, `ndu-build` and `ndu-install`. This skill can collect and explain the core evidence without requiring all specialists.
 
 Use the [report template](references/report.md) whenever presenting a diagnostic result. For a named target or subset, restrict collection before connecting. Use a matching profile or targeted Ops Man reads. Never poll other hosts simply to filter the output later. With no usable NDU tools, explain which commands were inaccessible and offer installation or PATH repair before attempting any change.
+
+For a requested mesh diagnosis on supported releases, read `ndu mesh status --json` and `ndu mesh peers --json` on approved hosts. Report the selected transport and fresh provider readings separately from discovery. A timeout alone cannot establish firewall filtering. Under WSL 2, distinguish guest NAT from Windows connectivity. Leave sharing and firewall policy unchanged during diagnosis.

@@ -52,7 +52,7 @@ The wire allowlist is exactly the [closed mesh v1 schema](schema/summary.schema.
 | Provider | Allowed fields |
 | --- | --- |
 | Ops Mon | `age_ms`, `cpu_percent`, `memory_available_bytes` |
-| Resource Cop | `age_ms`, `pressure` within the v1 vocabulary |
+| Resource Cop | `age_ms`, `pressure` within the v1 vocabulary or the [pressure extension](telemetry.md#pressure-extension-v2) |
 | Sleepi | `age_ms`, `awake`, `asleep` |
 
 Use a stable opaque UUID peer label per installation and permitted scope.

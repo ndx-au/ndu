@@ -69,6 +69,24 @@ pub fn encode_frame(frame: &Value, scope: &[bool; PROVIDERS.len()]) -> Vec<u8> {
     bytes
 }
 
+// Restrict the public v1 vocabulary without losing unrelated providers.
+pub fn legacy_pressure(bytes: &mut Vec<u8>) {
+    if !bytes.windows(10).any(|s| s == b"\"pressure\"") {
+        return;
+    }
+    let mut frame: Value = serde_json::from_slice(bytes).expect("encoded snapshot");
+    if frame["providers"]["resource-cop"]["pressure"]
+        .as_str()
+        .is_some_and(|band| band != "normal")
+    {
+        frame["providers"]
+            .as_object_mut()
+            .unwrap()
+            .remove("resource-cop");
+        *bytes = format!("{frame}\n").into_bytes();
+    }
+}
+
 impl Sampler {
     pub fn new(fixtures: Option<PathBuf>, interval: Duration) -> io::Result<Self> {
         Ok(Self {

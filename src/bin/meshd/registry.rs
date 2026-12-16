@@ -123,12 +123,23 @@ impl Registry {
         self.peers.keys().filter_map(|peer| self.selected(peer))
     }
 
-    pub fn validate(&self, peer: &str, actual: SocketAddrV4, raw: &[u8]) -> Option<Value> {
+    pub fn validate(
+        &self,
+        peer: &str,
+        actual: SocketAddrV4,
+        raw: &[u8],
+        bands: bool,
+    ) -> Option<Value> {
         let route = self.selected(peer)?;
         if route.endpoint != actual {
             return None;
         }
-        let frame = summary(raw)?;
+        let frame = if bands {
+            ndx_dev_utils::mesh::valid_pressure_v2_summary(raw).then_some(())?;
+            serde_json::from_slice(raw).ok()?
+        } else {
+            summary(raw)?
+        };
         (frame["peer"] == peer).then_some(frame)
     }
 
@@ -206,11 +217,15 @@ mod tests {
         assert_eq!(registry.report().as_array().unwrap().len(), 1);
         assert_eq!(registry.selected(A).unwrap().transport, Transport::Tailnet);
         let valid = include_bytes!("../../../protocol/examples/summary.json");
-        assert!(registry.validate(A, lan.endpoint, valid).is_none());
-        assert!(registry.validate(A, tailnet.endpoint, valid).is_some());
+        assert!(registry.validate(A, lan.endpoint, valid, false).is_none());
         assert!(
             registry
-                .validate(A, tailnet.endpoint, b"{\"version\":2}")
+                .validate(A, tailnet.endpoint, valid, false)
+                .is_some()
+        );
+        assert!(
+            registry
+                .validate(A, tailnet.endpoint, b"{\"version\":2}", false)
                 .is_none()
         );
         let conflicting = Advertisement {

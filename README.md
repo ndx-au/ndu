@@ -13,6 +13,8 @@ The M7 candidate opens local diagnostics in `ops-mon` and switches to a grid whe
 
 **Network default in the candidate.** The broker shares aggregate metrics with eligible tailnet peers automatically. LAN sharing requires a separate decision for each identifiable network. Use `ops-mon --standalone` for one local session or `ndu mesh disable` to opt out persistently. Review [what gets shared](docs/meshd.md) before using the candidate.
 
+**Mesh connectivity.** Telemetry uses TCP 43111. LAN discovery uses multicast DNS on UDP 5353. The installer leaves firewall rules unchanged. If a peer is missing or has no readings, run `ndu mesh status` on both hosts and see [firewall and WSL 2 checks](docs/ndx-dev-utils.md#mesh-connectivity).
+
 ## Install the public alpha
 
 Run from any directory as your normal user on Linux, WSL 2 or macOS (x86-64 or ARM64). You need curl, a POSIX shell and a SHA-256 utility. No GitHub login, Python, compiler or root access is required.

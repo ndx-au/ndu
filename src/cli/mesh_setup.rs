@@ -233,6 +233,18 @@ pub fn report() -> Result<Value, String> {
         .is_some_and(|scope| !saved.contains_key(scope))
     {
         "Run ndu mesh lan allow to share metrics on this LAN."
+    } else if result["peers"].as_array().is_some_and(|peers| {
+        peers
+            .iter()
+            .any(|p| p["discovery"] == "candidate" && p["telemetry"]["state"] == "unavailable")
+    }) {
+        "Peer discovered without usable readings. Check the peer's provider and TCP 43111 reachability. A firewall may need to allow meshd."
+    } else if result["scopes"]
+        .as_array()
+        .is_some_and(|scopes| scopes.iter().any(|s| s["reason"] == "lan-unidentified"))
+        && result["peers"].as_array().is_some_and(Vec::is_empty)
+    {
+        "LAN unavailable. Run meshd lan-scope to check the default route and gateway identification."
     } else if result["peers"].as_array().is_some_and(Vec::is_empty) {
         "Open Ops Mon on another NDU machine in an eligible discovery scope."
     } else {

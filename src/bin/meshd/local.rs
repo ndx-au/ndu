@@ -266,6 +266,7 @@ pub struct Options {
     pub interval: Duration,
     pub persistent: bool,
     pub auto: bool,
+    pub only: Option<super::registry::Transport>,
     pub network: Vec<Selection>,
     pub lan: bool,
     pub tailnet: Option<(Option<String>, std::net::SocketAddrV4)>,
@@ -279,6 +280,7 @@ impl Default for Options {
             interval: Duration::from_secs(5),
             persistent: false,
             auto: false,
+            only: None,
             network: Vec::new(),
             lan: false,
             tailnet: None,
@@ -287,6 +289,7 @@ impl Default for Options {
 }
 
 struct Subscription {
+    bands: bool,
     id: String,
     scope: [bool; PROVIDERS.len()],
     sequence: Option<u64>,
@@ -451,6 +454,7 @@ impl Client {
                 ]
                 .map(|key| all || allowed[key] == "supported");
                 self.subscription = Some(Subscription {
+                    bands: all,
                     id: id.into(),
                     scope,
                     sequence: None,
@@ -527,7 +531,10 @@ impl Client {
         {
             return Ok(true);
         }
-        let bytes = snapshot.encode(&subscription.scope);
+        let mut bytes = snapshot.encode(&subscription.scope);
+        if !subscription.bands {
+            super::sampler::legacy_pressure(&mut bytes);
+        }
         subscription.sequence = Some(snapshot.sequence());
         self.respond(bytes, now);
         if !self.write(now)? {
@@ -572,7 +579,10 @@ impl Client {
         if !output_drained(self.stream.get_ref())? {
             return Ok(true);
         }
-        let bytes = encode_frame(frame, &subscription.scope);
+        let mut bytes = encode_frame(frame, &subscription.scope);
+        if !subscription.bands {
+            super::sampler::legacy_pressure(&mut bytes);
+        }
         self.respond(bytes, now);
         self.output.as_mut().expect("response").remote = Some((peer.into(), session.into()));
         if !self.write(now)? {
@@ -672,7 +682,7 @@ pub fn serve(options: Options) -> io::Result<()> {
     let mut clients: Vec<Client> = Vec::new();
     let mut sampler = Sampler::new(options.fixtures, options.interval)?;
     let mut network = if options.auto {
-        Some(Network::automatic(sampler.identity()))
+        Some(Network::automatic(sampler.identity(), options.only))
     } else if options.network.is_empty() {
         None
     } else {
@@ -822,6 +832,7 @@ mod owner_tests {
         let mut peer = BufReader::new(peer);
         let mut client = Client::new(stream, None).unwrap();
         client.subscription = Some(Subscription {
+            bands: false,
             id: "test".into(),
             scope: [true, false, false],
             sequence: None,

@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "policy": [
+    {"id":"validated-tailnet","input":{"route":"validated","interface":"tailnet","access":true},"expected":{"broker":true,"creates_socket":true,"tailnet":"publish","lan":"off"}},
+    {"id":"reuse-existing-broker","input":{"existing_broker":true},"expected":{"broker":true,"creates_socket":false,"tailnet":"off","lan":"off"}},
+    {"id":"unvalidated-tailnet","input":{"route":"candidate","interface":"tailnet","access":true},"expected":{"broker":true,"creates_socket":true,"tailnet":"probe","lan":"off"},"bad":{"tailnet":"publish"}},
+    {"id":"wrong-interface","input":{"route":"validated","interface":"lan","access":true},"expected":{"broker":true,"creates_socket":true,"tailnet":"off","lan":"off"},"bad":{"tailnet":"publish"}},
+    {"id":"access-denied","input":{"route":"validated","interface":"tailnet","access":false},"expected":{"broker":true,"creates_socket":true,"tailnet":"off","lan":"off"}},
+    {"id":"approved-lan","input":{"network":"A","decisions":{"A":"allow"}},"expected":{"broker":true,"creates_socket":true,"tailnet":"off","lan":"publish"}},
+    {"id":"refused-lan","input":{"network":"A","decisions":{"A":"deny"},"interactive":true},"expected":{"broker":true,"creates_socket":true,"tailnet":"off","lan":"off"}},
+    {"id":"stale-scope-consent","input":{"network":"B","decisions":{"A":"allow"},"interactive":true},"expected":{"broker":true,"creates_socket":true,"tailnet":"off","lan":"ask"},"bad":{"lan":"publish"}},
+    {"id":"unidentifiable-lan","input":{"network":null,"decisions":{"A":"allow"},"interactive":true},"expected":{"broker":true,"creates_socket":true,"tailnet":"off","lan":"off"}},
+    {"id":"headless-unknown-lan","input":{"network":"B","decisions":{"A":"allow"}},"expected":{"broker":true,"creates_socket":true,"tailnet":"off","lan":"off"}},
+    {"id":"withdrawn-lan","input":{"network":"A","decisions":{"A":"deny"},"route":"validated","interface":"tailnet","access":true},"expected":{"broker":true,"creates_socket":true,"tailnet":"publish","lan":"off"}},
+    {"id":"disabled-invocation-writes-socket","input":{"disabled":true,"route":"validated","interface":"tailnet","access":true},"expected":{"broker":false,"creates_socket":false,"tailnet":"off","lan":"off"},"bad":{"creates_socket":true}},
+    {"id":"administratively-disabled","input":{"admin_disabled":true,"network":"A","decisions":{"A":"allow"}},"expected":{"broker":false,"creates_socket":false,"tailnet":"off","lan":"off"}},
+    {"id":"standalone","input":{"standalone":true,"network":"A","decisions":{"A":"allow"}},"expected":{"broker":false,"creates_socket":false,"tailnet":"off","lan":"off"}}
+  ],
+  "status": [
+    {"id":"warming", "input":{"warming":true},"expected":{"state":"warming"}},
+    {"id":"empty-provider","input":{"provider":{"age_ms":0}},"expected":{"state":"unavailable"},"bad":{"value":0}},
+    {"id":"measured-zero","input":{"provider":{"age_ms":15000,"cpu_percent":0}},"expected":{"state":"reporting","age_ms":15000,"value":0}},
+    {"id":"stale-zero","input":{"provider":{"age_ms":15001,"cpu_percent":0}},"expected":{"state":"stale","age_ms":15001,"value":0}},
+    {"id":"expired","input":{"provider":{"age_ms":60001,"cpu_percent":0}},"expected":{"state":"unavailable"}}
+  ],
+  "projection": [
+    {
+      "id":"private-fields-omitted",
+      "input":{"ops-mon":{"age_ms":20,"cpu_percent":0,"hostname":"private","pid":7,"path":"private","argv":["private"],"address":"private","config":"private","token":"private","username":"private","service":"private","incident":"private","command":"private"},"ops-man":{"events":[]}},
+      "expected":{"ops-mon":{"age_ms":20,"cpu_percent":0}},
+      "bad":{"ops-mon":{"age_ms":20,"cpu_percent":0,"hostname":"private"}}
+    }
+  ],
+  "ownership": [
+    {"id":"managed-linux","input":{"manager":"systemd","leases":0},"expected":{"owner":"managed","brokers":1,"socket":true}},
+    {"id":"managed-macos","input":{"manager":"launchd","leases":0},"expected":{"owner":"managed","brokers":1,"socket":true}},
+    {"id":"two-concurrent-clients","input":{"leases":2},"expected":{"owner":"ephemeral","brokers":1,"socket":true},"bad":{"brokers":2}},
+    {"id":"first-owner-leaves","input":{"leases":1},"expected":{"owner":"ephemeral","brokers":1,"socket":true},"bad":{"brokers":0,"socket":false}},
+    {"id":"last-owner-teardown","input":{"leases":0},"expected":{"owner":"none","brokers":0,"socket":false},"bad":{"brokers":1,"socket":true}},
+    {"id":"edited-unit-survives","input":{"existing":"external","leases":0},"expected":{"owner":"external","brokers":1,"socket":true}},
+    {"id":"disable-managed","input":{"manager":"systemd","disabled":true,"leases":2},"expected":{"owner":"none","brokers":0,"socket":false}},
+    {"id":"disable-external","input":{"existing":"external","disabled":true,"leases":0},"expected":{"owner":"external","brokers":1,"socket":true}}
+  ]
+}

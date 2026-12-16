@@ -10,3 +10,5 @@ These are simulated operator sessions using real terminal applications. They mea
 | [Can I trust this service state?](suite-trial.md) | An offline idle check described a service as active when its operator endpoint was unreachable. | Label the evidence source and separate reachability from idle decisions. |
 
 The [performance checks](../../ops-mon/docs/performance.md) and [terminal checks](../../ops-mon/docs/clients.md) cover cost, key response and navigation. Repeat these task trials separately using the [project skill](../../.agents/skills/ndu-ux-trial/SKILL.md). Give a fresh evaluator the task before showing them this index.
+
+The [M7 baseline](m7-baseline.md) replays the pinned alpha.6 release through its public commands with isolated homes, PTY captures and loopback controls.

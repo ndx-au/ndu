@@ -71,6 +71,8 @@ ops-man events --fixture demo --samples 2 --json
 ops-man --mesh --fixture demo --json
 ```
 
+The mesh demo includes a peer without measurements, so it reports a partial outcome and exits with code 3.
+
 All `--json` invocations write exactly one versioned JSON object to stdout (including on handled errors) and keep human diagnostics off stdout. Use the [v1 contract and measured compatibility matrix](docs/contracts.md) and the [Ops Man wiki](https://github.com/ndx-au/ops-man/wiki). Check the exit code and each source before making a decision. Missing data stays missing. History can explain a prior stall but cannot grant admission. Resource Cop daemon queries are disabled because they can alter expired leases. Sleepi may report a queued request as starting. The providers retain their own policies and interfaces.
 
 ## Incident review

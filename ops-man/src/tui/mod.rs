@@ -607,7 +607,11 @@ impl App {
         let summary = &self.report.data["summary"];
         let status = self.report.data["broker_status"]
             .as_str()
-            .unwrap_or("Broker connecting");
+            .unwrap_or(if self.fixture.is_some() {
+                "Fixture replay"
+            } else {
+                "Broker connecting"
+            });
         let discovered = summary["total"].as_u64().unwrap_or(0);
         if status == "Broker running" && discovered == 0 {
             return "Waiting for live peers".into();

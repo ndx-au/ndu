@@ -583,7 +583,8 @@ impl App {
                     .errors
                     .first()
                     .map(|e| e.message.as_str())
-                    .unwrap_or("Waiting for live peers");
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| self.fleet_summary());
                 d.line(f, panel, 0, &format!(" {msg}"), d.color(AMBER));
             } else {
                 let height = panel.height.saturating_sub(1) as usize;

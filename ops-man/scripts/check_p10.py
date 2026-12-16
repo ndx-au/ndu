@@ -82,7 +82,7 @@ def check_cli_alignment(scratch):
     # Bare --json and --mesh --fixture demo --json must emit exactly one valid JSON object.
     for args, expected_code in (
         (["--json"], 0),
-        (["--mesh", "--fixture", "demo", "--json"], 0),
+        (["--mesh", "--fixture", "demo", "--json"], 3),
         (["--bogus-flag", "--json"], 2),
         (["services", "--id", "--json"], 2),
         (["bogus", "--json"], 2),
@@ -188,7 +188,7 @@ def check_docs_and_examples(scratch):
         (["status", "--fixture", "demo", "--json"], {0}),
         (["services", "--fixture", "demo", "--id", "indexer", "--json"], {0}),
         (["events", "--fixture", "demo", "--samples", "2", "--json"], {0}),
-        (["--mesh", "--fixture", "demo", "--json"], {0}),
+        (["--mesh", "--fixture", "demo", "--json"], {3}),
         (["status", "--fixture", "partial", "--json"], {3}),
     ):
         res = run_raw(args, scratch, timeout=15)

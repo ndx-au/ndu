@@ -39,16 +39,19 @@ For [remote inspection](remote.md) use **[** and **]** to switch between explici
 
 ## Live NDU mesh viewer
 
-Start the NDU mesh daemon separately. For a read-only summary, run
+For a read-only summary from a running NDU mesh daemon, run
 `ops-man --mesh --json`. For the floor view, press **f** in the normal TUI or run `ops-man tui --mesh`.
+The TUI can start a `meshd` executable installed alongside `ops-man`.
 The local dashboard stays available while the broker starts or reconnects. The
 Fleet view shows how many peer identities the console has seen, which peers have
 fresh measured fields, and which peers are stale. It accepts the broker's
 read-only summary subscription. Use `--standalone` to skip broker acquisition.
 Fixture, archive replay and configured SSH sessions have their own explicit
 sources. Inspect broker policy and ownership with `ndu mesh status`.
-Both use the owner-scoped observer socket at `$XDG_RUNTIME_DIR/ndu/meshd.sock`,
-or the absolute socket path in `NDU_MESHD_SOCKET`. Connect to the observer
+Both use the owner-scoped observer socket at `$XDG_RUNTIME_DIR/ndu/meshd.sock`.
+When `XDG_RUNTIME_DIR` is unset or empty, the runtime directory is
+`$HOME/.local/state/ndu/run`. Setting an absolute socket path in
+`NDU_MESHD_SOCKET` connects to that socket without starting a broker. Connect to the observer
 socket when using a daemon configured with a separate Resource Cop ingress.
 The observer subscription closes when the CLI returns or the TUI exits.
 

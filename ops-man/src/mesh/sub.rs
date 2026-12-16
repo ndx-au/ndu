@@ -8,7 +8,9 @@ use std::{
     io::{self, BufRead, BufReader, Read, Write},
     os::fd::AsRawFd,
     os::unix::net::UnixStream,
+    os::unix::process::CommandExt,
     path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -429,7 +431,7 @@ impl MeshSubscriber {
 
         let worker = thread::spawn(move || {
             let mut attempt = 0u32;
-            let mut child: Option<std::process::Child> = None;
+            let mut child: Option<Child> = None;
             while !stop_bg.load(Ordering::Relaxed) {
                 if mesh_disabled() {
                     slot_bg.take();
@@ -504,13 +506,15 @@ impl MeshSubscriber {
                     Err(SubscriptionState::Missing(_))
                         if start_broker && child.is_none() && !mesh_disabled() =>
                     {
-                        use std::process::{Command, Stdio};
-                        let result = Command::new("meshd")
-                            .args(["run", "--auto"])
-                            .stdin(Stdio::null())
-                            .stdout(Stdio::null())
-                            .stderr(Stdio::null())
-                            .spawn();
+                        let result = env::current_exe().and_then(|executable| {
+                            Command::new(executable.with_file_name("meshd"))
+                                .args(["run", "--auto"])
+                                .stdin(Stdio::null())
+                                .stdout(Stdio::null())
+                                .stderr(Stdio::null())
+                                .process_group(0)
+                                .spawn()
+                        });
                         if let Ok(mut state) = state_bg.lock() {
                             *state = match result {
                                 Ok(process) => {

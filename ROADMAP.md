@@ -330,3 +330,47 @@ Use the local machine and configured remote targets by default. Keep mesh opt-in
 - [P17-S01](https://github.com/ndx-au/ndu/issues/137) · Exercise user requests against the integrated candidate, including missing tools, measured zero, remote failure, resource pressure and a healthy host. Verify no unintended changes, actionable commands, and conditional advice. Requires P13–P16.
 
 - [P17-S02](https://github.com/ndx-au/ndu/issues/138) · Record field results for Linux, macOS and WSL, mixed versions, constrained remote connectivity and exercised harness discovery. Preserve any outstanding conditions without treating fixtures as field results. Requires P17-S01.
+
+## M6 · Public distribution
+
+Start from M5 skills. Live field trials remain independently tracked. Release only after integrated checks pass.
+
+## P18 · Public release contract
+
+- [P18-S01](https://github.com/ndx-au/ndu/issues/139) · Publish the consolidated native toolset from ndx-au/ndu with versioned channel selection, pinned Ed25519 verification and checksums. Reject incomplete or unsigned public releases.
+
+## P19 · Anonymous bootstrap
+
+- [P19-S01](https://github.com/ndx-au/ndu/issues/140) · Use curl and sh without GitHub access credentials, membership, Python or Cargo. Test a clean directory and digest failure before execution.
+
+## P20 · Unified command interface
+
+- [P20-S01](https://github.com/ndx-au/ndu/issues/141) · Exercise ndu lifecycle commands and JSON diagnostics. Keep the established ndx-dev-utils flags and remote build interface operational.
+
+## P21 · Update and recovery
+
+- [P21-S01](https://github.com/ndx-au/ndu/issues/142) · Verify unchanged downloads, partial failures, legacy upgrades, data preservation, offline rollback and confirmed removal.
+
+## P22 · Service setup
+
+- [P22-S01](https://github.com/ndx-au/ndu/issues/143) · Keep mesh and enforcement opt-in. Diagnose absent managers, explain missing Sleepi config and test binaries-only installation.
+
+## P23 · Harness coexistence
+
+- [P23-S01](https://github.com/ndx-au/ndu/issues/144) · Offer skills interactively, honour noninteractive mode and preserve edited or federated skills through refresh and uninstall.
+
+## P24 · Public guidance
+
+- [P24-S01](https://github.com/ndx-au/ndu/issues/145) · Align project manuals, README, wiki and agent skills with anonymous distribution. Include security reporting, contribution and release guidance.
+
+## P25 · Release qualification
+
+- [P25-S01](https://github.com/ndx-au/ndu/issues/146) · Build all four targets from one verified source. Check signed manifests, failed downloads and missing assets before promotion.
+
+## P26 · Public alpha.5
+
+- [P26-S01](https://github.com/ndx-au/ndu/issues/147) · Publish a prerelease, verify staged downloads and update the public catalogue. Test actual anonymous install and update.
+
+## P27 · Website and external trials
+
+- [P27-S01](https://github.com/ndx-au/ndu/issues/148) · Qualify the website mirror through reviewed deployment and record real macOS, WSL and constrained-link outcomes separately.

@@ -10,25 +10,17 @@ A build is waiting for capacity. A service is waking up. The host looks busy. Op
 
 The macOS alpha is read-only. Service controls require Linux.
 
-Signed in to GitHub CLI as an active **ndx-au** member? Install all four tools from any directory on Linux, WSL 2 or macOS.
+
+Run from any directory as your normal user on Linux, WSL 2 or macOS (x86-64 or ARM64). You need curl, a POSIX shell and a SHA-256 utility. No GitHub login, Python, compiler or root access is required.
 
 ```sh
-curl -fsSL https://ndx.au/ndx-dev-utils | sh
+curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh
 ```
 
-For development use the [NDU GitHub source](https://github.com/ndx-au/ndu#development). The website tracks published releases.
+The bootstrap verifies the native installer. The installer checks the signed release manifest and executable hashes before activation. To inspect the script first, read [install.sh](https://github.com/ndx-au/ndu/blob/main/install.sh). For binaries only, replace `| sh` with `| sh -s -- --no-services`. Add `$HOME/.local/bin` to PATH if necessary.
 
-If the website endpoint is unavailable, use the identical release copy.
+Use `ndu doctor` to check the installation. [Suite guide](../docs/ndx-dev-utils.md)
 
-```sh
-curl -fsSL https://github.com/ndx-au/sleepi/releases/download/v0.1.0-alpha.3/ndx-dev-utils.sh | sh
-```
-
-[ndx-dev-utils](https://github.com/ndx-au/ndu/blob/main/docs/ndx-dev-utils.md) checks membership and repository access before installing into `~/.local/bin`. Requires Python 3.11+ with venv and pip or uv. Resource Cop starts in observation mode. Review Sleepi's boot policies first because it can start or stop configured workloads. For binaries only, end the command with `| sh -s -- --no-services` instead of `| sh`.
-
-Existing commands? Answer `y` to back them up and replace them. Press Enter to cancel. To approve replacement in advance, use `curl -fsSL https://ndx.au/ndx-dev-utils | sh -s -- --replace`.
-
-Run `~/.local/bin/ndx-dev-utils --quiet` to refresh silently. Run `~/.local/bin/ndx-dev-utils -rm` to uninstall with confirmation. The standalone instructions below remain available.
 
 ## One host, two independent tools
 

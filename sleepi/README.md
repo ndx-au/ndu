@@ -6,22 +6,16 @@ Sleepi runs in the foreground and reads declarative JSON. It works without Docke
 
 ## Install for the current user
 
-Download the executable for your operating system and architecture from the
-[alpha releases](https://github.com/ndx-au/sleepi/releases). Linux uses
-`sleepi-linux-x86_64` or `sleepi-linux-aarch64`. macOS uses
-`sleepi-darwin-x86_64` or `sleepi-darwin-aarch64`. Verify the executable
-against the release's `SHA256SUMS` before running it.
+
+Run from any directory as your normal user on Linux, WSL 2 or macOS (x86-64 or ARM64). You need curl, a POSIX shell and a SHA-256 utility. No GitHub login, Python, compiler or root access is required.
 
 ```sh
-install -d "$HOME/.local/bin"
-install -m 0755 ./sleepi-linux-x86_64 "$HOME/.local/bin/sleepi"
-"$HOME/.local/bin/sleepi" init
+curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh
 ```
 
-Use the example filename that matches your machine. Add `$HOME/.local/bin`
-to your `PATH` for bare `sleepi` commands. The executable ships with a
-Python-free demo. The external lifecycle commands defined by an existing
-configuration may have their own runtime dependencies.
+The bootstrap verifies the native installer. The installer checks the signed release manifest and executable hashes before activation. To inspect the script first, read [install.sh](https://github.com/ndx-au/ndu/blob/main/install.sh). For binaries only, replace `| sh` with `| sh -s -- --no-services`. Add `$HOME/.local/bin` to PATH if necessary.
+
+Use `ndu doctor` to check the installation. [Suite guide](../docs/ndx-dev-utils.md)
 
 When upgrading a Python alpha, follow the
 [migration and rollback guide](docs/native-alpha-migration.md) before

@@ -1,56 +1,56 @@
-# ndx-dev-utils
+# NDU installation and recovery
 
-[Suite manuals and release links](operator-manuals.md)
+## Install the public alpha
 
-One user install for Resource Cop, Sleepi, Ops Man and Ops Mon. The installer and its [source](../scripts/ndx-dev-utils) live in NDU. The published alpha.3 bootstrap still fetches its pinned copy from Ops Man. Each project publishes its own GitHub Release assets. The terminal banner adapts the [NDX logo](https://ndx.au/NDX-logo-white.svg).
-
-## Before installing
-
-Use an ordinary user account with GitHub CLI access to all four ndx-au repositories. Run `gh auth login --hostname github.com` if necessary. Install Python 3.11+ with venv and pip or use Python 3.11+ with uv. Sleepi dependencies come from your configured Python package index.
-
-Review `~/.sleepi/config.json` before installing. Starting Sleepi applies its boot policies and may start or stop configured workloads. Add `--no-services` to **each** install or refresh command for binaries only.
-
-Run from any directory with an active ndx-au membership.
+Run from any directory as your normal user on Linux, WSL 2 or macOS (x86-64 or ARM64). You need curl, a POSIX shell and a SHA-256 utility. No GitHub login, Python, compiler or root access is required.
 
 ```sh
-curl -fsSL https://ndx.au/ndx-dev-utils | sh
+curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh
 ```
 
-If the website endpoint is unavailable, use the identical release copy.
+The bootstrap verifies the native installer. The installer checks the signed release manifest and executable hashes before activation. To inspect the script first, read [install.sh](https://github.com/ndx-au/ndu/blob/main/install.sh). For binaries only, replace `| sh` with `| sh -s -- --no-services`. Add `$HOME/.local/bin` to PATH if necessary.
+
+## First run and maintenance
 
 ```sh
-curl -fsSL https://github.com/ndx-au/sleepi/releases/download/v0.1.0-alpha.3/ndx-dev-utils.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+ndu doctor
+ndu status
+ops-man tui
+ops-mon
+ndu check
+ndu update --quiet
 ```
 
-The public [bootstrap](https://github.com/ndx-au/sleepi/releases/tag/v0.1.0-alpha.3) checks GitHub login, membership and repository access, then downloads the private installer into a temporary directory, verifies its pinned SHA-256 and cleans up. The current directory stays untouched. If membership cannot be verified, check the active account and run `gh auth refresh -h github.com -s read:org` if necessary. For binaries only, replace `| sh` with `| sh -s -- --no-services`. Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile if needed.
+Use `ndu rollback` to restore the previous installation offline or `ndu uninstall` to remove the suite with confirmation. If you have an older private alpha, run the public bootstrap once to migrate. Keep your Sleepi configuration. Use `sleepi init` only when setting up a new configuration and review it before enabling services.
 
-## What gets installed
+## Monitor several hosts
 
-For the current native alpha, use the GitHub bootstrap in the repository README. The installer checks release visibility for each project, selects compatible native executables by host and records each component’s actual tag and SHA-256. Sleepi alpha.4 is a Rust binary on Linux and macOS, including the Linux binary on WSL 2. The older website and release bootstrap links above describe the historical alpha.3 release.
+Save a profile as `~/.config/ndu/hosts.json` (or under `$XDG_CONFIG_HOME/ndu`). Replace the example alias with an existing trusted SSH target.
 
-### Release publishers and v0.1.0-alpha.3 pins
+```json
+{"version":1,"hosts":[{"id":"local","local":true},{"id":"worker","ssh":"worker"}]}
+```
 
-`ndx-au/ndu` holds the installer source and is not yet the `v0.1.0-alpha.3` installer publisher (moving installer publication to NDU is P01). The four tool repositories publish the `v0.1.0-alpha.3` release assets for `<host>` in `linux-x86_64`, `linux-aarch64`, `darwin-x86_64`, and `darwin-aarch64`:
+Run `ops-mon --sample-all` to collect one report. Local collection works without a profile. SSH targets need noninteractive authentication. Mesh stays off unless explicitly enabled.
 
-- `ndx-au/resource-cop`: `rcop-<host>`, `resource-copd-<host>`, `resource-cop-ui-<host>`, and `resource-cop-tray-<host>`.
-- `ndx-au/sleepi`: one `sleepi-*-py3-none-any.whl` and the historical bootstrap asset `ndx-dev-utils.sh` on tag `v0.1.0-alpha.3`.
-- `ndx-au/ops-mon`: `ops-mon-<host>`.
-- `ndx-au/ops-man`: `ops-man-<host>` and the private installer asset `ndx-dev-utils` on tag `v0.1.0-alpha.3` (SHA-256 `f46cc7855689996a322039de7cca695aaca3be40548df81afce0000012e98c60`).
+## Ask your agent
 
-The commands in `~/.local/bin` use a shared `current` link under `~/.local/share/ndx-dev-utils`. Updates switch that link after staging succeeds. Previous versions remain until uninstall. For unmanaged files or links, answer `y` to back up and replace them, or press Enter to cancel. Quiet or noninteractive installs require explicit approval with `--replace`. For the web installer use `curl -fsSL https://ndx.au/ndx-dev-utils | sh -s -- --replace`. Backups stay in a hidden directory under `~/.local/bin` until removal.
+Run `ndu skills install` and reload your harness. Ask `$ndu why is my machine slow?` for a report based on available measurements. An illustrative result might read:
 
-| Command | Purpose |
-| --- | --- |
-| `rcop` or `resource-cop` | Resource Cop CLI |
-| `resource-copd`, `resource-cop-ui`, `resource-cop-tray` | Observation daemon and optional desktop tools |
-| `sleepi` | Service proxy, dashboard and CLI |
-| `ops-man tui --fixture demo` | Explore the operations console offline |
-| `ops-mon` | View local host telemetry |
-| `ndx-dev-utils` | Refresh or remove the suite |
+> Two hosts responded. The workstation reported sustained I/O pressure and deferred a build. The worker reported no pressure. Check recent incidents with `rcop incidents --history --last 10 --json` before starting another local build.
+
+See [installation and service setup](https://github.com/ndx-au/ndu/blob/main/docs/ndx-dev-utils.md) and the [operator wiki](https://github.com/ndx-au/ndu/wiki). This is alpha software. Back up configuration before changing service settings. Live macOS and WSL qualification is ongoing.
+
+## Release selection and recovery
+
+The default channel is alpha. Only published channels can be selected. Use `ndu update --channel alpha` or `ndu install --version v0.1.0-alpha.5`. Repository access and credentials are unnecessary. A missing channel, bad signature or incomplete release should be investigated before retrying. Never bypass verification.
+
+Existing unmanaged commands require confirmation. The noninteractive replacement option is `sh -s -- --replace` after the pipe. Keep the printed backup location. The historical `ndx-dev-utils` command and its flags remain available. For optional unattended checks schedule `ndu update --quiet` under your own account.
 
 ## Services
 
-After activation the installer sets up user systemd units on Linux and WSL 2 or LaunchAgents in a macOS GUI login. No root access is required. Resource Cop runs with `--disable-governor`. Sleepi requires a valid, nonempty [configuration](https://github.com/ndx-au/sleepi/blob/main/docs/configuration.md). If absent, create it and rerun the installer when ready. No demo service is started. Dashboards, UI and tray run on demand.
+After activation the installer sets up user systemd units on Linux and WSL 2 or LaunchAgents in a macOS GUI login. No root access is required. Resource Cop runs with `--disable-governor`. Sleepi requires a valid, nonempty [configuration](https://github.com/ndx-au/ndu/blob/main/sleepi/docs/configuration.md). If absent, create it and rerun the installer when ready. No demo service is started. Dashboards, UI and tray run on demand.
 
 The Linux units are `ndx-resource-copd.service` and `ndx-sleepi.service`. On macOS look for `au.ndx.dev-utils.resource-copd` and `au.ndx.dev-utils.sleepi`. The installer skips existing unmanaged definitions and checks for running daemons. Run from a logged-in user session. Without a user manager, start `resource-copd --disable-governor` and configured `sleepi` manually. Service setup errors leave the installed binaries in place. Correct the reported problem and rerun.
 
@@ -67,7 +67,7 @@ Refresh includes the installer itself. A version change or forced reinstall can 
 
 ## Alpha coverage
 
-Native builds target x86_64 and Arm64. Use a glibc Linux environment such as Ubuntu 22.04 on Intel/AMD or 24.04 on Arm, including inside WSL 2. Install a recent Python separately when needed. Desktop tools need a graphical session. The macOS builds use macOS 15 runners and have no Apple notarization. Ops Man controls require Linux. Ops Mon omits local network and PSI metrics on macOS and collects remote telemetry from Linux. Live macOS service operation, WSL 2 and production readiness remain to be qualified.
+Native builds target x86_64 and Arm64. Use a glibc Linux environment such as Ubuntu 22.04 on Intel/AMD or 24.04 on Arm, including inside WSL 2.  Desktop tools need a graphical session. The macOS builds use macOS 15 runners and have no Apple notarization. Ops Man controls require Linux. Ops Mon omits local network and PSI metrics on macOS and collects remote telemetry from Linux. Live macOS service operation, WSL 2 and production readiness remain to be qualified.
 
 ## Optional agent skills
 

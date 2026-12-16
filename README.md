@@ -1,27 +1,53 @@
-# ndu
+# NDU · NDX Developer Utilities
 
-NDX Dev Utilities — coordinating surface for NDX ops/dev utilities, including **resource-cop**, **sleepi**, **ops-man**, and **ops-mon**.
+Find out why a workstation is slowing down, decide where to run a build and monitor a fleet from a terminal or coding agent.
 
-This repository follows the NDX delivery workflow: phased roadmap, issue-backed workslices, independent phase-exit verification, and append-only session history ([`dotProgress`](.progress/README.md)).
+- [Resource Cop](resource-cop/) records pressure incidents and helps pace workloads.
+- [Sleepi](sleepi/) lets idle HTTP services sleep and wake on demand.
+- [Ops Man](ops-man/) brings service status and incident investigation into one console.
+- [Ops Mon](ops-mon/) displays local and remote telemetry in a grid or slideshow.
 
-## Development
+## Install the public alpha
 
-Use the installer source from GitHub. While NDU is private, GitHub CLI supplies authentication. Run as a normal user with GitHub CLI and a supported Linux, WSL 2 or macOS target.
+Run from any directory as your normal user on Linux, WSL 2 or macOS (x86-64 or ARM64). You need curl, a POSIX shell and a SHA-256 utility. No GitHub login, Python, compiler or root access is required.
 
 ```sh
-gh api --hostname github.com -H 'Accept: application/vnd.github.raw+json' 'repos/ndx-au/ndu/contents/install.sh?ref=main' | sh
+curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh
 ```
 
-The installer checks active ndx-au membership and verifies GitHub’s SHA-256 digest for each downloaded executable. Pass `--no-services` with `sh -s -- --no-services` to install binaries alone. On supported systems the default installer and Sleepi are both native Rust executables. The optional Python installer fallback requires Python 3.11+ but also installs the same Rust Sleepi executable. No Sleepi wheel, virtual environment or pip dependency is needed.
+The bootstrap verifies the native installer. The installer checks the signed release manifest and executable hashes before activation. To inspect the script first, read [install.sh](https://github.com/ndx-au/ndu/blob/main/install.sh). For binaries only, replace `| sh` with `| sh -s -- --no-services`. Add `$HOME/.local/bin` to PATH if necessary.
 
-An upgrade keeps the preceding suite files for `ndx-dev-utils --rollback`. Sleepi’s configuration and application state remain in their existing locations. Review Sleepi’s native migration and rollback notes before restarting a configured service.
+## First run and maintenance
 
-## Distribution
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+ndu doctor
+ndu status
+ops-man tui
+ops-mon
+ndu check
+ndu update --quiet
+```
 
-[Released installer](docs/ndx-dev-utils.md) · [Suite manuals](docs/operator-manuals.md) · [Product requirements](PRD.md) · [Suite contract](protocol/README.md) · [Neon wiki assignment](docs/neon.md) · [Agent handoff](docs/full-auto.md)
-[Remote Rust builds in NDU candidates](docs/build-client.md)
+Use `ndu rollback` to restore the previous installation offline or `ndu uninstall` to remove the suite with confirmation. If you have an older private alpha, run the public bootstrap once to migrate. Keep your Sleepi configuration. Use `sleepi init` only when setting up a new configuration and review it before enabling services.
 
-The website publishes a reviewed copy of `install.sh` at release time. Alpha.3 remains available from the original publishers. NDU now owns future installer work. The native Rust installer and mesh daemon ship from this repository. Applications keep working independently.
+## Monitor several hosts
+
+Save a profile as `~/.config/ndu/hosts.json` (or under `$XDG_CONFIG_HOME/ndu`). Replace the example alias with an existing trusted SSH target.
+
+```json
+{"version":1,"hosts":[{"id":"local","local":true},{"id":"worker","ssh":"worker"}]}
+```
+
+Run `ops-mon --sample-all` to collect one report. Local collection works without a profile. SSH targets need noninteractive authentication. Mesh stays off unless explicitly enabled.
+
+## Ask your agent
+
+Run `ndu skills install` and reload your harness. Ask `$ndu why is my machine slow?` for a report based on available measurements. An illustrative result might read:
+
+> Two hosts responded. The workstation reported sustained I/O pressure and deferred a build. The worker reported no pressure. Check recent incidents with `rcop incidents --history --last 10 --json` before starting another local build.
+
+See [installation and service setup](https://github.com/ndx-au/ndu/blob/main/docs/ndx-dev-utils.md) and the [operator wiki](https://github.com/ndx-au/ndu/wiki). This is alpha software. Back up configuration before changing service settings. Live macOS and WSL qualification is ongoing.
 
 ## Developing the workspace
 
@@ -60,3 +86,7 @@ The checkout exposes the same skills under `.agents/skills` and `.claude/skills`
 ## Attribution
 
 The bundled dotProgress specification and optional agent integration come from upstream revision `64c6d08`. Its MIT notice covers those materials. [Progress specification](.progress/README.md) · [Upstream](https://github.com/ndx-au/dotProgress) · [License](.progress/LICENSE)
+
+## Project
+
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changes](CHANGELOG.md) · [MIT license](LICENSE)

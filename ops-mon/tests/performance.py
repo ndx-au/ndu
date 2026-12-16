@@ -75,7 +75,7 @@ def run(binary, root, seconds, keys):
     try:
         first = read_until(launched + 2, lambda t: "GRID 1/8" in t and "WAIT" in t and "q quit" in t)
         os.write(ui.master, b"?")
-        read_until(first + 1, lambda t: "q quit    ! warn" in t)
+        read_until(first + 1, lambda t: "OPS MON HELP" in t and "q quit" in t)
         # Hold a static help screen through sample arrivals and age changes.
         read_until(first + .3)
         before = traffic

@@ -473,3 +473,15 @@ Entry uses the native workspace and passive provider contracts. P32 physical tri
 | [P33-S05](https://github.com/ndx-au/ndu/issues/189) | Seven skills and independent integrated qualification | P33-S01 through S04 |
 
 Exit requires all five verified slices, no unrequested actions, zero fabricated attribution or lost measured zeroes, preserved machine streams, usable 24×8 terminals and independent replay of positive and negative controls.
+
+## M8 · Alpha.7 qualification
+
+P34 starts from the alpha.6 descendant containing the P33 implementation. Integration requires a reviewed branch, a locked fallback replay and unchanged release pins.
+
+| Slice | Outcome | Depends on |
+| --- | --- | --- |
+| [P34-S01](https://github.com/ndx-au/ndu/issues/190) | Isolate and audit the candidate branch | alpha.6 and P33 integration head |
+| [P34-S02](https://github.com/ndx-au/ndu/issues/191) | Integrate the Resource Cop fallback patch | P34-S01 |
+| [P34-S03](https://github.com/ndx-au/ndu/issues/192) | Freeze alpha.7 inventory and compatibility boundaries | P34-S02 |
+
+P35 follows integration and must qualify fallback enforcement and the open P33 operator contracts. P36 requires normal and serialized workspace checks, pressure and terminal replays and independent negative controls. P37 requires the reviewed revision to pass hosted checks, the four-target artifact matrix, install lifecycle and physical four-host trials. P38 requires explicit publication approval after those gates. See [candidate record](docs/alpha-7.md).

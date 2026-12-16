@@ -13,6 +13,13 @@ The initial import commit, `9ef4262`, contains tracked files from the signed sou
 
 The workspace pins Rust 1.97.1, edition 2024 and Cargo resolver 3. Resource Cop's virtual manifest is now represented in the root membership and dependency tables. The dashboard Crossterm sources differed only in patch documentation. The workspace patch contains both patch notes and the shared source tree. The root MIT declaration covers first-party packages. Product and vendor license notices travel with their respective sources.
 
+The initial shared lock retains every published registry package identity and
+version from the NDU, Sleepi and Ops Mon snapshots. Eight Ops Man and 25 Resource
+Cop registry package entries are absent from the shared lock because they were
+replaced or unified. The Resource Cop count includes the registry Crossterm
+replaced by the local patch. Validate the locked workspace and native packages
+together before release.
+
 Use `map:sleepi`, `map:resource-cop`, `map:ops-man`, or `map:ops-mon` to select a product roadmap. Imported issues, exit reports and progress entries describe their original projects. Resolve historical issue identifiers against the full original repository URL; identical issue numbers in other product histories refer to different work.
 
 The pre-import integration base is signed NDU commit `dfd7d8a`, the source of NDU alpha.4. The original Git history, tags and issue records remain in the source repositories. If the workspace fails verification, use the signed alpha.4 releases and the existing installer rollback path to recover product binaries and state. Compare the original source blobs against `9ef4262` for provenance and apply any newer main changes before promoting the workspace.

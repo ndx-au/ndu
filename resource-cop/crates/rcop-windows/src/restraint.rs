@@ -136,7 +136,7 @@ pub mod live {
     use super::*;
 
     #[link(name = "ntdll")]
-    extern "system" {
+    unsafe extern "system" {
         fn NtSuspendProcess(ProcessHandle: HANDLE) -> i32;
         fn NtResumeProcess(ProcessHandle: HANDLE) -> i32;
     }

@@ -121,7 +121,7 @@ pub mod live {
     const PIPE_ACCESS_DUPLEX: u32 = 0x0000_0003;
 
     #[link(name = "kernel32")]
-    extern "system" {
+    unsafe extern "system" {
         fn ConnectNamedPipe(hNamedPipe: HANDLE, lpOverlapped: *mut c_void) -> i32;
     }
 

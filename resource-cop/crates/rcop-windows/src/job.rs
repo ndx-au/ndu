@@ -134,7 +134,7 @@ pub mod live {
     const CREATE_SUSPENDED: u32 = 0x0000_0004;
 
     #[link(name = "ntdll")]
-    extern "system" {
+    unsafe extern "system" {
         fn NtResumeProcess(ProcessHandle: HANDLE) -> i32;
     }
 

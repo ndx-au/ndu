@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "repository": "ndx-au/ops-mon",
-  "reconciledAt": "2026-12-16T01:17:41Z",
-  "roadmapSha256": "36067863249c53d66b16b9202407b82801196a0b986bbeb0c97e143b6f6ffe64",
+  "repository": "ndx-au/ndu",
+  "reconciledAt": "2026-12-16T04:59:12Z",
+  "roadmapSha256": "d2411e95beaa49e4e57a531d3db20723df3cb479e623b1f4854510c950936fc1",
   "phases": {
     "P00": {
       "complete": true,
@@ -328,25 +328,25 @@
         },
         {
           "id": "P04-S04",
-          "issue": 19,
-          "url": "https://github.com/ndx-au/ops-mon/issues/19",
+          "issue": 100,
+          "url": "https://github.com/ndx-au/ndu/issues/100",
           "required": true,
           "dependsOn": [
             "P03-S03"
           ],
           "state": "open",
           "stateReason": null,
-          "updatedAt": "2026-12-14T23:52:37Z",
+          "updatedAt": "2026-12-16T04:59:07Z",
           "evidenceLinks": [
-            "https://github.com/ndx-au/ops-mon/issues/19#issuecomment-7717721347",
-            "https://github.com/ndx-au/ops-mon/issues/19#issuecomment-7717947474"
+            "https://github.com/ndx-au/ndu/issues/100#issuecomment-7759767901",
+            "https://github.com/ndx-au/ndu/issues/100#issuecomment-7759767968"
           ],
           "flags": []
         },
         {
           "id": "P04-S05",
-          "issue": 20,
-          "url": "https://github.com/ndx-au/ops-mon/issues/20",
+          "issue": 101,
+          "url": "https://github.com/ndx-au/ndu/issues/101",
           "required": true,
           "dependsOn": [
             "P03-S04",
@@ -357,9 +357,9 @@
           ],
           "state": "open",
           "stateReason": null,
-          "updatedAt": "2026-12-14T23:52:38Z",
+          "updatedAt": "2026-12-16T04:59:08Z",
           "evidenceLinks": [
-            "https://github.com/ndx-au/ops-mon/issues/20#issuecomment-7717947989"
+            "https://github.com/ndx-au/ndu/issues/101#issuecomment-7759768208"
           ],
           "flags": []
         }
@@ -569,8 +569,8 @@
         },
         {
           "id": "P07-S04",
-          "issue": 33,
-          "url": "https://github.com/ndx-au/ops-mon/issues/33",
+          "issue": 102,
+          "url": "https://github.com/ndx-au/ndu/issues/102",
           "required": true,
           "dependsOn": [
             "P07-S01",
@@ -578,9 +578,9 @@
           ],
           "state": "open",
           "stateReason": null,
-          "updatedAt": "2026-12-15T04:25:39Z",
+          "updatedAt": "2026-12-16T04:59:08Z",
           "evidenceLinks": [
-            "https://github.com/ndx-au/ops-mon/issues/33#issuecomment-7723430661"
+            "https://github.com/ndx-au/ndu/issues/102#issuecomment-7759768491"
           ],
           "flags": [
             "blocked_external"
@@ -588,17 +588,17 @@
         },
         {
           "id": "P07-S05",
-          "issue": 34,
-          "url": "https://github.com/ndx-au/ops-mon/issues/34",
+          "issue": 103,
+          "url": "https://github.com/ndx-au/ndu/issues/103",
           "required": true,
           "dependsOn": [
             "P07-S03"
           ],
           "state": "open",
           "stateReason": null,
-          "updatedAt": "2026-12-15T04:25:40Z",
+          "updatedAt": "2026-12-16T04:59:09Z",
           "evidenceLinks": [
-            "https://github.com/ndx-au/ops-mon/issues/34#issuecomment-7723431014"
+            "https://github.com/ndx-au/ndu/issues/103#issuecomment-7759768866"
           ],
           "flags": [
             "blocked_external"
@@ -606,8 +606,8 @@
         },
         {
           "id": "P07-S06",
-          "issue": 35,
-          "url": "https://github.com/ndx-au/ops-mon/issues/35",
+          "issue": 104,
+          "url": "https://github.com/ndx-au/ndu/issues/104",
           "required": true,
           "dependsOn": [
             "P07-S01",
@@ -618,10 +618,10 @@
           ],
           "state": "open",
           "stateReason": null,
-          "updatedAt": "2026-12-15T04:41:39Z",
+          "updatedAt": "2026-12-16T04:59:10Z",
           "evidenceLinks": [
-            "https://github.com/ndx-au/ops-mon/issues/35#issuecomment-7723431372",
-            "https://github.com/ndx-au/ops-mon/issues/35#issuecomment-7723764134"
+            "https://github.com/ndx-au/ndu/issues/104#issuecomment-7759769167",
+            "https://github.com/ndx-au/ndu/issues/104#issuecomment-7759769236"
           ],
           "flags": [
             "blocked_external"
@@ -739,8 +739,8 @@
         },
         {
           "id": "P09-S03",
-          "issue": 42,
-          "url": "https://github.com/ndx-au/ops-mon/issues/42",
+          "issue": 105,
+          "url": "https://github.com/ndx-au/ndu/issues/105",
           "required": true,
           "dependsOn": [
             "P09-S01",
@@ -748,10 +748,10 @@
           ],
           "state": "open",
           "stateReason": null,
-          "updatedAt": "2026-12-15T22:42:02Z",
+          "updatedAt": "2026-12-16T04:59:10Z",
           "evidenceLinks": [
-            "https://github.com/ndx-au/ops-mon/issues/42#issuecomment-7729447265",
-            "https://github.com/ndx-au/ops-mon/issues/42#issuecomment-7752274786"
+            "https://github.com/ndx-au/ndu/issues/105#issuecomment-7759769482",
+            "https://github.com/ndx-au/ndu/issues/105#issuecomment-7759769536"
           ],
           "flags": [
             "external"
@@ -759,8 +759,8 @@
         },
         {
           "id": "P09-S04",
-          "issue": 43,
-          "url": "https://github.com/ndx-au/ops-mon/issues/43",
+          "issue": 106,
+          "url": "https://github.com/ndx-au/ndu/issues/106",
           "required": true,
           "dependsOn": [
             "P09-S01",
@@ -769,10 +769,10 @@
           ],
           "state": "open",
           "stateReason": null,
-          "updatedAt": "2026-12-16T01:17:39Z",
+          "updatedAt": "2026-12-16T04:59:11Z",
           "evidenceLinks": [
-            "https://github.com/ndx-au/ops-mon/issues/43#issuecomment-7729583014",
-            "https://github.com/ndx-au/ops-mon/issues/43#issuecomment-7755602701"
+            "https://github.com/ndx-au/ndu/issues/106#issuecomment-7759769824",
+            "https://github.com/ndx-au/ndu/issues/106#issuecomment-7759769918"
           ],
           "flags": [
             "blocked_external"

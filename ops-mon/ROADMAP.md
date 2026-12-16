@@ -89,8 +89,8 @@ P03-S01 and P03-S02 can use fixture observations in a separate worktree while P0
 | P04-S01 | [#16](https://github.com/ndx-au/ops-mon/issues/16) | Measure the release dashboard under sustained load | P03-S03 |
 | P04-S02 | [#17](https://github.com/ndx-au/ops-mon/issues/17) | Install and operate the standalone dashboard | P03-S03 |
 | P04-S03 | [#18](https://github.com/ndx-au/ops-mon/issues/18) | Qualify a live Herdr grid in a split workspace | P03-S03 |
-| P04-S04 | [#19](https://github.com/ndx-au/ops-mon/issues/19) | Qualify a live Moshi slideshow and reconnect | P03-S03 |
-| P04-S05 | [#20](https://github.com/ndx-au/ops-mon/issues/20) | Independently verify terminal qualification and release readiness | P03-S04 P04-S01 P04-S02 P04-S03 P04-S04 |
+| P04-S04 | [#100](https://github.com/ndx-au/ndu/issues/100) | Qualify a live Moshi slideshow and reconnect | P03-S03 |
+| P04-S05 | [#101](https://github.com/ndx-au/ndu/issues/101) | Independently verify terminal qualification and release readiness | P03-S04 P04-S01 P04-S02 P04-S03 P04-S04 |
 
 
 ## M3 · NDU integration and public beta
@@ -142,9 +142,9 @@ NDU owns release assembly, shared assets and meshd. Start with ndx-au/ndu revisi
 | P07-S01 | [#30](https://github.com/ndx-au/ops-mon/issues/30) | CLI wiki pointers, bare-local preservation, branding fallbacks, and mesh docs | P06-S04 |
 | P07-S02 | [#31](https://github.com/ndx-au/ops-mon/issues/31) | Repeat R5 8-host release benchmarks with mesh overhead and qualify Herdr/shutdown | P06-S04 |
 | P07-S03 | [#32](https://github.com/ndx-au/ops-mon/issues/32) | Public-beta readiness audit, Linux packaging/rollback, and doc-vs-binary parity | P07-S01 P07-S02 |
-| P07-S04 | [#33](https://github.com/ndx-au/ops-mon/issues/33) | Qualify real physical Moshi portrait and reconnect (external; preserves #19/#20) | P07-S01 P07-S02 |
-| P07-S05 | [#34](https://github.com/ndx-au/ops-mon/issues/34) | Qualify non-Linux packages and human public-beta promotion (external) | P07-S03 |
-| P07-S06 | [#35](https://github.com/ndx-au/ops-mon/issues/35) | Independently verify terminal experience and public beta gate | P07-S01 P07-S02 P07-S03 P07-S04 P07-S05 |
+| P07-S04 | [#102](https://github.com/ndx-au/ndu/issues/102) | Qualify real physical Moshi portrait and reconnect (external; preserves NDU #100/#101) | P07-S01 P07-S02 |
+| P07-S05 | [#103](https://github.com/ndx-au/ndu/issues/103) | Qualify non-Linux packages and human public-beta promotion (external) | P07-S03 |
+| P07-S06 | [#104](https://github.com/ndx-au/ndu/issues/104) | Independently verify terminal experience and public beta gate | P07-S01 P07-S02 P07-S03 P07-S04 P07-S05 |
 
 ## M4 · Reliable telemetry on constrained links
 
@@ -177,8 +177,8 @@ Use the [NDU contract](https://github.com/ndx-au/ndu/tree/main/protocol) and [P0
 | --- | --- | --- | --- |
 | P09-S01 | [#40](https://github.com/ndx-au/ops-mon/issues/40) | Warm CPU counters, explicit `warming_up` state, and Linux/macOS unavailable metrics | P05-S04 P08-S04 |
 | P09-S02 | [#41](https://github.com/ndx-au/ops-mon/issues/41) | Mixed Linux/macOS fleet display and reconnect/resize/pause under packet loss | P09-S01 P08-S04 |
-| P09-S03 | [#42](https://github.com/ndx-au/ops-mon/issues/42) | Run 100 cold starts and live macOS collector/viewer qualification (external) | P09-S01 P09-S02 |
-| P09-S04 | [#43](https://github.com/ndx-au/ops-mon/issues/43) | Independently verify the macOS sampling and mixed fleet display gate | P09-S01 P09-S02 P09-S03 |
+| P09-S03 | [#105](https://github.com/ndx-au/ndu/issues/105) | Run 100 cold starts and live macOS collector/viewer qualification (external) | P09-S01 P09-S02 |
+| P09-S04 | [#106](https://github.com/ndx-au/ndu/issues/106) | Independently verify the macOS sampling and mixed fleet display gate | P09-S01 P09-S02 P09-S03 |
 
 
 ## M5 · Dashboard lifecycle reliability

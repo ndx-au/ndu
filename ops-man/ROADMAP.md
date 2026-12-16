@@ -226,8 +226,8 @@ Fixture work can proceed from `ndx-au/ndu` `09d0941` (`protocol/README.md`, `pro
 | [P09-S02](https://github.com/ndx-au/ops-man/issues/57) | Acquire bounded read-only local meshd subscriptions | P09-S01, P01-S03 |
 | [P09-S03](https://github.com/ndx-au/ops-man/issues/58) | Expose ops-man --mesh CLI JSON parity and fleet overview | P09-S02, P03-S02, P03-S03 |
 | [P09-S04](https://github.com/ndx-au/ops-man/issues/59) | Enforce mesh identity isolation and negative controls | P09-S03, P04-S02, P07-S02 |
-| [P09-S05](https://github.com/ndx-au/ops-man/issues/60) | Qualify read-only mesh view against live NDU meshd streams | P09-S04, NDU P02, NDU P03 |
-| [P09-S06](https://github.com/ndx-au/ops-man/issues/61) | Independently verify P09 read-only mesh floor view | P09-S01, P09-S02, P09-S03, P09-S04, P09-S05 |
+| [P09-S05](https://github.com/ndx-au/ndu/issues/91) | Qualify read-only mesh view against live NDU meshd streams | P09-S04, NDU P02, NDU P03 |
+| [P09-S06](https://github.com/ndx-au/ndu/issues/92) | Independently verify P09 read-only mesh floor view | P09-S01, P09-S02, P09-S03, P09-S04, P09-S05 |
 
 ## P10 · Consistent console and public beta
 
@@ -242,8 +242,8 @@ Fixture work can proceed from `ndx-au/ndu` `09d0941` (`protocol/README.md`, `pro
 | [P10-S01](https://github.com/ndx-au/ops-man/issues/62) | Align CLI usage, bare defaults, wiki pointers and JSON stderr isolation | None |
 | [P10-S02](https://github.com/ndx-au/ops-man/issues/63) | Update offline demo, wiki pointers, NDU branding, installer docs and provider matrix | P10-S01 |
 | [P10-S03](https://github.com/ndx-au/ops-man/issues/64) | Verify machine contracts, terminal sizes, branding fallbacks and legacy provider fallbacks | P10-S01, P10-S02, P08-S06, P09-S04 |
-| [P10-S04](https://github.com/ndx-au/ops-man/issues/65) | Qualify real fleet inspection, repeated pinned load tests and public-beta sign-off | P10-S03, P08-S08, P09-S06, P03-S08, P04-S06, P06-S06 |
-| [P10-S05](https://github.com/ndx-au/ops-man/issues/66) | Independently verify P10 console consistency and public-beta readiness | P10-S01, P10-S02, P10-S03, P10-S04 |
+| [P10-S04](https://github.com/ndx-au/ndu/issues/94) | Qualify real fleet inspection, repeated pinned load tests and public-beta sign-off | P10-S03, P08-S08, P09-S06, P03-S08, P04-S06, P06-S06 |
+| [P10-S05](https://github.com/ndx-au/ndu/issues/95) | Independently verify P10 console consistency and public-beta readiness | P10-S01, P10-S02, P10-S03, P10-S04 |
 
 ## M5 · Reliable telemetry on constrained links
 
@@ -277,8 +277,8 @@ Use the [NDU contract](https://github.com/ndx-au/ndu/tree/main/protocol) and [P0
 | [P12-S01](https://github.com/ndx-au/ops-man/issues/71) | Expose connection health fields in mesh JSON and compact terminal detail | P09-S01, P09-S03 |
 | [P12-S02](https://github.com/ndx-au/ops-man/issues/72) | Preserve navigation during disconnects and enforce expiry, read-only, and replay isolation | P12-S01, P09-S04 |
 | [P12-S03](https://github.com/ndx-au/ops-man/issues/73) | Automate P12 connection health verification and known-bad controls | P12-S01, P12-S02 |
-| [P12-S04](https://github.com/ndx-au/ops-man/issues/74) | Qualify cross-platform dual viewers and live NDU meshd streams on Linux and macOS | P12-S01, P12-S02, P12-S03, P09-S05, P09-S06, P11-S04, NDU P02, NDU P03, macOS hardware |
-| [P12-S05](https://github.com/ndx-au/ops-man/issues/75) | Independently verify P12 connection health gates | P12-S01, P12-S02, P12-S03, P12-S04 |
+| [P12-S04](https://github.com/ndx-au/ndu/issues/96) | Qualify cross-platform dual viewers and live NDU meshd streams on Linux and macOS | P12-S01, P12-S02, P12-S03, P09-S05, P09-S06, P11-S04, NDU P02, NDU P03, macOS hardware |
+| [P12-S05](https://github.com/ndx-au/ndu/issues/97) | Independently verify P12 connection health gates | P12-S01, P12-S02, P12-S03, P12-S04 |
 
 
 ## M6 · Dashboard lifecycle reliability
@@ -328,5 +328,5 @@ The real Resource Cop producer and Ops Man viewer handoff remains [NDU #82](http
 | Slice | Outcome | Requires |
 | --- | --- | --- |
 | [P15-S01](https://github.com/ndx-au/ops-man/issues/83) | Pass the confirmed targets to the native Sleepi daemon | P04-S06 |
-| [P15-S02](https://github.com/ndx-au/ops-man/issues/84) | Qualify installed native binding against post-check replacement | P15-S01, Sleepi P24-S01 |
-| [P15-S03](https://github.com/ndx-au/ops-man/issues/85) | Independently verify native binding and frozen Python compatibility | P15-S01, P15-S02 |
+| [P15-S02](https://github.com/ndx-au/ndu/issues/98) | Qualify installed native binding against post-check replacement | P15-S01, Sleepi P24-S01 |
+| [P15-S03](https://github.com/ndx-au/ndu/issues/99) | Independently verify native binding and frozen Python compatibility | P15-S01, P15-S02 |

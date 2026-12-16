@@ -1,7 +1,13 @@
+#[path = "meshd/automatic.rs"]
+mod automatic;
 #[path = "meshd/dial.rs"]
 mod dial;
+#[path = "meshd/discovery.rs"]
+mod discovery;
 #[path = "meshd/ingress.rs"]
 mod ingress;
+#[path = "meshd/lan.rs"]
+mod lan;
 #[path = "meshd/local.rs"]
 mod local;
 #[path = "meshd/management.rs"]
@@ -28,6 +34,13 @@ fn main() -> ExitCode {
         [mode, rest @ ..] if mode == "run" => run(rest),
         [op] if op == "enable" => management::enable(),
         [op] if op == "disable" => management::disable(),
+        [op] if op == "lan-scope" => {
+            println!(
+                "{}",
+                serde_json::json!({"scope": lan::current().map(|lan| lan.key)})
+            );
+            Ok(())
+        }
         [op] if op == "stop" => management::stop(),
         [op] if op == "status" => management::inspect("status", false),
         [op] if op == "peers" => management::inspect("peers", false),
@@ -57,7 +70,10 @@ fn run(args: &[std::ffi::OsString]) -> io::Result<()> {
     let mut options = local::Options::default();
     let mut args = args.iter();
     while let Some(flag) = args.next() {
-        if flag == "--lan" && !options.lan {
+        if flag == "--auto" && !options.auto {
+            options.auto = true;
+            continue;
+        } else if flag == "--lan" && !options.lan {
             options.lan = true;
             continue;
         } else if flag == "--persistent" && !options.persistent {
@@ -130,14 +146,23 @@ fn run(args: &[std::ffi::OsString]) -> io::Result<()> {
             "mesh discovery requires --listen",
         ));
     }
+    let explicit = options.fixtures.is_some() || !options.network.is_empty();
+    if options.auto && explicit {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "--auto cannot be combined with a fixture or explicit listener",
+        ));
+    }
+    if let Some(reason) = lan::disabled_reason() {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, reason));
+    }
     local::serve(options)
 }
 
 fn usage() -> io::Result<()> {
     println!("Usage: meshd <run|enable|disable|status|peers|stop>");
     println!(
-        "       meshd run [--listen IFACE=IP:PORT] [--lan] [--tailnet-directory [IFACE=]IP:PORT] [--fixture-dir DIR] [--fixture-interval-ms N] [--resource-cop-ingress PATH]"
+        "       meshd run [--auto] [--persistent] [--listen IFACE=IP:PORT] [--lan] [--tailnet-directory [IFACE=]IP:PORT] [--fixture-dir DIR] [--fixture-interval-ms N] [--resource-cop-ingress PATH]"
     );
-    println!("Local Mesh v1 participation is off until explicitly started.");
     Ok(())
 }

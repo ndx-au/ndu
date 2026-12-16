@@ -103,11 +103,14 @@ pub fn default_endpoint() -> Result<PathBuf, &'static str> {
     if let Ok(explicit) = env::var("NDU_MESHD_SOCKET") {
         return validate_endpoint(&explicit);
     }
-    if let Ok(runtime) = env::var("XDG_RUNTIME_DIR") {
+    if let Ok(runtime) = env::var("XDG_RUNTIME_DIR")
+        && !runtime.is_empty()
+    {
         let candidate = format!("{}/ndu/meshd.sock", runtime.trim_end_matches('/'));
         return validate_endpoint(&candidate);
     }
-    Err("No local meshd socket configured (XDG_RUNTIME_DIR/NDU_MESHD_SOCKET unset)")
+    let home = env::var("HOME").map_err(|_| "No local runtime or home directory")?;
+    validate_endpoint(&format!("{home}/.local/state/ndu/run/ndu/meshd.sock"))
 }
 
 /// Capped exponential backoff with deterministic jitter in [0, base/4].

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io;
+use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
 type SkillAssets = &'static [(&'static str, &'static [u8])];
@@ -20,6 +20,7 @@ const TARGETS: &[(&str, &str)] = &[
 ];
 
 type Hashes = BTreeMap<String, String>;
+const STATE_PATH: &str = ".local/share/ndx-dev-utils-skills";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -338,74 +339,184 @@ fn skill_status(path: &Path, hashes: Option<&Hashes>) -> Option<&'static str> {
     }
 }
 
-fn list(home: &Path, state: &State, requested: &[String]) {
-    for (name, relative) in TARGETS {
-        if !requested.is_empty() && !requested.iter().any(|item| item == name) {
-            continue;
-        }
-        match target_root(home, name, false) {
-            Ok(Some(path)) => {
-                let selected = TARGETS
-                    .iter()
-                    .find(|(_, relative)| home.join(relative) == path)
-                    .and_then(|(key, _)| state.targets.get(*key));
-                println!(
-                    "{name}: {} ({})",
-                    path.display(),
-                    if selected.is_some() {
+#[derive(Serialize)]
+struct HarnessStatus {
+    name: &'static str,
+    path: PathBuf,
+    status: &'static str,
+    error: Option<String>,
+    skills: BTreeMap<&'static str, &'static str>,
+}
+
+#[derive(Serialize)]
+struct SkillList {
+    harnesses: Vec<HarnessStatus>,
+    available: Vec<&'static str>,
+}
+
+fn skill_list(home: &Path, state: &State, requested: &[String]) -> SkillList {
+    let harnesses = TARGETS
+        .iter()
+        .filter(|(name, _)| requested.is_empty() || requested.iter().any(|item| item == name))
+        .map(|&(name, relative)| {
+            let mut harness = HarnessStatus {
+                name,
+                path: home.join(relative),
+                status: "not installed",
+                error: None,
+                skills: BTreeMap::new(),
+            };
+            match target_root(home, name, false) {
+                Ok(Some(path)) => {
+                    let selected = state.targets.get(target_id(home, &path));
+                    harness.status = if selected.is_some() {
                         "opted in"
                     } else {
                         "unmanaged"
-                    }
-                );
-                for (skill, _) in SHIPPED_SKILLS {
-                    let hashes = selected.and_then(|owned| owned.get(*skill));
-                    if let Some(status) = skill_status(&path.join(skill), hashes) {
-                        println!("  {skill}: {status}");
-                    }
+                    };
+                    harness.skills = SHIPPED_SKILLS
+                        .iter()
+                        .filter_map(|(skill, _)| {
+                            let hashes = selected.and_then(|owned| owned.get(*skill));
+                            skill_status(&path.join(skill), hashes).map(|status| (*skill, status))
+                        })
+                        .collect();
+                    harness.path = path;
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    harness.status = "unavailable";
+                    harness.error = Some(error);
                 }
             }
-            Ok(None) => println!("{name}: {} (not installed)", home.join(relative).display()),
-            Err(e) => println!("{name}: {e}"),
-        }
+            harness
+        })
+        .collect();
+    SkillList {
+        harnesses,
+        available: SHIPPED_SKILLS.iter().map(|(name, _)| *name).collect(),
     }
-    println!(
-        "Available skills: {}",
-        SHIPPED_SKILLS
-            .iter()
-            .map(|(name, _)| *name)
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
 }
 
-pub fn run(action: Action, harnesses: &[String], quiet: bool) -> Result<(), String> {
+fn home_and_state(harnesses: &[String]) -> Result<(PathBuf, PathBuf), String> {
     for name in harnesses {
         if !TARGETS.iter().any(|(id, _)| name == id) {
             return Err(format!("Unknown skill harness {name}; see --help"));
         }
     }
     let home = home_dir()?.canonicalize().map_err(|e| e.to_string())?;
-    let relative = Path::new(".local/share/ndx-dev-utils-skills");
-    let root = home.join(relative);
-    if fs::symlink_metadata(&root).is_ok() {
-        create_beneath(&home, relative)?;
+    let root = home.join(STATE_PATH);
+    match fs::symlink_metadata(&root) {
+        Ok(meta) => {
+            if !meta.is_dir() || root.canonicalize().map_err(|e| e.to_string())? != root {
+                return Err(format!("Preserved unmanaged path {}", root.display()));
+            }
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("Cannot inspect {}: {e}", root.display())),
     }
+    Ok((home, root))
+}
+
+pub fn list_json(harnesses: &[String]) -> Result<(), String> {
+    let (home, root) = home_and_state(harnesses)?;
+    let report = skill_list(&home, &load(&root)?, harnesses);
+    println!(
+        "{}",
+        serde_json::to_string(&report).map_err(|e| e.to_string())?
+    );
+    Ok(())
+}
+
+pub fn run(action: Action, harnesses: &[String], quiet: bool) -> Result<(), String> {
+    let (home, root) = home_and_state(harnesses)?;
     if action == Action::List {
-        list(&home, &load(&root)?, harnesses);
+        let report = skill_list(&home, &load(&root)?, harnesses);
+        for harness in report.harnesses {
+            if let Some(error) = harness.error {
+                println!("{}: {error}", harness.name);
+                continue;
+            }
+            println!(
+                "{}: {} ({})",
+                harness.name,
+                harness.path.display(),
+                harness.status
+            );
+            // Keep the existing shipped skill ordering in human output.
+            for (skill, _) in SHIPPED_SKILLS {
+                if let Some(status) = harness.skills.get(skill) {
+                    println!("  {skill}: {status}");
+                }
+            }
+        }
+        println!("Available skills: {}", report.available.join(", "));
         return Ok(());
     }
     if action != Action::Install && !root.exists() {
         return require_managed(&home, &State::default(), harnesses);
     }
-    create_beneath(&home, relative)?;
+    create_beneath(&home, Path::new(STATE_PATH))?;
     let _lock = FileLock::acquire(&root.join(".lock"))?;
     apply(&home, &root, load(&root)?, action, harnesses, quiet)
 }
 
+pub fn offer_install() -> Result<(), String> {
+    if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
+        return Ok(());
+    }
+    let (home, root) = home_and_state(&[])?;
+    if !load(&root)?.targets.is_empty() {
+        return Ok(());
+    }
+    let harnesses: Vec<_> = detect(&home)
+        .into_iter()
+        .filter(|name| target_root(&home, name, false).is_ok())
+        .collect();
+    if harnesses.is_empty() {
+        return Ok(());
+    }
+
+    let Ok(mut tty) = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/tty")
+    else {
+        return Ok(());
+    };
+    write!(
+        tty,
+        "Install optional NDU agent skills for {} and keep them updated? [y/N] ",
+        harnesses.join(", ")
+    )
+    .and_then(|()| tty.flush())
+    .map_err(|e| format!("Cannot prompt for agent skills: {e}"))?;
+    let mut answer = String::new();
+    io::BufReader::new(tty)
+        .read_line(&mut answer)
+        .map_err(|e| format!("Cannot read agent skill preference: {e}"))?;
+    if !matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+        return Ok(());
+    }
+
+    let mut command =
+        std::process::Command::new(home.join(".local/share/ndx-dev-utils/current/ndx-dev-utils"));
+    command.arg("--install-skills");
+    for harness in harnesses {
+        command.args(["--skill-harness", &harness]);
+    }
+    let status = command
+        .status()
+        .map_err(|e| format!("Cannot install optional agent skills: {e}"))?;
+    if !status.success() {
+        return Err("Suite binaries are active. Optional skill installation failed. Run ndu skills install to retry.".into());
+    }
+    Ok(())
+}
+
 /// Refresh using the activated binary's asset set, including on a version upgrade.
 pub(crate) fn refresh_installed(home: &Path, current: &Path, quiet: bool) -> Result<(), String> {
-    let ownership = home.join(".local/share/ndx-dev-utils-skills");
+    let ownership = home.join(STATE_PATH);
     if !fs::symlink_metadata(ownership.join("manifest.json")).is_ok_and(|m| m.is_file()) {
         return Ok(());
     }

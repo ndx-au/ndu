@@ -22,6 +22,6 @@ jobs:
           set -euo pipefail
           fixture_dir="$(mktemp -d "$RUNNER_TEMP/ws.XXXXXXXX")"
           export TMPDIR="$fixture_dir" TMP="$fixture_dir" TEMP="$fixture_dir"
-          export XDG_RUNTIME_DIR="$fixture_dir/xdg"
-          install -d -m 0700 "$XDG_RUNTIME_DIR"
+          # Resource Cop exercises a real cgroup cap on the hosted test runner.
+          systemd-run --user --scope --quiet -pMemoryMax=16777216 -- true
           timeout --signal=TERM --kill-after=15s 25m cargo test --workspace --locked

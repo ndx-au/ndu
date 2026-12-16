@@ -153,7 +153,9 @@ fn run(args: &[std::ffi::OsString]) -> io::Result<()> {
             "--auto cannot be combined with a fixture or explicit listener",
         ));
     }
-    if let Some(reason) = lan::disabled_reason() {
+    if options.auto
+        && let Some(reason) = lan::disabled_reason()
+    {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, reason));
     }
     local::serve(options)

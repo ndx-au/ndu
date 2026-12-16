@@ -725,7 +725,7 @@ pub fn serve(options: Options) -> io::Result<()> {
             return Err(io::Error::last_os_error());
         }
         let now = Instant::now();
-        if now >= next_policy_check {
+        if options.auto && now >= next_policy_check {
             if lan::disabled_reason().is_some() {
                 break;
             }

@@ -39,6 +39,43 @@ ops-mon
 
 Bare launch shows this machine in an in-memory local-only profile with no network listeners, announcements, or remote control paths. Wait one refresh for CPU usage, then press **q** to quit. If your shell does not include `~/.local/bin` in its search path, use `"$HOME/.local/bin/ops-mon"` in new sessions. Use `--help` or `--version` for launch options and the build version, `--sample` to emit one versioned JSON local sample and exit, or `--mesh` to subscribe to a running user-scoped `meshd`. See the [Ops Mon wiki](https://github.com/ndx-au/ops-mon/wiki) for operator guides.
 
+## Sample configured hosts without the dashboard
+
+Run `ops-mon --sample-all --config FILE` for one JSON document containing the
+local host and the profile's SSH hosts. The file uses the existing Ops Mon
+profile v1 format. With no `--config` argument, Ops Mon reads
+`${XDG_CONFIG_HOME:-$HOME/.config}/ndu/hosts.json` when present and samples
+only the local host when that file is absent. Invalid files and missing
+explicit paths fail before collection.
+
+The first local host and the first entry for each SSH alias determine their
+collection settings. If the profile has no local host, Ops Mon adds one.
+Hosts appear in profile order after deduplication, with an added local host
+first. Existing OpenSSH host-key and authentication settings apply. Each host
+has at most two polls inside its profile timeout, and at most four hosts can
+be in flight at once. This command uses no mesh subscription or persistent
+SSH master.
+
+The document includes `version`, `collected_at_unix_ms` and a `hosts` array.
+Each host carries its ID, label, source (`local` or `ssh`), SSH alias when
+applicable, outcome (`ok`, `timeout` or `error`), freshness (`fresh`,
+`stale` or `unavailable`), and `sampled_at_unix_ms`. The nested `sample`
+uses the same versioned metric fields as `--sample`, including `age_ms` and
+availability markers. A host with no sample reports null for both its sample
+and sample time. When the second poll fails, the first observation remains
+available and the failed outcome is explicit. CPU and network rates require
+two usable observations.
+
+| Exit | Meaning |
+| ---: | --- |
+| 0 | Every selected host completed both polls |
+| 2 | Invalid arguments or profile, or the snapshot could not be emitted |
+| 3 | At least one usable sample and at least one failed or timed-out poll |
+| 4 | No usable samples |
+
+`--sample-all` cannot be combined with `--sample`, `--check`, or `--mesh`.
+The existing local-only `--sample` mode keeps its original behavior.
+
 ## Choose a profile
 
 From the checkout, try two views of your machine with no SSH traffic.

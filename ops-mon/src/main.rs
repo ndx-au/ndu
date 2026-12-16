@@ -3,12 +3,13 @@ use std::{env, ffi::OsString, path::PathBuf, process::ExitCode};
 
 const HELP: &str = "Ops Mon — read-only Linux telemetry
 
-Usage: ops-mon [--config FILE] [--check] [--sample] [--mesh]
+Usage: ops-mon [--config FILE] [--check] [--sample | --sample-all] [--mesh]
 
   (no options)    Monitor this local machine
   --config FILE   Use only the specified JSON profile
   --check         Validate offline without starting collection
   --sample        Emit one versioned JSON local sample and exit
+  --sample-all    Emit one versioned JSON snapshot of local and configured SSH hosts
   --mesh          Subscribe to a running user-scoped meshd
   -h, --help      Show this help
   -V, --version   Show the version
@@ -16,7 +17,8 @@ Usage: ops-mon [--config FILE] [--check] [--sample] [--mesh]
 Example: ops-mon --check --config examples/local.json
 Wiki: https://github.com/ndx-au/ops-mon/wiki";
 
-const CLI_USAGE_HINT: &str = "Usage: ops-mon [--config FILE] [--check] [--sample] [--mesh]
+const CLI_USAGE_HINT: &str =
+    "Usage: ops-mon [--config FILE] [--check] [--sample | --sample-all] [--mesh]
 Example: ops-mon --check --config examples/local.json
 Wiki: https://github.com/ndx-au/ops-mon/wiki";
 
@@ -25,6 +27,7 @@ struct Options {
     config: Option<PathBuf>,
     check: bool,
     sample: bool,
+    sample_all: bool,
     mesh: bool,
 }
 
@@ -37,6 +40,7 @@ fn parse(args: impl Iterator<Item = OsString>) -> Result<Option<Options>, String
                 if args.peek().is_none()
                     && !options.check
                     && !options.sample
+                    && !options.sample_all
                     && !options.mesh
                     && options.config.is_none() =>
             {
@@ -47,15 +51,25 @@ fn parse(args: impl Iterator<Item = OsString>) -> Result<Option<Options>, String
                 if args.peek().is_none()
                     && !options.check
                     && !options.sample
+                    && !options.sample_all
                     && !options.mesh
                     && options.config.is_none() =>
             {
                 println!("ops-mon {}", env!("CARGO_PKG_VERSION"));
                 return Ok(None);
             }
-            Some("--check") if !options.check && !options.sample => options.check = true,
-            Some("--sample") if !options.sample && !options.check => options.sample = true,
-            Some("--mesh") if !options.mesh && !options.sample => options.mesh = true,
+            Some("--check") if !options.check && !options.sample && !options.sample_all => {
+                options.check = true;
+            }
+            Some("--sample") if !options.sample && !options.sample_all && !options.check => {
+                options.sample = true;
+            }
+            Some("--sample-all") if !options.sample && !options.sample_all && !options.check => {
+                options.sample_all = true;
+            }
+            Some("--mesh") if !options.mesh && !options.sample && !options.sample_all => {
+                options.mesh = true;
+            }
             Some("--config") if options.config.is_none() => {
                 let path = args
                     .next()
@@ -72,6 +86,9 @@ fn parse(args: impl Iterator<Item = OsString>) -> Result<Option<Options>, String
     if options.mesh && options.sample {
         return Err("--mesh cannot be combined with --sample".into());
     }
+    if options.mesh && options.sample_all {
+        return Err("--mesh cannot be combined with --sample-all".into());
+    }
     Ok(Some(options))
 }
 
@@ -82,6 +99,7 @@ mod pool;
 mod producer;
 pub mod profile;
 pub mod sample;
+mod sample_all;
 mod ssh;
 mod view;
 use producer::Producer;
@@ -174,6 +192,17 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if options.sample_all {
+        return match sample_all::profile(options.config.as_deref())
+            .and_then(|profile| sample_all::emit(&profile))
+        {
+            Ok(status) => ExitCode::from(status),
+            Err(error) => {
+                terminal_output::report_error(&format!("ops-mon: {}\n", error.escape_debug()));
+                ExitCode::from(2)
+            }
+        };
+    }
     match launch(options, app::run) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -203,6 +232,7 @@ mod tests {
                 Options {
                     check,
                     sample: false,
+                    sample_all: false,
                     mesh: false,
                     config: config.map(Into::into),
                 },
@@ -224,6 +254,7 @@ mod tests {
             Options {
                 check: false,
                 sample: false,
+                sample_all: false,
                 mesh: true,
                 config: None,
             },
@@ -243,6 +274,7 @@ mod tests {
             Options {
                 check: false,
                 sample: false,
+                sample_all: false,
                 mesh: false,
                 config: None,
             },

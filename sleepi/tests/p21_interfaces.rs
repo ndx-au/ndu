@@ -410,10 +410,6 @@ fn p21_s02_proxy_streaming_wake_page_and_websocket() {
         }
     });
 
-    let fd_probe = TcpListener::bind("127.0.0.1:0").unwrap();
-    let fd_addr = fd_probe.local_addr().unwrap().to_string();
-    drop(fd_probe);
-
     let ctrl = Arc::new(MockFrontDoor {
         state: Mutex::new(FrontDoorState {
             service_id: "demo".into(),
@@ -429,7 +425,8 @@ fn p21_s02_proxy_streaming_wake_page_and_websocket() {
         activity_calls: AtomicU64::new(0),
     });
     let inflight = Arc::new(InflightTracker::new());
-    let _fd = spawn_front_door(&fd_addr, Arc::clone(&ctrl), Arc::clone(&inflight)).unwrap();
+    let fd = spawn_front_door("127.0.0.1:0", Arc::clone(&ctrl), Arc::clone(&inflight)).unwrap();
+    let fd_addr = fd.bound_address().to_owned();
 
     // 1. Asleep -> 503 wake page
     let resp = send_raw_http(&fd_addr, b"GET /hello HTTP/1.1\r\nHost: localhost\r\n\r\n");

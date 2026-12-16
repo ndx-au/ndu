@@ -126,6 +126,11 @@ pub struct FrontDoorHandle {
 }
 
 impl FrontDoorHandle {
+    /// Bound address, including the OS-selected port when listening on port zero.
+    pub fn bound_address(&self) -> &str {
+        &self.listen_addr
+    }
+
     pub fn stop(mut self) {
         self.stop.store(true, Ordering::SeqCst);
         let _ = TcpStream::connect(&self.listen_addr);

@@ -68,3 +68,42 @@ Refresh includes the installer itself. A version change or forced reinstall can 
 ## Alpha coverage
 
 Native builds target x86_64 and Arm64. Use a glibc Linux environment such as Ubuntu 22.04 on Intel/AMD or 24.04 on Arm, including inside WSL 2. Install a recent Python separately when needed. Desktop tools need a graphical session. The macOS builds use macOS 15 runners and have no Apple notarization. Ops Man controls require Linux. Ops Mon omits local network and PSI metrics on macOS and collects remote telemetry from Linux. Live macOS service operation, WSL 2 and production readiness remain to be qualified.
+
+## Optional agent skills
+
+The native installer ships seven skills covering the suite installer,
+Resource Cop, Sleepi, Ops Man, Ops Mon and the remote build worker. Skill
+installation runs independently of binary and daemon setup and needs no
+Python or network connection.
+
+```sh
+ndx-dev-utils --list-skills
+ndx-dev-utils --install-skills
+ndx-dev-utils --install-skills --skill-harness codex --skill-harness claude
+ndx-dev-utils --update-skills
+ndx-dev-utils --remove-skills
+```
+
+Without a selector, installation detects local harness configuration
+directories. To limit changes to particular harnesses, repeat
+`--skill-harness NAME`. Supported destinations are:
+
+| Name | Home-relative skills directory |
+| --- | --- |
+| `agents` | `.agents/skills` |
+| `codex` | `.codex/skills` |
+| `claude` | `.claude/skills` |
+| `opencode` | `.config/opencode/skills` |
+| `agy` | `.gemini/antigravity-cli/skills` |
+
+When two destinations resolve to the same recognized directory, the
+installer operates on that directory once. Skills remain in the user's
+default harness scope. Project directories, custom roots and profiles
+require a manual copy from `skills/`.
+
+Installation opts those destinations into skill refresh on subsequent
+suite updates. The installer records the files it wrote and updates or
+removes a managed skill only while its files match the recorded hashes.
+Directories containing edits, added files or unmanaged content remain
+untouched. Check `--list-skills` for the status. Removing skills ends the
+opt-in. Binary rollback and uninstall handle binary state separately.

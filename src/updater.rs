@@ -140,12 +140,12 @@ pub fn detect_wsl2() -> bool {
     false
 }
 
-struct FileLock {
+pub(crate) struct FileLock {
     file: File,
 }
 
 impl FileLock {
-    fn acquire(path: &Path) -> Result<Self, String> {
+    pub(crate) fn acquire(path: &Path) -> Result<Self, String> {
         let file = OpenOptions::new()
             .create(true)
             .append(true)
@@ -179,7 +179,7 @@ fn atomic_symlink(target: &Path, link_path: &Path, temp_name: &str) -> Result<()
         .map_err(|e| format!("Failed to replace {}: {e}", link_path.display()))
 }
 
-fn create_unique_dir(parent: &Path, prefix: &str) -> Result<PathBuf, String> {
+pub(crate) fn create_unique_dir(parent: &Path, prefix: &str) -> Result<PathBuf, String> {
     let pid = std::process::id();
     for seq in 0..10000u32 {
         let candidate = parent.join(format!("{prefix}{pid}-{seq}"));
@@ -1519,6 +1519,7 @@ pub fn install(opts: &Options) -> Result<(), String> {
         println!("Service setup skipped");
     }
 
+    crate::skills::refresh_installed(&home, &current, opts.quiet)?;
     Ok(())
 }
 

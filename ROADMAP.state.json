@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndu",
-  "reconciled_at": "2026-12-16T14:35:04Z",
-  "roadmap_sha256": "5fa29a344bae091a56cfef84e728c94156d0bbb0bef0e4c7f6fae0cf98e6dd41",
+  "reconciled_at": "2026-12-16T14:41:00Z",
+  "roadmap_sha256": "e5b509717aa07e73a6ce1bd3b3215af86889835fb341cf0dcbb55be03d1c92a5",
   "phases": {
     "P00": {
       "planned": true,
@@ -1826,21 +1826,90 @@
       ]
     },
     "P30": {
-      "planned": false,
+      "planned": true,
       "complete": false,
-      "slices": [],
+      "slices": [
+        {
+          "id": "P30-S01",
+          "required": true,
+          "issue": 179,
+          "url": "https://github.com/ndx-au/ndu/issues/179",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T14:38:38Z",
+          "comments": [],
+          "evidence": []
+        },
+        {
+          "id": "P30-S02",
+          "required": true,
+          "issue": 180,
+          "url": "https://github.com/ndx-au/ndu/issues/180",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T14:38:40Z",
+          "comments": [],
+          "evidence": []
+        },
+        {
+          "id": "P30-S03",
+          "required": true,
+          "issue": 181,
+          "url": "https://github.com/ndx-au/ndu/issues/181",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T14:38:58Z",
+          "comments": [],
+          "evidence": []
+        }
+      ],
       "integrated_review": false,
       "alerts": [
-        "Missing mappings"
+        "Installed behavior has partial isolated Linux evidence. Independent scope, native lifecycle and process and wire qualification remain open on #181.",
+        "Managed Resource Cop qualification #171 and the combined provider gate #173 remain open."
       ]
     },
     "P31": {
-      "planned": false,
+      "planned": true,
       "complete": false,
-      "slices": [],
+      "slices": [
+        {
+          "id": "P31-S01",
+          "required": true,
+          "issue": 182,
+          "url": "https://github.com/ndx-au/ndu/issues/182",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T14:39:00Z",
+          "comments": [],
+          "evidence": []
+        },
+        {
+          "id": "P31-S02",
+          "required": true,
+          "issue": 183,
+          "url": "https://github.com/ndx-au/ndu/issues/183",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T14:39:02Z",
+          "comments": [],
+          "evidence": []
+        },
+        {
+          "id": "P31-S03",
+          "required": true,
+          "issue": 184,
+          "url": "https://github.com/ndx-au/ndu/issues/184",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T14:39:17Z",
+          "comments": [],
+          "evidence": []
+        }
+      ],
       "integrated_review": false,
       "alerts": [
-        "Missing mappings"
+        "The installer and viewer have partial Linux evidence. Independent clean native first-use and diagnostic qualification remains open on #184."
       ]
     },
     "P32": {

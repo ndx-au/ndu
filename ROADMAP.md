@@ -424,6 +424,16 @@ P29-S01 can enter on verified P28 and P11. The Resource Cop and Sleepi integrati
 
 **Exit gates.** Verify approved, denied, changed and unidentified LAN scopes, validated and unavailable tailnets, and noninteractive startup. Exercise two viewers, last-owner ephemeral cleanup, installed service reuse, explicit disable/re-enable, upgrade, edited unit preservation and fallback. Measure network and process activity in standalone and disabled paths, including after changing networks and withdrawing LAN consent.
 
+### Workslice mappings
+
+The effective contract is available from [P28](https://github.com/ndx-au/ndu/issues/154) and the verified [Ops Mon](https://github.com/ndx-au/ndu/issues/170) and [Sleepi](https://github.com/ndx-au/ndu/issues/172) integrations. [Resource Cop managed-launch qualification](https://github.com/ndx-au/ndu/issues/171) and the [combined P29 gate](https://github.com/ndx-au/ndu/issues/173) remain open. The [isolated Linux installer and broker retest](docs/ux/installer-retest.md) and [installed consent withdrawal and recovery trial](docs/ux/provider-consent.md) cover part of P30. The independent gate still requires native manager and validated tailnet evidence, lifecycle controls and traffic accounting.
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P30-S01](https://github.com/ndx-au/ndu/issues/179) | Automatic discovery in plain viewers, validated tailnet routing, per-network LAN decisions and withdrawal, compatibility with manual profiles | [P28-S03](https://github.com/ndx-au/ndu/issues/154), [P29-S01](https://github.com/ndx-au/ndu/issues/170), [P29-S03](https://github.com/ndx-au/ndu/issues/172) |
+| [P30-S02](https://github.com/ndx-au/ndu/issues/180) | Managed broker reuse, shared ephemeral ownership, standalone and suite opt-out, upgrade and edited-unit preservation | [P28-S03](https://github.com/ndx-au/ndu/issues/154), [P29-S01](https://github.com/ndx-au/ndu/issues/170) |
+| [P30-S03](https://github.com/ndx-au/ndu/issues/181) | Independently qualify installed consent, discovery and lifecycle with known-bad controls and observed process, socket and wire activity | [P30-S01](https://github.com/ndx-au/ndu/issues/179), [P30-S02](https://github.com/ndx-au/ndu/issues/180) |
+
 ## P31 · Installer handoff and diagnostics
 
 **Entry.** Requires P28 baseline and P30 effective policy and status contracts. Begin interface design against P28.
@@ -431,6 +441,16 @@ P29-S01 can enter on verified P28 and P11. The Resource Cop and Sleepi integrati
 **Outcome.** Provide install-to-first-use routes for local inspection, a read-only demo and provider setup. Explain effective sharing, persistence and controls before or when they matter. Show installation health, provider readiness and broker/discovery/reporting state distinctly in `ndu doctor`, `ndu mesh` and viewer diagnostics.
 
 **Exit gates.** In clean native homes, every printed next command works or produces a specific setup path. Verify binaries-only, noninteractive and standalone behavior, absent manager/daemon/config, denied LAN, no peers, stale data, verified upgrade and rollback, and stable structured output. Verify diagnostic guidance matches actual provider and scope results, including a deliberately mismatched fixture.
+
+### Workslice mappings
+
+The [isolated installer retest](docs/ux/installer-retest.md) and [viewer acceptance](docs/ux/viewer-acceptance.md) record partial evidence. Independently check every printed route and verify that suite and viewer diagnostics agree with the observed provider, broker and scope in clean native homes.
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P31-S01](https://github.com/ndx-au/ndu/issues/182) | Installer handoff to local inspection, read-only demo and provider setup, with consent, service behavior and version transitions | [P28-S03](https://github.com/ndx-au/ndu/issues/154), [P30-S01](https://github.com/ndx-au/ndu/issues/179), [P30-S02](https://github.com/ndx-au/ndu/issues/180) |
+| [P31-S02](https://github.com/ndx-au/ndu/issues/183) | Installation, provider and mesh readiness across suite and viewer diagnostics, with specific guidance and stable structured output | [P28-S03](https://github.com/ndx-au/ndu/issues/154), [P29-S01](https://github.com/ndx-au/ndu/issues/170), [P29-S03](https://github.com/ndx-au/ndu/issues/172), [P30-S01](https://github.com/ndx-au/ndu/issues/179), [P30-S02](https://github.com/ndx-au/ndu/issues/180) |
+| [P31-S03](https://github.com/ndx-au/ndu/issues/184) | Independently qualify clean native first-use commands, verified transitions and agreement between diagnostic output and actual behavior | [P31-S01](https://github.com/ndx-au/ndu/issues/182), [P31-S02](https://github.com/ndx-au/ndu/issues/183) |
 
 ## P32 · First-use and automatic mesh qualification
 

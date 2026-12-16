@@ -31,3 +31,9 @@
 | Diagnostic agreement | Real Linux observed sockets and test namespace TCP connectivity corroborated automatic opt-out and manual process survival. Synthetic provider stubs exercised unavailable and stale states. | Viewer controls rejected stale data presented as fresh. | Cross-entry-point matrix and integrated mismatch controls |
 
 `sh -n install.sh`, `shellcheck install.sh` and `python3 -B scripts/test_dev_utils.py` passed in private scratch. The Python suite ran 25 tests.
+
+## Pass 3 package verification
+
+The [package route trial](docs/ux/package-routes.md) exercised the three printed commands in both installation modes. Doctor and demo passed. Update reported offline DNS failure. An edited Resource Cop unit caused an update to switch releases before returning an error on `296d959`. The second fix pass added a preflight at `0cbebef`. The [workspace regression](https://github.com/ndx-au/ndu/actions/runs/49831354530) and independent signed fixture retest both passed. The active release and edited unit remained unchanged. Restoring the unit permitted update and rollback.
+
+Keep F01–F03 open for native managers, changed executable versions, online update, retained choices and the diagnostic matrix. This exhausts the two fix passes for P31.

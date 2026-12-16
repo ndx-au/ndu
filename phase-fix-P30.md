@@ -26,3 +26,7 @@
 | Discovery and consent | Linux private namespace changed gateway MAC and verified connection refusal. Installed two-namespace LAN test recorded approved traffic, withdrawal and reapproval. | Approved scope connected over the same path. | Controlled tailnet and full consent matrix |
 | Lifecycle | Linux simulated-manager package test and installed manual-broker preservation at signed `8b1b97c` | Earlier `4912be6` stopped a manual broker on disable. An intermediate candidate reported a live broker stopped. The repeated check at `8b1b97c` observed survival and correct status. | Native manager and two-viewer lease controls |
 | Wire and process accounting | Independent socket calls were zero on standalone Ops Mon in [viewer acceptance](docs/ux/viewer-acceptance.md). | Opt-out packet and wrong ownership controls pending. | Interface traffic and process counts |
+
+## Additional candidate trials
+
+At signed `296d959`, [two installed viewers](docs/ux/viewer-ownership.md) reused one temporary broker in either order, relinquished it on last exit, preserved an external persistent instance and started none in standalone mode. The [isolated LAN trial](docs/ux/mesh-traffic.md) measured 882 transmitted bytes during 12.01 seconds of idle discovery. The only two packets during withdrawal were IGMPv3 membership reports. The next ten seconds were silent. Injecting one datagram failed the silence check as expected. These results narrow F02 and F03. Native service ownership, physical peers and the full lifecycle matrix remain open.

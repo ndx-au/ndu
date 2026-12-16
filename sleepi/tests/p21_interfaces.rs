@@ -228,6 +228,12 @@ fn p21_s01_sockets_check_and_mesh_summary() {
     let snap = operator_snapshot(std::slice::from_ref(&svc), &dir, &clock);
     assert_eq!(snap.len(), 1);
     assert_eq!(snap[0]["state"], "starting");
+    assert_eq!(snap[0]["operator_reachability"], "reachable");
+    let stale_clock = FakeClock::new(30_000_000_000, 1_700_000_020);
+    let stale = operator_snapshot(std::slice::from_ref(&svc), &dir, &stale_clock);
+    assert_eq!(stale[0]["state"], "unreachable");
+    assert_eq!(stale[0]["reason"], "no fresh daemon status");
+    assert_eq!(stale[0]["can_wake"], false);
 
     operator_wake(&svc, &dir, 30).unwrap();
     assert_eq!(op_handler.wakes.load(Ordering::SeqCst), 1);
@@ -286,12 +292,18 @@ fn p21_s01_sockets_check_and_mesh_summary() {
 
     let mesh_path = mesh_socket_path(&dir);
     let _mh = spawn_mesh_server_handle(mesh_path.clone(), Arc::new(SystemClock), move || {
-        Some(vec![json!({"state": "asleep", "observed_ns": 1})])
+        Some(vec![json!({
+            "state": "asleep",
+            "freshness": "live",
+            "observed_ns": sleepi::traits::Clock::monotonic_ns(&SystemClock)
+        })])
     })
     .unwrap();
+    assert!(spawn_mesh_server_handle(mesh_path.clone(), Arc::new(SystemClock), || None).is_err());
     let reply = query_mesh_socket(&mesh_path, &json!({"op": "summary"})).unwrap();
     assert_eq!(reply["ok"], true);
     assert_eq!(reply["document"]["version"], 1);
+    assert_eq!(reply["document"]["providers"]["sleepi"]["asleep"], 1);
     let bad = query_mesh_socket(&mesh_path, &json!({"op": "wake"})).unwrap();
     assert_eq!(bad["ok"], false);
 

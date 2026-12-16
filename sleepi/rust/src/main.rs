@@ -6,12 +6,13 @@ fn main() -> ExitCode {
         [flag] if flag == "--help" || flag == "-h" => {
             println!(
                 "Sleepi — serve and wake occasionally used HTTP services\n\n\
-                 Usage: sleepi [--config PATH] [--state-dir PATH]\n\
+                 Usage: sleepi [--config PATH] [--state-dir PATH] [--standalone]\n\
                  sleepi [--config PATH] --check\n\
                  sleepi --validate-config PATH\n\
                  sleepi [--config PATH] <status|summary|wake|cancel|tui|dashboard>\n\
                  sleepi init [--guide]\n\n\
                  Starting Sleepi without --config creates the starter config if missing.\n\n\
+                 --standalone disables the local passive fleet summary endpoint.\n\n\
                  Documentation: {}",
                 sleepi::init::WIKI_URL
             );

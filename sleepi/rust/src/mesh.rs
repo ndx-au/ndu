@@ -1,13 +1,14 @@
-//! Versioned Sleepi aggregate for opt-in mesh publication (`summary-v1`)
+//! Versioned Sleepi aggregate for passive local publication (`summary-v1`)
 //! matching `src/sleepi/mesh_summary.py` and `src/sleepi/mesh_share.py` at `2bf28fc`.
 
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::fs::PermissionsExt;
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::{FileTypeExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -170,7 +171,7 @@ pub fn summary_document_from_rows(
 
     let mut awake: u64 = 0;
     let mut asleep: u64 = 0;
-    let mut newest: Option<u64> = None;
+    let mut oldest: Option<u64> = None;
 
     for row in rows {
         let Some(obj) = row.as_object() else {
@@ -183,11 +184,11 @@ pub fn summary_document_from_rows(
             _ => return json!({ "version": MESH_SUMMARY_VERSION, "providers": {} }),
         }
         if let Some(obs) = obj.get("observed_ns").and_then(Value::as_u64) {
-            newest = Some(newest.map_or(obs, |cur| cur.max(obs)));
+            oldest = Some(oldest.map_or(obs, |cur| cur.min(obs)));
         }
     }
 
-    let sample = sampled_ns.or(newest).unwrap_or(now_ns);
+    let sample = sampled_ns.or(oldest).unwrap_or(now_ns);
     let age_ms = now_ns.saturating_sub(sample) / 1_000_000;
     json!({
         "version": MESH_SUMMARY_VERSION,
@@ -220,7 +221,7 @@ impl MeshSampleTracker {
         {
             let mut awake = 0u64;
             let mut asleep = 0u64;
-            let mut newest: Option<u64> = None;
+            let mut oldest: Option<u64> = None;
             let mut valid = true;
             for row in rows {
                 let Some(obj) = row.as_object() else {
@@ -235,14 +236,22 @@ impl MeshSampleTracker {
                         break;
                     }
                 }
-                if let Some(obs) = obj.get("observed_ns").and_then(Value::as_u64) {
-                    newest = Some(newest.map_or(obs, |cur| cur.max(obs)));
+                if let Some(obs) = obj.get("observed_ns").and_then(Value::as_u64)
+                    && obj.get("freshness").and_then(Value::as_str) == Some("live")
+                    && obs <= now_ns
+                    && now_ns - obs <= STALE_AFTER_MS * 1_000_000
+                {
+                    oldest = Some(oldest.map_or(obs, |cur| cur.min(obs)));
+                } else {
+                    valid = false;
+                    break;
                 }
             }
-            if valid {
-                let captured = newest.unwrap_or(now_ns);
-                self.last_sample = Some((captured, awake, asleep));
-            }
+            self.last_sample = if valid {
+                oldest.map(|captured| (captured, awake, asleep))
+            } else {
+                None
+            };
         }
 
         if let Some((captured_ns, awake, asleep)) = self.last_sample {
@@ -291,36 +300,28 @@ pub fn validate_mesh_request(req: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// Dedicated handle for the opt-in mesh summary server.
+/// Dedicated handle for the passive mesh summary server.
 pub struct MeshServerHandle {
     stop: Arc<AtomicBool>,
-    path: PathBuf,
     join: Option<thread::JoinHandle<()>>,
 }
 
 impl MeshServerHandle {
-    pub fn stop(mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        let _ = UnixStream::connect(&self.path);
-        if let Some(j) = self.join.take() {
-            let _ = j.join();
-        }
-        let _ = fs::remove_file(&self.path);
+    pub fn stop(self) {
+        drop(self);
     }
 }
 
 impl Drop for MeshServerHandle {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        let _ = UnixStream::connect(&self.path);
         if let Some(j) = self.join.take() {
             let _ = j.join();
         }
-        let _ = fs::remove_file(&self.path);
     }
 }
 
-/// Spawn the opt-in `mesh-summary.sock` Unix-socket server.
+/// Spawn the owner-only `mesh-summary.sock` Unix-socket server.
 pub fn spawn_mesh_server_handle<F>(
     path: PathBuf,
     clock: Arc<dyn Clock>,
@@ -332,53 +333,74 @@ where
     if let Some(parent) = path.parent() {
         ensure_socket_dir(parent)?;
     }
-    let _ = fs::remove_file(&path);
+    let lock = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path.with_extension("lock"))
+        .map_err(|e| format!("open mesh socket lock: {e}"))?;
+    // SAFETY: the descriptor stays open for the lifetime of the listener.
+    if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        return Err("mesh summary socket already in use".into());
+    }
+    match fs::symlink_metadata(&path) {
+        Ok(meta) if meta.file_type().is_socket() => {
+            // Legacy opt-in instances do not hold the lock.
+            match UnixStream::connect(&path) {
+                Err(err) if err.kind() == std::io::ErrorKind::ConnectionRefused => {
+                    fs::remove_file(&path).map_err(|e| format!("remove stale mesh socket: {e}"))?;
+                }
+                _ => return Err("mesh summary socket already in use".into()),
+            }
+        }
+        Ok(_) => return Err("mesh summary path is not a socket".into()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => return Err(format!("inspect mesh summary socket: {err}")),
+    }
     let listener = UnixListener::bind(&path)
         .map_err(|e| format!("bind mesh socket {}: {e}", path.display()))?;
-    let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
-    let _ = listener.set_nonblocking(true);
+    if let Err(e) = fs::set_permissions(&path, fs::Permissions::from_mode(0o600))
+        .and_then(|_| listener.set_nonblocking(true))
+    {
+        let _ = fs::remove_file(&path);
+        return Err(format!("configure mesh summary socket: {e}"));
+    }
 
     let stop = Arc::new(AtomicBool::new(false));
     let stop_clone = Arc::clone(&stop);
-    let path_clone = path.clone();
-    let tracker = Arc::new(Mutex::new(MeshSampleTracker::new()));
-    let provider = Arc::new(rows_provider);
-
     let join = thread::spawn(move || {
+        let _lock = lock;
+        let mut tracker = MeshSampleTracker::new();
         while !stop_clone.load(Ordering::SeqCst) {
             match listener.accept() {
-                Ok((stream, _)) => {
-                    let t = Arc::clone(&tracker);
-                    let p = Arc::clone(&provider);
-                    let c = Arc::clone(&clock);
-                    thread::spawn(move || handle_mesh_conn(stream, t, p, c));
-                }
+                Ok((stream, _)) => handle_mesh_conn(stream, &mut tracker, &rows_provider, &*clock),
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                     thread::sleep(Duration::from_millis(20));
                 }
                 Err(_) => break,
             }
         }
-        let _ = fs::remove_file(&path_clone);
+        let _ = fs::remove_file(&path);
     });
 
     Ok(MeshServerHandle {
         stop,
-        path,
         join: Some(join),
     })
 }
 
 fn handle_mesh_conn<F>(
     mut stream: UnixStream,
-    tracker: Arc<Mutex<MeshSampleTracker>>,
-    provider: Arc<F>,
-    clock: Arc<dyn Clock>,
+    tracker: &mut MeshSampleTracker,
+    provider: &F,
+    clock: &dyn Clock,
 ) where
     F: Fn() -> Option<Vec<Value>> + Send + Sync + 'static,
 {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(250)));
     let Ok(read_stream) = stream.try_clone() else {
         return;
     };
@@ -396,10 +418,7 @@ fn handle_mesh_conn<F>(
             Ok(()) => {
                 let rows = provider();
                 let now_ns = clock.monotonic_ns();
-                let doc = {
-                    let mut guard = tracker.lock().unwrap();
-                    guard.update(rows.as_deref(), now_ns)
-                };
+                let doc = tracker.update(rows.as_deref(), now_ns);
                 match validate_summary_document(&doc) {
                     Ok(()) => json!({"ok": true, "document": doc}),
                     Err(e) => json!({"ok": false, "error": e}),

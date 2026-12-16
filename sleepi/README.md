@@ -73,13 +73,26 @@ Run operator commands as the daemon user with the same configuration. Replace `S
 | Command | Behavior |
 | --- | --- |
 | `sleepi init [--guide]` | Create the validated loopback example under `~/.sleepi/` without overwriting edits, or print configuration/recovery guidance and the [wiki pointer](https://github.com/ndx-au/sleepi/wiki) (owned by Neon). |
-| `sleepi status` | Read versioned daemon snapshots as JSON, including pending wait identity and cancellation eligibility. Safe for passive monitoring. No application or provider probes. |
-| `sleepi summary` | Export the versioned NDU mesh aggregate summary JSON (`providers.sleepi`) from local operator snapshots. |
-| `sleepi --check` | Preview shutdown decisions. Uses fresh daemon observations when available and can run read-only activity probes otherwise. |
+| `sleepi status` | Read JSON operator snapshots, including pending wait identity and cancellation eligibility. Configured services remain visible as unreachable when there is no fresh daemon status. |
+| `sleepi summary` | Read the versioned aggregate (`providers.sleepi`) and local configured rows (`services`). If any service lacks a fresh observation, the aggregate is unavailable. |
+| `sleepi --check` | Preview shutdown decisions. If a fresh daemon observation is unavailable, it can run read-only activity probes and labels the decision as offline with a reason. |
 | `sleepi wake SERVICE` | Request startup. Repeated requests during startup join the same attempt. Check status for readiness. |
 | `sleepi cancel SERVICE` | Cancel a matching eligible capacity wait after revalidating identity and generation. A service that has started is left running. |
 | `sleepi tui` | Open the interactive terminal overview. |
 | `sleepi dashboard` | Serve the browser overview on loopback by default (`--listen HOST:PORT` to override). |
+
+### Passive fleet observations
+
+The native daemon exposes a mode-0600 Unix summary socket at
+`${XDG_RUNTIME_DIR:-/tmp}/sleepi-<uid>/mesh-summary.sock` for the same-user
+NDU broker. The socket returns only version 1 awake and asleep counts and their
+age. The local `sleepi summary` command includes configured service rows for
+operator use. Network participation follows NDU policy.
+
+Use `sleepi --standalone` to keep the daemon's front doors and local operator
+commands without exposing the broker summary endpoint. To disable that endpoint
+persistently, set `"mesh": {"share": false}` in the configuration and restart
+the daemon.
 
 ### SSH and browser access
 

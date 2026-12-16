@@ -174,6 +174,7 @@ pub fn unreachable_status_row(service: &ServiceConfig, _now_ns: u64) -> Value {
         "daemon_instance": Value::Null,
         "observed_ns": Value::Null,
         "freshness": "unknown",
+        "operator_reachability": "unavailable",
         "decision": Value::Null,
         "decision_expires_ns": Value::Null,
         "pending_wait": Value::Null,
@@ -203,6 +204,17 @@ pub fn operator_snapshot(services: &[ServiceConfig], dir: &Path, clock: &dyn Clo
                     if !valid_live_status(&row, svc) {
                         return unreachable_status_row(svc, now_ns);
                     }
+                    let now_ns = clock.monotonic_ns();
+                    let observed_ns = row["observed_ns"].as_u64().unwrap();
+                    if row["freshness"] != "live"
+                        || observed_ns > now_ns
+                        || now_ns - observed_ns > crate::mesh::STALE_AFTER_MS * 1_000_000
+                    {
+                        let mut stale = unreachable_status_row(svc, now_ns);
+                        stale["reason"] = json!("no fresh daemon status");
+                        return stale;
+                    }
+                    row["operator_reachability"] = json!("reachable");
                     if row["decision_expires_ns"]
                         .as_u64()
                         .is_some_and(|expires| clock.monotonic_ns() >= expires)

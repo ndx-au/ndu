@@ -27,7 +27,7 @@ integration status.
 
 ## Try the bundled service
 
-On a fresh user install, start the foreground daemon in one terminal. If you already have a configuration, review it first. Starting Sleepi applies the boot policy of every configured service.
+On a fresh user install, start the foreground daemon in one terminal. If `~/.sleepi/config.json` is missing, Sleepi creates the bundled loopback example and continues launching it. If you already have a configuration, review it first. Starting Sleepi applies the boot policy of every configured service.
 
 ```sh
 ~/.local/bin/sleepi
@@ -61,7 +61,7 @@ Start with a noncritical tool used interactively, such as a document converter w
 1. Follow the [setup guide](docs/setup.md) or the installed instructions in `~/.sleepi/AGENTS.md`. Add each service to `~/.sleepi/config.json` with a listening address, upstream URL, lifecycle actions and readiness check. [Configuration format](docs/configuration.md)
 2. Choose an idle probe that reflects real work. For a photo service, that might mean inspecting upload activity and background jobs through a command or querying an application endpoint. Either returns JSON such as `{"idle_seconds": 1200}`. An agent can help identify timestamps worth trusting.
 3. Preview the decision with `sleepi --check`. Try it during a transfer and again when quiet. A failed probe keeps the service awake.
-4. By default, Sleepi reads `~/.sleepi/config.json` from any working directory. Pass `--config PATH` for another file, including a legacy `./sleepi.json`. If the selected file is missing, Sleepi prints that full path and exits before probes or listeners. The offline report shows unknown runtime observations and any conditions that must be met before shutdown.
+4. By default, Sleepi reads `~/.sleepi/config.json` from any working directory. Pass `--config PATH` for another file, including a legacy `./sleepi.json`. Sleepi reports missing explicit paths and invalid existing configurations before probes or listeners. To create the example before starting the daemon, run `sleepi init`. The offline report shows unknown runtime observations and any conditions that must be met before shutdown.
 5. Run `sleepi` to serve the configured front doors in the foreground. Sleepi reconciles each service with its saved state and live probes. Set `--state-dir` to use a dedicated persistent directory. The system unit and `scripts/sleepi-system` pass `--config /etc/sleepi/config.json`. [Reference systemd deployment](docs/systemd/operations.md)
 
 By default, 30 minutes of observed inactivity makes a service eligible for shutdown. Sleepi samples activity again before committing to a stop. By default, an unfinished HTTP transfer or an unexpired wake interval keeps the service running. The stop helper must also prevent new work from entering while it checks the queue and begins shutdown. If it cannot guarantee that, keep the service awake. [Service block and shutdown rules](PRD.md#proposed-service-block)

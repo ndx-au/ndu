@@ -5,10 +5,15 @@ Sleepi reads a UTF-8 JSON file containing a nonempty `services` array. Set
 `~/.sleepi/config.json` from any working directory. The system launcher
 `scripts/sleepi-system` and the reference systemd unit pass
 `--config /etc/sleepi/config.json`, including when the process runs as a
-dedicated account. If the selected file is missing, Sleepi prints that full
-path and exits before probes or listeners. A legacy `./sleepi.json` is used
-only when its path is explicit. Paths in command arguments are resolved by
-the command from the process working directory.
+dedicated account. When you start the foreground daemon with the implicit
+default and that file is missing, Sleepi creates the bundled loopback example
+and continues startup. A missing explicit path or a broken existing file
+stops startup with a diagnostic. Inspection commands such as `sleepi --check`
+report a missing configuration without creating it. Use `sleepi init` to
+create the example before starting the daemon.
+
+Pass the path explicitly to use a legacy `./sleepi.json`. Sleepi resolves
+relative command arguments from the process working directory.
 
 ```json
 {

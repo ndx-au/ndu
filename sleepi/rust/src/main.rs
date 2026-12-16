@@ -11,6 +11,7 @@ fn main() -> ExitCode {
                  sleepi --validate-config PATH\n\
                  sleepi [--config PATH] <status|summary|wake|cancel|tui|dashboard>\n\
                  sleepi init [--guide]\n\n\
+                 Starting Sleepi without --config creates the starter config if missing.\n\n\
                  Documentation: {}",
                 sleepi::init::WIKI_URL
             );

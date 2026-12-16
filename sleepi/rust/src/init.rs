@@ -1,10 +1,10 @@
 //! Native `sleepi init [--guide|-g|-h|--help]` and Python-free bundled `test`
 //! demo service (`sleepi demo-upstream`) matching `src/sleepi/init.py` at `2bf28fc`.
 
-use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::fs::{self, DirBuilder, OpenOptions};
+use std::io::{self, BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -43,18 +43,32 @@ pub fn print_init_guide() {
 /// `svc/test/*`, and `config.json` only if missing (preserving existing files),
 /// and validates the resulting config via `load_config`.
 pub fn run_init(home_dir: &Path, sleepi_bin: &Path) -> Result<PathBuf, String> {
+    let config_path = init_files(home_dir, sleepi_bin)?;
     let sleepi_dir = home_dir.join(".sleepi");
-    let test_dir = sleepi_dir.join("svc").join("test");
+    println!("Initialized Sleepi in {}", sleepi_dir.display());
+    println!("Config: {}", config_path.display());
+    println!("Demo service: {}", sleepi_dir.join("svc/test").display());
+    println!("Docs: {WIKI_URL}");
+    Ok(config_path)
+}
 
-    fs::create_dir_all(&test_dir).map_err(|e| format!("create {}: {e}", test_dir.display()))?;
-    fs::set_permissions(&sleepi_dir, fs::Permissions::from_mode(0o700))
+pub(crate) fn init_files(home_dir: &Path, sleepi_bin: &Path) -> Result<PathBuf, String> {
+    let sleepi_dir = home_dir.join(".sleepi");
+    let service_dir = sleepi_dir.join("svc");
+    let test_dir = service_dir.join("test");
+    let config_path = sleepi_dir.join("config.json");
+
+    let root = ensure_dir(&sleepi_dir)?;
+    root.set_permissions(fs::Permissions::from_mode(0o700))
         .map_err(|e| format!("chmod {}: {e}", sleepi_dir.display()))?;
+    ensure_dir(&service_dir)?;
+    ensure_dir(&test_dir)?;
 
     write_if_missing(&sleepi_dir.join("AGENTS.md"), AGENTS_MD, false)?;
     write_if_missing(&sleepi_dir.join("COMPOSE.md"), COMPOSE_MD, false)?;
     write_if_missing(&test_dir.join("AGENTS.md"), TEST_AGENTS_MD, false)?;
 
-    let bin_str = sleepi_bin.display().to_string();
+    let bin_str = sleepi_bin.display().to_string().replace('\'', "'\\''");
     let start_sh = format!(
         "#!/bin/sh\n\
          set -eu\n\
@@ -65,7 +79,7 @@ pub fn run_init(home_dir: &Path, sleepi_bin: &Path) -> Result<PathBuf, String> {
            exit 0\n\
          fi\n\
          date +%s > \"$STATEFILE\"\n\
-         \"{bin_str}\" demo-upstream --listen 127.0.0.1:18080 --activity-file \"$STATEFILE\" >/dev/null 2>&1 &\n\
+         '{bin_str}' demo-upstream --listen 127.0.0.1:18080 --activity-file \"$STATEFILE\" >/dev/null 2>&1 &\n\
          echo $! > \"$PIDFILE\"\n"
     );
     let stop_sh = "#!/bin/sh\n\
@@ -103,7 +117,6 @@ pub fn run_init(home_dir: &Path, sleepi_bin: &Path) -> Result<PathBuf, String> {
     write_if_missing(&test_dir.join("absent.sh"), absent_sh, true)?;
     write_if_missing(&test_dir.join("idle.sh"), idle_sh, true)?;
 
-    let config_path = sleepi_dir.join("config.json");
     let config_json = serde_json::json!({
         "services": [
             {
@@ -150,23 +163,54 @@ pub fn run_init(home_dir: &Path, sleepi_bin: &Path) -> Result<PathBuf, String> {
     // Validate generated or existing config
     load_config(&config_path).map_err(|e| format!("config validation failed: {e}"))?;
 
-    println!("Initialized Sleepi in {}", sleepi_dir.display());
-    println!("Config: {}", config_path.display());
-    println!("Demo service: {}", test_dir.display());
-    println!("Docs: {WIKI_URL}");
     Ok(config_path)
 }
 
+fn ensure_dir(path: &Path) -> Result<fs::File, String> {
+    if let Err(error) = DirBuilder::new().mode(0o700).create(path)
+        && error.kind() != io::ErrorKind::AlreadyExists
+    {
+        return Err(format!("create directory {}: {error}", path.display()));
+    }
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+        .open(path)
+        .map_err(|error| format!("open directory {}: {error}", path.display()))
+}
+
 fn write_if_missing(path: &Path, content: &str, executable: bool) -> Result<(), String> {
-    if path.exists() {
-        return Ok(());
+    match fs::symlink_metadata(path) {
+        Ok(_) => return Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("inspect {}: {error}", path.display())),
     }
-    fs::write(path, content).map_err(|e| format!("write {}: {e}", path.display()))?;
-    if executable {
-        fs::set_permissions(path, fs::Permissions::from_mode(0o755))
-            .map_err(|e| format!("chmod {}: {e}", path.display()))?;
-    }
-    Ok(())
+
+    static NEXT_STAGED_FILE: AtomicU64 = AtomicU64::new(0);
+    let (mut file, staged) = loop {
+        let id = NEXT_STAGED_FILE.fetch_add(1, Ordering::Relaxed);
+        let staged = path.with_file_name(format!(".sleepi-init-{}-{id}", std::process::id()));
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(if executable { 0o755 } else { 0o600 })
+            .open(&staged)
+        {
+            Ok(file) => break (file, staged),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(format!("create {}: {error}", staged.display())),
+        }
+    };
+    let result = file.write_all(content.as_bytes()).and_then(|()| {
+        match fs::hard_link(&staged, path) {
+            Ok(()) => Ok(()),
+            // A concurrent initializer may have published the destination.
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+            Err(error) => Err(error),
+        }
+    });
+    let _ = fs::remove_file(staged);
+    result.map_err(|e| format!("write {}: {e}", path.display()))
 }
 
 /// Built-in Python-free HTTP demo upstream (`sleepi demo-upstream --listen HOST:PORT [--activity-file PATH]`).

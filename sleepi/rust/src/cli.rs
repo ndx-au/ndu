@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::{fs, io};
 
 use serde_json::{Value, json};
 
@@ -11,7 +12,9 @@ use crate::config::{ServiceConfig, discover_config_path, load_config, load_mesh_
 use crate::daemon::run_daemon;
 use crate::dashboard::{DEFAULT_DASHBOARD_LISTEN, spawn_dashboard};
 use crate::http_client::StdHttpProbeClient;
-use crate::init::{WIKI_URL, print_init_guide, print_init_help, run_demo_upstream, run_init};
+use crate::init::{
+    WIKI_URL, init_files, print_init_guide, print_init_help, run_demo_upstream, run_init,
+};
 use crate::mesh::summary_document_from_rows;
 use crate::policy::{ShutdownObservations, decide_shutdown};
 use crate::sockets::{
@@ -307,6 +310,34 @@ fn load_or_diagnose(explicit: Option<&Path>) -> Result<(PathBuf, Vec<ServiceConf
     }
 }
 
+fn initialize_default_config() -> Result<(), String> {
+    let home = home_dir();
+    let path = discover_config_path(&[], &home);
+    match fs::symlink_metadata(&path) {
+        Ok(entry) if entry.is_file() => Ok(()),
+        Ok(entry) if entry.is_symlink() => match fs::metadata(&path) {
+            Ok(target) if target.is_file() => Ok(()),
+            Ok(_) => Err(format!("{} must point to a regular file", path.display())),
+            Err(error) => Err(format!(
+                "Cannot read the configuration link {}: {error}",
+                path.display()
+            )),
+        },
+        Ok(_) => Err(format!("{} must be a regular file", path.display())),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let executable = std::env::current_exe()
+                .map_err(|error| format!("Cannot find the Sleepi executable: {error}"))?;
+            init_files(&home, &executable)?;
+            eprintln!(
+                "sleepi: Initialized the starter configuration at {}. Edit it to configure your services.",
+                path.display()
+            );
+            Ok(())
+        }
+        Err(error) => Err(format!("Cannot inspect {}: {error}", path.display())),
+    }
+}
+
 /// Evaluate `sleepi --check` for one service (prefers live `<hash>.sock`, falls back to offline probe).
 pub fn check_service(service: &ServiceConfig, sock_dir: &Path, clock: &dyn Clock) -> (Value, bool) {
     let now_ns = clock.monotonic_ns();
@@ -561,6 +592,14 @@ pub fn run_cli(args: &[String]) -> ExitCode {
             }
         }
         Command::Daemon { config, state_dir } => {
+            if config.is_none()
+                && let Err(error) = initialize_default_config()
+            {
+                eprintln!(
+                    "sleepi: {error}. Check ~/.sleepi or pass --config PATH. Docs: {WIKI_URL}"
+                );
+                return ExitCode::FAILURE;
+            }
             let Ok((cfg_path, services)) = load_or_diagnose(config.as_deref()) else {
                 return ExitCode::from(1);
             };

@@ -797,7 +797,7 @@ pub fn main() -> ExitCode {
         !args.standalone && (args.mesh || config.mesh.enabled || automatic_mesh),
         args.mesh_socket
             .or_else(|| config.mesh.meshd_socket.clone())
-            .or_else(|| {
+            .or({
                 if args.mesh || config.mesh.enabled {
                     None
                 } else {

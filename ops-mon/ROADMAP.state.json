@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "ndx-au/ndu",
-  "reconciledAt": "2026-12-16T13:59:33Z",
+  "reconciledAt": "2026-12-16T14:13:57Z",
   "roadmapSha256": "9fb2baf2b09b9df88177fb4410b7719ed316b13f47c61d58814f254c1eb1aad7",
   "phases": {
     "P00": {
@@ -961,8 +961,8 @@
       ]
     },
     "P13": {
-      "complete": false,
-      "status": "incomplete",
+      "complete": true,
+      "status": "complete",
       "slices": [
         {
           "id": "P13-S01",
@@ -972,10 +972,12 @@
           "dependsOn": [
             "P12-S03"
           ],
-          "state": "open",
-          "stateReason": null,
-          "updatedAt": "2026-12-16T13:59:02Z",
-          "evidenceLinks": [],
+          "state": "closed",
+          "stateReason": "completed",
+          "updatedAt": "2026-12-16T14:13:26Z",
+          "evidenceLinks": [
+            "https://github.com/ndx-au/ndu/issues/174#issuecomment-7773632429"
+          ],
           "flags": []
         },
         {
@@ -986,10 +988,12 @@
           "dependsOn": [
             "P12-S03"
           ],
-          "state": "open",
-          "stateReason": null,
-          "updatedAt": "2026-12-16T13:59:04Z",
-          "evidenceLinks": [],
+          "state": "closed",
+          "stateReason": "completed",
+          "updatedAt": "2026-12-16T14:13:30Z",
+          "evidenceLinks": [
+            "https://github.com/ndx-au/ndu/issues/175#issuecomment-7773634594"
+          ],
           "flags": []
         },
         {
@@ -1001,10 +1005,12 @@
             "P13-S01",
             "P13-S02"
           ],
-          "state": "open",
-          "stateReason": null,
-          "updatedAt": "2026-12-16T13:59:05Z",
-          "evidenceLinks": [],
+          "state": "closed",
+          "stateReason": "completed",
+          "updatedAt": "2026-12-16T14:13:34Z",
+          "evidenceLinks": [
+            "https://github.com/ndx-au/ndu/issues/176#issuecomment-7773636541"
+          ],
           "flags": []
         }
       ]
@@ -1022,10 +1028,12 @@
             "P11-S03",
             "P12-S03"
           ],
-          "state": "open",
-          "stateReason": null,
-          "updatedAt": "2026-12-16T13:59:07Z",
-          "evidenceLinks": [],
+          "state": "closed",
+          "stateReason": "completed",
+          "updatedAt": "2026-12-16T14:13:37Z",
+          "evidenceLinks": [
+            "https://github.com/ndx-au/ndu/issues/177#issuecomment-7773638719"
+          ],
           "flags": []
         },
         {

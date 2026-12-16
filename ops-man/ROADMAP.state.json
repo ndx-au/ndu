@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndu",
-  "reconciled_at": "2026-12-16T13:09:48Z",
+  "reconciled_at": "2026-12-16T14:13:57Z",
   "roadmap_sha256": "338336672c33311fba0e2708b5c1c07e75d506e2982d494c403947cc518b6124",
   "phases": {
     "P00": {
@@ -1629,33 +1629,45 @@
           "required": true,
           "issue": 161,
           "url": "https://github.com/ndx-au/ndu/issues/161",
-          "evidence": [],
-          "comments": [],
-          "state": "open",
-          "state_reason": null,
-          "updated_at": "2026-12-16T13:08:22Z"
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/161#issuecomment-7773625963"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/161#issuecomment-7773625963"
+          ],
+          "state": "closed",
+          "state_reason": "completed",
+          "updated_at": "2026-12-16T14:13:15Z"
         },
         {
           "id": "P16-S02",
           "required": true,
           "issue": 162,
           "url": "https://github.com/ndx-au/ndu/issues/162",
-          "evidence": [],
-          "comments": [],
-          "state": "open",
-          "state_reason": null,
-          "updated_at": "2026-12-16T13:08:24Z"
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/162#issuecomment-7773628068"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/162#issuecomment-7773628068"
+          ],
+          "state": "closed",
+          "state_reason": "completed",
+          "updated_at": "2026-12-16T14:13:19Z"
         },
         {
           "id": "P16-S03",
           "required": true,
           "issue": 163,
           "url": "https://github.com/ndx-au/ndu/issues/163",
-          "evidence": [],
-          "comments": [],
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/163#issuecomment-7773640676"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/163#issuecomment-7773640676"
+          ],
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-16T13:08:25Z"
+          "updated_at": "2026-12-16T14:13:39Z"
         }
       ],
       "integrated_review": false,
@@ -1670,33 +1682,45 @@
           "required": true,
           "issue": 164,
           "url": "https://github.com/ndx-au/ndu/issues/164",
-          "evidence": [],
-          "comments": [],
-          "state": "open",
-          "state_reason": null,
-          "updated_at": "2026-12-16T13:08:27Z"
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/164#issuecomment-7773630277"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/164#issuecomment-7773630277"
+          ],
+          "state": "closed",
+          "state_reason": "completed",
+          "updated_at": "2026-12-16T14:13:22Z"
         },
         {
           "id": "P17-S02",
           "required": true,
           "issue": 165,
           "url": "https://github.com/ndx-au/ndu/issues/165",
-          "evidence": [],
-          "comments": [],
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/165#issuecomment-7773641708"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/165#issuecomment-7773641708"
+          ],
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-16T13:08:28Z"
+          "updated_at": "2026-12-16T14:13:41Z"
         },
         {
           "id": "P17-S03",
           "required": true,
           "issue": 166,
           "url": "https://github.com/ndx-au/ndu/issues/166",
-          "evidence": [],
-          "comments": [],
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/166#issuecomment-7773642792"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/166#issuecomment-7773642792"
+          ],
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-16T13:08:30Z"
+          "updated_at": "2026-12-16T14:13:43Z"
         }
       ],
       "integrated_review": false,

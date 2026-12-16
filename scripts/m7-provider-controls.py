@@ -12,6 +12,7 @@ import pty
 import re
 import select
 import shlex
+import signal
 import socket
 import struct
 import subprocess
@@ -214,6 +215,70 @@ class Trial:
         cells = screen(text)
         assert all(re.search(marker, cells) for marker in markers), (name, markers, cells)
 
+
+def viewer_observation(transcript, target):
+    cells = screen(transcript)
+    selected = re.search(rb"Peer +([0-9a-f-]{36}) +Label", cells)
+    sequence = re.search(rb"\bSeq +(\d+)", cells)
+    cpu = re.search(rb"ops-mon +\[([A-Z]+)\] age=(\d+)ms cpu=[0-9.]+%", cells)
+    if selected and selected[1].decode() == target and sequence:
+        state, age = (cpu[1].decode(), int(cpu[2])) if cpu else ("unavailable", None)
+        return int(sequence[1]), state, age
+    return None
+
+
+def check_viewer_resume(baseline, reference, rendered):
+    assert rendered, "resumed viewer did not draw a new sample"
+    assert reference >= baseline + 4, (baseline, reference)
+    previous = reference - 1
+    for sequence, state, age in rendered:
+        assert sequence > previous, (baseline, reference, rendered)
+        assert state == "FRESH" and age <= 5000, (baseline, reference, rendered)
+        previous = sequence
+
+
+def paused_viewer(trial, console, process, remote, target, healthy):
+    # Only complete terminal draws count. A PTY read can cut a cursor update in half.
+    path = trial.root / "ops-man.pty"
+    text = path.read_bytes()
+    process.send_signal(signal.SIGSTOP)
+    try:
+        def stopped_by_signal():
+            event = os.waitid(os.P_PID, process.pid, os.WSTOPPED | os.WNOHANG)
+            return event and event.si_status == signal.SIGSTOP
+
+        wait_for(stopped_by_signal, "could not suspend installed Ops Man viewer", timeout=2)
+        while select.select([console], [], [], 0)[0]:
+            text += os.read(console, 65536)
+        observation = viewer_observation(text, target)
+        assert observation and observation[1] == "FRESH", observation
+        baseline = observation[0]
+        reference = trial.observe(remote, lambda f: healthy(f) and f["seq"] >= baseline + 4,
+                                  timeout=30)["seq"]
+        assert not select.select([console], [], [], 0)[0], "suspended viewer drew new output"
+    finally:
+        process.send_signal(signal.SIGCONT)
+
+    marker = b"\x1b[?25l"
+    offset = max(0, len(text) - len(marker) + 1)
+    rendered = []
+    begin = time.monotonic()
+    until = begin + 3
+    while time.monotonic() < until:
+        if not select.select([console], [], [], 0.1)[0]:
+            continue
+        text += os.read(console, 65536)
+        while (end := text.find(marker, offset)) >= 0:
+            offset = end + len(marker)
+            observation = viewer_observation(text[:offset], target)
+            if observation and observation[0] != baseline:
+                if not rendered or observation[0] != rendered[-1][0]:
+                    rendered.append(observation)
+    path.write_bytes(text)
+    check_viewer_resume(baseline, reference, rendered)
+    reject(check_viewer_resume, baseline, reference, [(baseline + 1, "FRESH", 50), *rendered])
+    print("Suspended Ops Man viewer baseline/reference and resumed (seq, state, age ms)",
+          baseline, reference, rendered, flush=True)
 
 
 @contextmanager
@@ -447,7 +512,7 @@ def readiness(port):
             thread.join()
 
 
-def main(root):
+def main(root, viewer_only=False):
     assert {name for _, name in socket.if_nameindex()} == {"lo"}, "requires isolated loopback"
     with ExitStack() as stack:
         trial = Trial(root, stack)
@@ -537,6 +602,9 @@ def main(root):
             os.write(console, b"\x1b[B" if receiver_peer < target else b"\x1b[A")
         trial.rendered(console, "ops-man", *detail)
         print("Both installed viewers rendered live CPU and memory", flush=True)
+        if viewer_only:
+            paused_viewer(trial, console, man, remote, target, healthy)
+            return
 
         def series(label, seq):
             started = time.monotonic()
@@ -573,6 +641,7 @@ def main(root):
         reject(check_latest, pending, pending + 1, sequence)
         print("Slow reader pending/current/reference", pending, current, sequence, flush=True)
 
+        paused_viewer(trial, console, man, remote, target, healthy)
         relay_controls(trial, stack, advertisements, remote, target)
 
         with readiness(upstream):
@@ -618,6 +687,8 @@ if __name__ == "__main__":
     if len(sys.argv) == 2:
         main(job)
         cancellation(job, False)
+    elif sys.argv[2] == "--viewer-only":
+        main(job, viewer_only=True)
     else:
         assert sys.argv[2] in {"--cancel-only", "--expect-retained"}
         cancellation(job, sys.argv[2] == "--expect-retained")

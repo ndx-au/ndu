@@ -21,7 +21,7 @@ unshare -Urn sh -ec '
 '
 ```
 
-The harness records source ages and sanitized provider values in standard output. The job directory contains the counter trace, installer logs, broker logs and PTY transcripts. Use `--cancel-only` for the pending sampler check by itself, or `--expect-retained` on an installed candidate from before `28ad062` to verify the same decision rejects the old behavior.
+The harness records source ages and sanitized provider values in standard output. The job directory contains the counter trace, installer logs, broker logs and PTY transcripts. Use `--viewer-only` for the installed viewer pause and resume check, `--cancel-only` for the pending sampler check by itself, or `--expect-retained` on an installed candidate from before `28ad062` to verify the same decision rejects the old behavior.
 
 ## Measurement and controls
 
@@ -39,6 +39,8 @@ At signed `421b87e`, all three real providers reached the second installed broke
 | Worker and allocation released | 13.37% | 13.37% | 0.5 MiB | 20 ms |
 
 The CPU windows were 205–206 ms. The slow reader first received sequence 0 and then sequence 5, matching the healthy reference. The same assertion rejected a sequential intermediate delivery. An empty advertised peer validated without metrics. A replayed measured zero aged from 14,022 to 15,306 ms without changing sequence. The receiver rejected both a private network field and an unsupported envelope version.
+
+The viewer backpressure control sends `SIGSTOP` to the installed Ops Man process and confirms it stopped. It waits for the independent receiver subscription to reach at least four sequences beyond the viewer's displayed sequence, then sends `SIGCONT`. The check reconstructs each completed terminal draw for three seconds after resume. Any newly displayed sequence below the receiver's last confirmed sequence fails. A new draw must show fresh CPU with an age of at most five seconds. A synthetic intermediate render is also fed to the same assertion. On signed `421b87e`, the viewer stopped at sequence 3 while the receiver advanced to 7. The resumed viewer displayed stale sequence 4 with CPU age 15,125 ms and failed the check. After reinstalling signed `6fd2987`, the targeted run stopped at sequence 1 while the receiver advanced to 5. The first and only new draw showed fresh sequence 5 with CPU age 573 ms. The combined run stopped at sequence 3 and resumed on the receiver's sequence 7, fresh with CPU age 613 ms. The same assertion rejected a deliberately queued intermediate draw in both runs.
 
 Resource Cop remained available to its local snapshot command in standalone mode and returned to the receiver on automatic restart at 471 ms source age. A sample injected at 51,000 ms source age was read at 55,698 ms, and replay, unsupported version and private fields failed to refresh it. Holding a partial ingress frame closed the connection in 2,062 ms. The aggregate expired 9.95 seconds after injection with Ops Mon and Sleepi still reporting.
 

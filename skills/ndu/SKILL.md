@@ -11,6 +11,8 @@ Check installed help for `--agent` and establish scope before collecting. Prefer
 
 For fleet responses, pair each host's sample values with the ordered `facts["ops-mon"].columns` names. A null sample has no current evidence. Keep numeric zeroes. Scope local groups and provider reports to this machine even when a remote host is named local. If a remote is under pressure, check its approved SSH alias with a scoped Ops Man read before recommending action.
 
+If an older Ops Mon rejects the group probe, keep the fleet readings. Mark local process attribution unavailable. Replay the provider argv only after checking scope.
+
 Use the existing read-only routes below on older releases. A failed probe is evidence, not a reason to retry blindly. Default deadlines are 3 seconds locally and 5 seconds for SSH. Explain any longer wait before using `--probe-timeout-ms`. Read partial results (3) and unavailable results (4) for gaps. Stop on refusal (77).
 
 Report current facts with source and age, observed zeroes, gaps, then the most useful scoped verification command. Exclude stale facts from current health. Check the argument list and capability before suggesting a next action. Never execute a mutating suggestion without explicit authorization.

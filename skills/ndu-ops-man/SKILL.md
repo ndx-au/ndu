@@ -9,6 +9,8 @@ description: Inspect NDU service and provider health, local or configured remote
 
 Check installed help for `--agent` and establish scope before collecting. Prefer `ops-man --agent` when supported. Use ops-man status --host ALIAS --agent for an approved target. Check source timestamps separately from event history. A working history reader cannot prove current service health.
 
+Keep each --host argument in verification commands. Remote clock uncertainty prevents ordering events across hosts by timestamp alone.
+
 Use the existing read-only routes below on older releases. A failed probe is evidence, not a reason to retry blindly. Default deadlines are 3 seconds locally and 5 seconds for SSH. Explain any longer wait before using `--probe-timeout-ms`. Read partial results (3) and unavailable results (4) for gaps. Stop on refusal (77).
 
 Report current facts with source and age, observed zeroes, gaps, then the most useful scoped verification command. Exclude stale facts from current health. Check the argument list and capability before suggesting a next action. Never execute a mutating suggestion without explicit authorization.

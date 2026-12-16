@@ -53,6 +53,20 @@ class Console(unittest.TestCase):
         self.assertEqual(data["tool"], cmd[0])
         return data
 
+    def test_shipped_skill_first_reads(self):
+        import re
+        skills = Path(__file__).resolve().parents[1] / "skills"
+        paths = sorted(skills.glob("ndu*/SKILL.md"))
+        self.assertEqual(len(paths), 7)
+        for path in paths:
+            with self.subTest(skill=path.parent.name):
+                route = re.search(r"Prefer `([^`]+) --agent`", path.read_text())
+                self.assertIsNotNone(route)
+                args = route.group(1).split()
+                result = self.agent(*args)
+                self.assertTrue(result["capabilities"]["passive"])
+                self.assertFalse((self.root / ".sleepi").exists())
+
     def test_entry_points(self):
         for name in [*TOOLS, "ndu"]:
             with self.subTest(tool=name):

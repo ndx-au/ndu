@@ -9,6 +9,8 @@ description: Install or update NDU, manage opted-in agent skills, diagnose insta
 
 Check installed help for `--agent` and establish scope before collecting. Prefer `ndx-dev-utils --agent` when supported. Review bundled tools and installation coverage. Verify PATH separately. Missing siblings do not justify an unsolicited repair.
 
+Bundled binaries establish file presence only. Check installed help per provider before relying on a newer operation in a mixed installation.
+
 Use the existing read-only routes below on older releases. A failed probe is evidence, not a reason to retry blindly. Default deadlines are 3 seconds locally and 5 seconds for SSH. Explain any longer wait before using `--probe-timeout-ms`. Read partial results (3) and unavailable results (4) for gaps. Stop on refusal (77).
 
 Report current facts with source and age, observed zeroes, gaps, then the most useful scoped verification command. Exclude stale facts from current health. Check the argument list and capability before suggesting a next action. Never execute a mutating suggestion without explicit authorization.

@@ -9,6 +9,8 @@ description: Submit requested Rust check, test, or release builds through the pi
 
 Check installed help for `--agent` and establish scope before collecting. Prefer `ndu build --agent` when supported. Inspect a configured alias only. A configured alias and an installed client do not establish spare capacity. Treat unknown readiness as a gap and never submit a test job as a probe.
 
+A null ready field leaves worker readiness unknown even with a configured alias and local client. Report the gap and avoid a test submission.
+
 Use the existing read-only routes below on older releases. A failed probe is evidence, not a reason to retry blindly. Default deadlines are 3 seconds locally and 5 seconds for SSH. Explain any longer wait before using `--probe-timeout-ms`. Read partial results (3) and unavailable results (4) for gaps. Stop on refusal (77).
 
 Report current facts with source and age, observed zeroes, gaps, then the most useful scoped verification command. Exclude stale facts from current health. Check the argument list and capability before suggesting a next action. Never execute a mutating suggestion without explicit authorization.

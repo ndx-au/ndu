@@ -1,0 +1,38 @@
+name: Native suite artifacts
+on:
+  workflow_dispatch:
+  push:
+    branches: ['integrate/native-suite']
+
+permissions:
+  contents: read
+
+jobs:
+  ndu:
+    uses: ./.github/workflows/native-alpha-artifacts.yml
+  sleepi:
+    uses: ./.github/workflows/sleepi-native.yml
+  resource-cop:
+    uses: ./.github/workflows/resource-cop-artifacts.yml
+  ops-man:
+    uses: ./.github/workflows/ops-man-artifacts.yml
+  ops-mon:
+    uses: ./.github/workflows/ops-mon-artifacts.yml
+  assemble:
+    needs: [ndu, sleepi, resource-cop, ops-man, ops-mon]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/assembly-input
+      - name: Assemble and verify the suite release directory
+        run: python3 -B scripts/assemble-release.py "$RUNNER_TEMP/assembly-input" "$RUNNER_TEMP/suite-release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ndu-native-suite
+          path: ${{ runner.temp }}/suite-release/
+          if-no-files-found: error

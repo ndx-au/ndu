@@ -1,5 +1,10 @@
 name: Sleepi native CI and artifacts
-on: [workflow_dispatch, push, pull_request]
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches-ignore: ['integrate/native-suite']
+  pull_request:
 permissions:
   contents: read
 env:

@@ -1,8 +1,7 @@
 name: Native alpha artifacts
 on:
   workflow_dispatch:
-  push:
-    branches: ['integrate/native-suite']
+  workflow_call:
 
 permissions:
   contents: read

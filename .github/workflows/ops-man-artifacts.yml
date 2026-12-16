@@ -1,8 +1,9 @@
 name: ops-man release binaries
 on:
   workflow_dispatch:
+  workflow_call:
   push:
-    branches: ['integrate/native-suite', 'release/dev-utils-*']
+    branches: ['release/dev-utils-*']
 permissions:
   contents: read
 env:

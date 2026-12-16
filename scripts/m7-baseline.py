@@ -56,16 +56,23 @@ def screen(args, cols, rows, steps, capture):
                 capture.write_bytes(transcript)
                 if process.poll() is None:
                     process.kill()
+            return bytes(transcript)
     finally:
         os.close(slave)
         os.close(master)
 
 
-def observe(frame, source):
+def observe(frame, broker_args):
     provider = frame["providers"].get("ops-mon", {})
     if "cpu_percent" not in provider:
         return {"state": "unavailable"}
-    return {"state": "reporting", "source": source, "cpu_percent": provider["cpu_percent"]}
+    assert "--fixture-dir" in broker_args, "unexpected CPU reading without a fixture source"
+    assert "--resource-cop-ingress" not in broker_args
+    directory = Path(broker_args[broker_args.index("--fixture-dir") + 1])
+    fixture = json.loads((directory / "ops-mon.json").read_text())
+    cpu_percent = provider["cpu_percent"]
+    assert cpu_percent == fixture["cpu_percent"], "broker CPU differs from its fixture"
+    return {"state": "reporting", "source": "fixture", "cpu_percent": cpu_percent}
 
 
 def require_observation(actual, expected):
@@ -130,7 +137,7 @@ def mesh_sample(work, fixture):
                         return bool(entries) and entries[0].get("telemetry") == "validated"
 
                     wait_for(validated, "loopback discovery route did not validate", timeout=20)
-                    return local_reading, network_reading
+                    return [observe(frame, broker.args) for frame in (local_reading, network_reading)]
                 finally:
                     if broker.poll() is None:
                         try:
@@ -185,14 +192,28 @@ def run(work):
         assert json.loads(command("ops-man", verb, code=4))["outcome"] == "unavailable"
     screen(["ops-man", "tui", "--no-color"], 80, 24,
            [(b"", rb"unavailable"), (b"6", rb"diagnostics")], work / "live.pty")
-    screen(["ops-man", "tui", "--fixture", "demo", "--no-color"], 80, 24,
-           [(b"", rb"(?:elevated|indexer)"), (b"4", rb"compile")], work / "demo.pty")
+    demo_args = ["ops-man", "tui", "--fixture", "demo", "--no-color"]
+    demo_screen = screen(demo_args, 80, 24,
+                         [(b"", rb"\[REPLAY\][\s\S]*?\[READ-ONLY\][\s\S]*?indexer"),
+                          (b"4", rb"compile")], work / "demo.pty")
+    visible = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", demo_screen)
+    demo_evidence = {
+        "source": f"fixture:{demo_args[demo_args.index('--fixture') + 1]}",
+        "mode": "replay" if b"[REPLAY]" in visible else "unknown",
+        "read_only": b"[READ-ONLY]" in visible,
+        "fixture_label_on_screen": bool(re.search(rb"\b(?:fixture|demo)\b", visible, re.I)),
+    }
+    expected_demo = {"source": "fixture:demo", "mode": "replay", "read_only": True,
+                     "fixture_label_on_screen": False}
+    require_observation(demo_evidence, expected_demo)
+    reject_control(demo_evidence | {"source": "live"}, expected_demo)
+    print("ops-man demo evidence", json.dumps(demo_evidence, sort_keys=True))
     archive = work / "incident.json"
     archive.write_bytes(command("ops-man", "events", "--fixture", "demo", "--export", "--json"))
     assert b"indexer" in command("ops-man", "events", "--replay", str(archive), "--entity", "indexer")
     screen(["ops-man", "tui", "--replay", str(archive), "--no-color"], 80, 24,
            [(b"", rb"indexer"), (b"\r", rb"uncertain")], work / "replay.pty")
-    print("ops-man: live resources/events unavailable; diagnostics opens; labeled read-only demo;"
+    print("ops-man: live resources/events unavailable; diagnostics opens;"
           " events archive replays indexer and uncertain ordering")
 
     assert b"sleepi init" in command("sleepi", "status", code=1)
@@ -210,18 +231,19 @@ def run(work):
     assert json.loads(command("meshd", "status", "--json"))["state"] == "disabled"
     unavailable = {"state": "unavailable"}
     for fixture in (None, 44.5, 0):
-        local, network = mesh_sample(work, fixture)
+        observations = mesh_sample(work, fixture)
         expected = unavailable if fixture is None else {
             "state": "reporting", "source": "fixture", "cpu_percent": fixture
         }
-        for frame in (local, network):
-            require_observation(observe(frame, "fixture"), expected)
-        print(f"mesh: loopback route validated; first owner-IPC and loopback TCP CPU {expected}")
+        for observation in observations:
+            require_observation(observation, expected)
+        print("mesh: loopback route validated; first CPU readings", json.dumps(
+            dict(zip(("owner_ipc", "loopback_tcp"), observations)), sort_keys=True))
         if fixture == 44.5:
-            reject_control(observe(network, "live"), expected)
+            reject_control(observations[1] | {"source": "live"}, expected)
         if fixture == 0:
-            reject_control(observe(network, "fixture"), unavailable)
-    print("controls rejected: fixture CPU labeled live; fixture zero substituted for missing data")
+            reject_control(observations[1], unavailable)
+    print("controls rejected: demo or fixture CPU labeled live; fixture zero substituted for missing data")
 
 
 if __name__ == "__main__":

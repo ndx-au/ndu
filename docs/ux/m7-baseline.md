@@ -34,7 +34,7 @@ The installer verifies the manifest and binaries and skips service setup.
 | Bare `ops-mon`, Enter, `?`, Esc and `q` | The local card starts in Grid. The CPU rate shows `?` before the second sample makes it numeric. Enter focuses the host, and help describes navigation. The view provides aggregate readings. The earlier [comparison](comparison.md) shows the local attribution handoff to `top -d 1` for CPU and memory and `atop 1` for storage activity. |
 | `rcop status`, `rcop processes --json`, `rcop incidents --history` and `rcop incidents --history --previous-boot` | Status reports the absent daemon. The process command still provides local process groups for memory attribution. Both history calls exit 1 without a usable incident history. |
 | `ops-man resources`, `ops-man events`, and `ops-man tui --no-color` | Both CLI reads exit 4 with unavailable results in a fresh home. The TUI offers Diagnostics on `6`. |
-| `ops-man tui --fixture demo --no-color` and `4` | The explicit read-only fixture command shows demo workloads, including a compile workload. These readings come from fixture data. |
+| `ops-man tui --fixture demo --no-color` and `4` | The terminal shows `[REPLAY]` and `[READ-ONLY]` with synthetic workloads, including a compile workload. The screen has no demo or fixture label. The trial transcript records the source as `fixture:demo` from the actual command and rejects a matching record mislabeled as live. |
 | `ops-man events --fixture demo --export --json`, then `ops-man events --replay incident.json --entity indexer` and `ops-man tui --replay incident.json --no-color` | The archive is events-only. The provider views still lack observations. Events include the synthetic indexer and retain ordering uncertainty in detail. |
 | `sleepi status`, `sleepi init --guide`, and `sleepi init` | Status directs the operator to init. Init creates sample configuration, and the trial leaves the daemon stopped. |
 | `sleepi --check`, `sleepi status`, `sleepi summary`, and `ops-man services` after init | The offline idle decision is defer. The configured service is still unreachable at runtime, the summary is empty and Ops Man retains the unreachable row. |
@@ -50,9 +50,11 @@ the first summary from an owner-only subscription for `ops-mon.sample` and
 the broker's TCP `next` response. It stops the broker with `meshd stop`
 between cases. The two fixture cases additionally pass
 `--fixture-dir "$job/fixtures"` with an `ops-mon.json` containing explicit CPU
-data. The script compares each first reading with the expected observation and
-checks the same predicate with a fixture mislabeled as live and a measured zero
-substituted for missing data.
+data. The script checks each reading against the contents of the fixture file
+supplied to the running broker. It records provenance in the trial transcript.
+The alpha.6 wire frame carries the measurement without a provenance field.
+The same assertion rejects a transcript with its provenance changed to live
+and a measured zero substituted for missing data.
 
 The Debian 13 run produced these first CPU observations after successful
 discovery route validation:
@@ -63,7 +65,7 @@ discovery route validation:
 | Explicit fixture containing `44.5` | 44.5% fixture CPU | 44.5% fixture CPU |
 | Explicit fixture containing `0` | 0% fixture CPU | 0% fixture CPU |
 
-Both negative controls were rejected. The operator's bare Ops Mon command
+All three negative controls were rejected. The operator's bare Ops Mon command
 yielded live local measurements.
 Alpha.6's broker with no producer input has no CPU measurement on either
 transport. The fixture cases show a readable TCP measurement with fixture

@@ -25,7 +25,10 @@ def policy(inputs):
     if network:
         decision = inputs.get("decisions", {}).get(network)
         if decision == "allow":
-            result["lan"] = "publish"
+            if inputs.get("route") == "validated" and inputs.get("interface") == "lan":
+                result["lan"] = "publish"
+            else:
+                result["lan"] = "discover"
         elif decision is None and inputs.get("interactive"):
             result["lan"] = "ask"
     return result

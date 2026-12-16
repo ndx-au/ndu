@@ -22,7 +22,8 @@ suite controls and prevents the next startup, including restoration and upgrade.
 | Tailnet route candidate | Use only the tailnet discovery channel and a bounded identity/route validation probe over the selected tailnet interface | None until validation succeeds |
 | Validated tailnet route and access policy permits | Discover, listen and subscribe within the validated tailnet scope | Allowlisted summary over the validated route |
 | Wrong interface, endpoint outside scope or denied access | Reject the route and discard its data. Revalidate any changed route before reuse | None |
-| Identified LAN with approval for its current scope | Interface-bound LAN discovery, listening and validation | Allowlisted summary on validated eligible routes |
+| Identified LAN with approval for its current scope, route pending or rejected | Interface-bound LAN discovery and listening. Validate candidates and reject ineligible routes. | None on the pending or rejected route |
+| Identified LAN with approval for its current scope and validated eligible route | Interface-bound LAN discovery, listening and subscriptions | Allowlisted summary over that validated route |
 | Identified LAN with remembered refusal | Retain the refusal. Offer changes through mesh controls | None, including discovery |
 | Unknown identifiable LAN, interactive | Ask once for this network before network activity. Save the answer for this scope | None until approval |
 | Unknown identifiable LAN, headless | Keep LAN inactive | None, including discovery |

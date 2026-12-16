@@ -311,7 +311,7 @@ fn session(request: Request, display: Display) -> io::Result<()> {
                                 }
                                 let mut report = assemble_mesh_report(
                                     base,
-                                    &tracker,
+                                    tracker,
                                     transport_state,
                                     errors,
                                     now,

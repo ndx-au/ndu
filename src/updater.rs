@@ -345,6 +345,36 @@ fn parse_alpha_tag(tag: &str) -> Option<AlphaVer> {
 
 type ReleaseAssets = BTreeMap<String, (String, String)>;
 
+const NATIVE_TOOL_BINS: [(&str, &[&str]); 4] = [
+    (
+        "resource-cop",
+        &["rcop", "resource-copd", "resource-cop-ui", "resource-cop-tray"],
+    ),
+    ("sleepi", &["sleepi"]),
+    ("ops-mon", &["ops-mon"]),
+    ("ops-man", &["ops-man"]),
+];
+
+const CONSOLIDATED_MARKER: &str = "ndu-consolidated-v1.json";
+
+fn consolidated_assets(
+    release: &GhRelease,
+    host: &str,
+) -> Result<(ReleaseAssets, BTreeMap<String, String>), String> {
+    let mut files = ReleaseAssets::new();
+    let mut versions = BTreeMap::new();
+    for (repo, names) in NATIVE_TOOL_BINS {
+        versions.insert(repo.to_string(), release.tag_name.clone());
+        for name in names {
+            record_release_asset(&mut files, "ndu", &release.assets, name, &format!("{name}-{host}"))?;
+        }
+    }
+    for name in ["ndx-dev-utils", "meshd"] {
+        record_release_asset(&mut files, "ndu", &release.assets, name, &format!("{name}-{host}"))?;
+    }
+    Ok((files, versions))
+}
+
 fn resolve_from_gh(host: &str) -> Result<(String, ReleaseAssets, BTreeMap<String, String>), String> {
     let membership_bytes = gh_api_bytes("user/memberships/orgs/ndx-au", false)
         .map_err(|_| "Cannot verify ndx-au membership. Check gh auth status and read:org access.".to_string())?;
@@ -352,6 +382,20 @@ fn resolve_from_gh(host: &str) -> Result<(String, ReleaseAssets, BTreeMap<String
         .map_err(|_| "Invalid membership JSON".to_string())?;
     if membership.get("state").and_then(|v| v.as_str()) != Some("active") {
         return Err("Active ndx-au membership required".to_string());
+    }
+
+    let rows: Vec<GhRelease> = serde_json::from_slice(
+        &gh_api_bytes("repos/ndx-au/ndu/releases?per_page=100", false)?,
+    ).map_err(|_| "Invalid NDU release JSON".to_string())?;
+    let installer_name = format!("ndx-dev-utils-{host}");
+    let release = rows.iter()
+        .filter(|release| !release.draft && parse_alpha_tag(&release.tag_name).is_some()
+            && release.assets.iter().any(|asset| asset.state == "uploaded" && (asset.name == installer_name || asset.name == CONSOLIDATED_MARKER)))
+        .max_by_key(|release| parse_alpha_tag(&release.tag_name))
+        .ok_or_else(|| format!("No native NDU installer release for {host}; retry after publication"))?;
+    if release.assets.iter().any(|asset| asset.name == CONSOLIDATED_MARKER && asset.state == "uploaded") {
+        let (files, versions) = consolidated_assets(release, host)?;
+        return Ok((release.tag_name.clone(), files, versions));
     }
 
     let mut releases_by_repo: BTreeMap<&str, BTreeMap<String, Vec<GhAsset>>> = BTreeMap::new();
@@ -369,15 +413,9 @@ fn resolve_from_gh(host: &str) -> Result<(String, ReleaseAssets, BTreeMap<String
         releases_by_repo.insert(repo, map);
     }
 
-    let bins: [(&str, &[&str]); 4] = [
-        ("resource-cop", &["rcop", "resource-copd", "resource-cop-ui", "resource-cop-tray"]),
-        ("sleepi", &["sleepi"]),
-        ("ops-mon", &["ops-mon"]),
-        ("ops-man", &["ops-man"]),
-    ];
     let mut files = ReleaseAssets::new();
     let mut versions = BTreeMap::new();
-    for (repo, names) in bins {
+    for (repo, names) in NATIVE_TOOL_BINS {
         let (tag, assets) = releases_by_repo[repo].iter()
             .filter(|(_, assets)| names.iter().all(|name| assets.iter()
                 .any(|asset| asset.state == "uploaded" && asset.name == format!("{name}-{host}"))))
@@ -388,15 +426,6 @@ fn resolve_from_gh(host: &str) -> Result<(String, ReleaseAssets, BTreeMap<String
             record_release_asset(&mut files, repo, assets, name, &format!("{name}-{host}"))?;
         }
     }
-    let rows: Vec<GhRelease> = serde_json::from_slice(
-        &gh_api_bytes("repos/ndx-au/ndu/releases?per_page=100", false)?,
-    ).map_err(|_| "Invalid NDU release JSON".to_string())?;
-    let installer_name = format!("ndx-dev-utils-{host}");
-    let release = rows.iter()
-        .filter(|release| !release.draft && parse_alpha_tag(&release.tag_name).is_some()
-            && release.assets.iter().any(|asset| asset.state == "uploaded" && asset.name == installer_name))
-        .max_by_key(|release| parse_alpha_tag(&release.tag_name))
-        .ok_or_else(|| format!("No native NDU installer release for {host}; retry after publication"))?;
     record_release_asset(&mut files, "ndu", &release.assets, "ndx-dev-utils", &installer_name)?;
     if release.assets.iter().any(|asset| asset.state == "uploaded" && asset.name == format!("meshd-{host}")) {
         record_release_asset(&mut files, "ndu", &release.assets, "meshd", &format!("meshd-{host}"))?;
@@ -1058,7 +1087,11 @@ pub fn install(opts: &Options) -> Result<(), String> {
             repo.to_string(),
             ActiveTool {
                 version: ver,
-                publisher: format!("ndx-au/{repo}"),
+                publisher: if hashes.keys().all(|name| files[name].0.starts_with("repos/ndx-au/ndu/")) {
+                    INSTALLER_PUBLISHER.to_string()
+                } else {
+                    format!("ndx-au/{repo}")
+                },
                 hashes,
             },
         );

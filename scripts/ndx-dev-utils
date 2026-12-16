@@ -216,6 +216,22 @@ def api(path, output=subprocess.PIPE):
     ).stdout
 
 
+CONSOLIDATED_MARKER = "ndu-consolidated-v1.json"
+
+
+def release_assets(row):
+    return {asset["name"]: asset for asset in row["assets"] if asset["state"] == "uploaded"}
+
+
+def release_asset(files, assets, name, filename, repo):
+    asset = assets.get(filename)
+    if asset is None:
+        raise RuntimeError(f"Missing asset for {repo}/{filename}")
+    digest = asset.get("digest") or ""
+    _validate_digest(digest, f"{repo}/{filename}")
+    files[name] = (f"repos/ndx-au/{repo}/releases/assets/{asset['id']}", digest)
+
+
 def resolve(host):
     try:
         membership = json.loads(api("user/memberships/orgs/ndx-au"))
@@ -225,6 +241,27 @@ def resolve(host):
         ) from None
     if membership.get("state") != "active":
         raise RuntimeError("Active ndx-au membership required")
+    rows = json.loads(api("repos/ndx-au/ndu/releases?per_page=100"))
+    candidates = {
+        row["tag_name"]: release_assets(row)
+        for row in rows if not row["draft"] and TAG.fullmatch(row["tag_name"])
+    }
+    eligible = [tag for tag, assets in candidates.items()
+                if "ndx-dev-utils" in assets or CONSOLIDATED_MARKER in assets]
+    if not eligible:
+        raise RuntimeError("No NDU Python fallback release; retry after publication")
+    tag = max(eligible, key=version)
+    assets = candidates[tag]
+    files = {}
+    release_asset(files, assets, "ndx-dev-utils", "ndx-dev-utils", "ndu")
+    if CONSOLIDATED_MARKER in assets:
+        versions = {}
+        for repo, names in TOOLS.items():
+            versions[repo] = tag
+            for name in names:
+                release_asset(files, assets, name, f"{name}-{host}", "ndu")
+        return tag, files, versions
+
     releases = {}
     for repo in TOOLS:
         try:
@@ -234,7 +271,6 @@ def resolve(host):
         releases[repo] = {
             r["tag_name"]: r["assets"] for r in rows if not r["draft"] and TAG.fullmatch(r["tag_name"])
         }
-    files = {}
     versions = {}
     for repo, names in TOOLS.items():
         candidates = {
@@ -247,28 +283,9 @@ def resolve(host):
         ]
         if not matching:
             raise RuntimeError(f"No native release of {repo} for {host}")
-        tag = versions[repo] = max(matching, key=version)
+        product_tag = versions[repo] = max(matching, key=version)
         for name in names:
-            filename = f"{name}-{host}"
-            asset = candidates[tag][filename]
-            digest = asset.get("digest") or ""
-            if not DIGEST_RE.fullmatch(digest):
-                raise RuntimeError(f"Missing asset or SHA-256 for {repo}/{filename}")
-            files[name] = (f"repos/ndx-au/{repo}/releases/assets/{asset['id']}", digest)
-    rows = json.loads(api("repos/ndx-au/ndu/releases?per_page=100"))
-    candidates = {
-        row["tag_name"]: asset
-        for row in rows if not row["draft"] and TAG.fullmatch(row["tag_name"])
-        for asset in row["assets"]
-        if asset["state"] == "uploaded" and asset["name"] == "ndx-dev-utils"
-    }
-    if not candidates:
-        raise RuntimeError("No NDU Python fallback release; retry after publication")
-    tag = max(candidates, key=version)
-    installer = candidates[tag]
-    digest = installer.get("digest") or ""
-    _validate_digest(digest, "ndu/ndx-dev-utils")
-    files["ndx-dev-utils"] = (f"repos/ndx-au/ndu/releases/assets/{installer['id']}", digest)
+            release_asset(files, candidates[product_tag], name, f"{name}-{host}", repo)
     return tag, files, versions
 
 
@@ -300,7 +317,11 @@ def build_manifest(
                 repo_hashes[name] = files[name][1]
         tools[repo] = {
             "version": (tool_versions or {}).get(repo, tag),
-            "publisher": f"ndx-au/{repo}",
+            "publisher": (
+                INSTALLER_PUBLISHER
+                if repo_hashes and all(files[name][0].startswith("repos/ndx-au/ndu/") for name in repo_hashes)
+                else f"ndx-au/{repo}"
+            ),
             "hashes": repo_hashes,
         }
     return {
@@ -737,7 +758,7 @@ def install(args):
         if not args.quiet:
             if not consent_needed:
                 print_mark(sys.stdout, plain)
-            print(f"Verified access to {', '.join(TOOLS)}. Selected {tag} for {host}.", flush=True)
+            print(f"Verified NDX release access. Selected {tag} for {host}.", flush=True)
         for path in conflicts:
             if not path.is_symlink() and not path.is_file():
                 raise RuntimeError(f"Cannot replace {path}. Move it aside and retry.")

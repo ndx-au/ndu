@@ -73,10 +73,17 @@ ndx_install() (
         state=$(gh api user/memberships/orgs/ndx-au --jq .state 2>/dev/null) ||
             fail 'Cannot verify ndx-au membership. Members can try gh auth refresh -h github.com -s read:org.'
         [ "$state" = active ] || fail 'Active ndx-au membership required.'
-        for repo in resource-cop sleepi ops-mon ops-man; do
-            gh api "repos/ndx-au/$repo/releases?per_page=1" >/dev/null 2>&1 ||
-                fail "Read access required for ndx-au/$repo."
-        done
+        if [ -z "${NDU_TAG:-}" ] && [ "$publisher" = ndx-au/ndu ]; then
+            consolidated=$(gh api 'repos/ndx-au/ndu/releases?per_page=100' --jq '
+                [.[] | select(.draft == false)
+                    | select([.assets[] | select(.state == "uploaded") | .name] | index("ndu-consolidated-v1.json"))
+                    | .tag_name
+                    | select(test("^v[0-9]+[.][0-9]+[.][0-9]+-alpha[.][0-9]+$"))]
+                | sort_by(ltrimstr("v") | gsub("-alpha[.]"; ".") | split(".") | map(tonumber))
+                | last // empty
+            ') || fail 'Cannot inspect NDU releases. Check repository access.'
+            [ -z "$consolidated" ] || tag=$consolidated
+        fi
     elif [ "$visibility" != public ]; then
         fail "Unsupported repository visibility: $visibility"
     fi

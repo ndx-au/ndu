@@ -258,6 +258,11 @@ if path.startswith("repos/ndx-au/") and "/releases?per_page=100" in path:
         "ops-mon": [f"ops-mon-{{host}}"],
         "ops-man": [f"ops-man-{{host}}", "ndx-dev-utils"],
     }}
+    if repo == "ndu" and state.get("consolidated"):
+        tools[repo].extend(n for name, assets in tools.items() if name != "ndu"
+                           for n in assets if n != "ndx-dev-utils")
+        tools[repo].extend(["ndu-consolidated-v1.json", f"meshd-{{host}}"])
+        tools[repo] = [n for n in tools[repo] if n != state.get("omit_asset")]
     declared = state.get("declared_payload", state["payload"]).encode()
     digest = state.get("malformed_digest") or ("sha256:" + hashlib.sha256(declared).hexdigest())
     assets = [
@@ -1019,6 +1024,36 @@ class P01S01ChannelAndFixtureTests(unittest.TestCase):
 
 
 class P01S03BootstrapAndPackagingTests(unittest.TestCase):
+    def test_consolidated_release_assembly(self):
+        script = Path(__file__).with_name("assemble-release.py")
+        hosts = ("linux-x86_64", "linux-aarch64", "darwin-x86_64", "darwin-aarch64")
+        bundles = {**app.TOOLS, "ndu": ["ndx-dev-utils", "meshd"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            artifacts = Path(tmp) / "artifacts"
+            output = Path(tmp) / "release"
+            for host in hosts:
+                for product, tools in bundles.items():
+                    bundle = artifacts / f"{product}-{host}"
+                    bundle.mkdir(parents=True)
+                    for tool in tools:
+                        (bundle / f"{tool}-{host}").write_text(f"fixture {tool} {host}\n")
+            missing = artifacts / "sleepi-darwin-x86_64/sleepi-darwin-x86_64"
+            payload = missing.read_bytes()
+            missing.unlink()
+            rejected = subprocess.run(
+                [sys.executable, script, artifacts, output], capture_output=True, text=True
+            )
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn(missing.name, rejected.stderr)
+            self.assertFalse(output.exists())
+            missing.write_bytes(payload)
+            subprocess.run([sys.executable, script, artifacts, output], check=True)
+            marker = json.loads((output / "ndu-consolidated-v1.json").read_text())
+            self.assertEqual(marker["schema"], 1)
+            self.assertEqual(len(marker["assets"]), 38)
+            for name, digest in marker["assets"].items():
+                self.assertEqual(hashlib.sha256((output / name).read_bytes()).hexdigest(), digest)
+
     def test_shell_checks_and_packaging_script(self):
         repo_root = Path(__file__).resolve().parent.parent
         for script in ("install.sh", "scripts/package-release.sh"):
@@ -1298,6 +1333,63 @@ class P01S04ParityAndGatesTests(unittest.TestCase):
                 self.assertEqual(rolled_back.returncode, 0, rolled_back.stderr)
                 self.assertEqual(current.resolve(), old)
                 self.assertTrue((current / "sleepi").is_symlink())
+
+            for installer in (Path(__file__).with_name("ndx-dev-utils").resolve(), rust_bin):
+                for existing_release in (False, True):
+                    with self.subTest(installer=installer, existing_release=existing_release):
+                        with tempfile.TemporaryDirectory() as tmp:
+                            h = SubprocessHarness(Path(tmp))
+                            h.installer = installer
+                            current = h.home / ".local/share/ndx-dev-utils/current"
+                            state = h.home / ".sleepi/operator-state"
+                            state.parent.mkdir(exist_ok=True)
+                            state.write_text("preserve")
+                            if existing_release:
+                                h.set_gh_state(tag="v0.1.0-alpha.4")
+                                initial = h.run("--no-services")
+                                self.assertEqual(initial.returncode, 0, initial.stderr)
+                                previous = current.resolve()
+                            h.set_gh_state(
+                                tag="v0.1.0-alpha.5", consolidated=True,
+                                deny_repos=list(app.TOOLS), omit_asset=f"sleepi-{app.target()}",
+                            )
+                            before = len(h.gh_calls())
+                            rejected = h.run("--no-services")
+                            self.assertNotEqual(rejected.returncode, 0)
+                            self.assertIn("Missing asset for ndu/sleepi-", rejected.stderr)
+                            self.assertTrue(all(
+                                "repos/ndx-au/ndu/" in call[-1] or
+                                call[-1] == "user/memberships/orgs/ndx-au"
+                                for call in h.gh_calls()[before:]
+                            ))
+                            if existing_release:
+                                self.assertEqual(current.resolve(), previous)
+                            else:
+                                self.assertFalse(current.exists())
+                            h.set_gh_state(
+                                tag="v0.1.0-alpha.5", consolidated=True, deny_repos=list(app.TOOLS),
+                            )
+                            before = len(h.gh_calls())
+                            installed = h.run("--no-services")
+                            self.assertEqual(installed.returncode, 0, installed.stderr)
+                            self.assertTrue(all(
+                                "repos/ndx-au/ndu/" in call[-1] or
+                                call[-1] == "user/memberships/orgs/ndx-au"
+                                for call in h.gh_calls()[before:]
+                            ))
+                            manifest = json.loads((current / "release.json").read_text())
+                            self.assertEqual(manifest["installer"]["version"], "v0.1.0-alpha.5")
+                            self.assertEqual(
+                                {tool["publisher"] for tool in manifest["tools"].values()}, {"ndx-au/ndu"}
+                            )
+                            self.assertFalse((current / "venv").exists())
+                            if installer == rust_bin:
+                                self.assertTrue((h.home / ".local/bin/meshd").is_symlink())
+                            if existing_release:
+                                rolled_back = h.run("--rollback", "--no-services")
+                                self.assertEqual(rolled_back.returncode, 0, rolled_back.stderr)
+                                self.assertEqual(current.resolve(), previous)
+                            self.assertEqual(state.read_text(), "preserve")
 
             self.assertEqual(results["rust"], results["python"])
 

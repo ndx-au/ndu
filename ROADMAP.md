@@ -507,3 +507,13 @@ Enter after the five local P35 outcomes. The independent gate must distinguish l
 | [P36-S01](https://github.com/ndx-au/ndu/issues/198) | Reconcile integrated Linux checks | P35-S01 through S05 |
 | [P36-S02](https://github.com/ndx-au/ndu/issues/199) | Qualify pressure and mixed-version workflows | P35-S01 through S05 |
 | [P36-S03](https://github.com/ndx-au/ndu/issues/200) | Independent decision on the local candidate | P36-S01 and P36-S02 |
+
+### P37 · Hosted and physical qualification
+
+P36 cleared the candidate for hosted review. Keep publication on hold until all three slices have evidence and P38 is explicitly authorized.
+
+| Slice | Outcome | Depends on |
+| --- | --- | --- |
+| [P37-S01](https://github.com/ndx-au/ndu/issues/201) | Build the reviewed candidate on hosted runners | P36-S03 #200 |
+| [P37-S02](https://github.com/ndx-au/ndu/issues/202) | Rehearse candidate installation and recovery | P37-S01 |
+| [P37-S03](https://github.com/ndx-au/ndu/issues/203) | Verify physical fleet and compatibility | P37-S01 and P37-S02 |

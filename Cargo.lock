@@ -3099,6 +3099,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "crossterm",
+ "libc",
  "ndu-observation",
  "ratatui",
  "rcop-core",

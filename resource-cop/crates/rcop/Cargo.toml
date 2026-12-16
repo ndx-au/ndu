@@ -17,6 +17,7 @@ serde_json.workspace = true
 tempfile.workspace = true
 
 [target.'cfg(unix)'.dependencies]
+libc.workspace = true
 rcop-linux = { path = "../rcop-linux" }
 
 [target.'cfg(target_os = "macos")'.dependencies]

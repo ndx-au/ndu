@@ -161,3 +161,80 @@ fn gate_5a_known_bad_memory_max_oom_kills_only_child_scope() {
         .unwrap();
     assert!(status_out.status.success());
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn direct_fallback_enforces_memory_ceiling_when_systemd_scope_unavailable() {
+    let tmp = tempfile::tempdir().unwrap();
+    let socket_path = tmp.path().join("resource-cop/daemon.sock");
+    let _daemon = spawn_daemon(tmp.path(), &socket_path);
+
+    // Within-limit workload succeeds under direct-fallback.
+    let ok_out = Command::new(env!("CARGO_BIN_EXE_rcop"))
+        .env_remove("XDG_RUNTIME_DIR")
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .arg("--socket")
+        .arg(&socket_path)
+        .args([
+            "run",
+            "--profile",
+            "test",
+            "--ram",
+            "64M",
+            "--report-json",
+            "--",
+            "python3",
+            "-c",
+            "print('ok')",
+        ])
+        .output()
+        .unwrap();
+    assert!(ok_out.status.success(), "within-limit child must succeed");
+    let ok_stderr = String::from_utf8_lossy(&ok_out.stderr);
+    let ok_report: serde_json::Value =
+        serde_json::from_str(ok_stderr.lines().last().unwrap_or("")).expect("valid RunReport JSON");
+    assert_eq!(ok_report["isolation_mode"], "direct-fallback");
+    assert_eq!(ok_report["oom_killed"], false);
+
+    // Known-bad workload allocating 48 MiB inside a 16 MiB cap must be killed.
+    let over_out = Command::new(env!("CARGO_BIN_EXE_rcop"))
+        .env_remove("XDG_RUNTIME_DIR")
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .arg("--socket")
+        .arg(&socket_path)
+        .args([
+            "run",
+            "--profile",
+            "rust-build",
+            "--ram",
+            "16M",
+            "--report-json",
+            "--",
+            "python3",
+            "-c",
+            "b = bytearray(48 * 1024 * 1024)\nfor i in range(0, len(b), 4096): b[i] = 1",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(
+        !over_out.status.success(),
+        "over-limit child must fail under 16M cap in direct-fallback"
+    );
+    let over_stderr = String::from_utf8_lossy(&over_out.stderr);
+    let over_report: serde_json::Value =
+        serde_json::from_str(over_stderr.lines().last().unwrap_or(""))
+            .expect("valid RunReport JSON on stderr");
+    assert_eq!(over_report["isolation_mode"], "direct-fallback");
+    assert_eq!(over_report["oom_killed"], true);
+    assert_eq!(over_report["exit_code"], 137);
+
+    // Caller and resource-copd must remain healthy.
+    let status_out = Command::new(env!("CARGO_BIN_EXE_rcop"))
+        .arg("--socket")
+        .arg(&socket_path)
+        .args(["status", "--json"])
+        .output()
+        .unwrap();
+    assert!(status_out.status.success());
+}

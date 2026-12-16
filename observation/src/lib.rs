@@ -419,6 +419,13 @@ fn run(tool: &str, version: &str, mut a: Vec<&str>) -> (Value, u8) {
                     continue;
                 }
                 if source == "rcop"
+                    && data["freshness"] == "fresh"
+                    && (data["availability"] != "online" || !data["sample_age_ms"].is_u64())
+                {
+                    data["freshness"] = json!("unknown");
+                    gaps.push(json!({"source":"rcop","reason":"unverified_freshness"}));
+                }
+                if source == "rcop"
                     && data["sample_age_ms"]
                         .as_u64()
                         .is_some_and(|ms| ms >= 10_000)
@@ -657,7 +664,7 @@ pub fn finish(tool: &str, code: ExitCode) -> ExitCode {
             }
         } else if tool == "ops-man" && has("--host") {
             let hosts = values("--host");
-            if hosts.is_empty() {
+            if hosts.len() != 1 || code == ExitCode::from(2) {
                 "ops-man --help"
             } else {
                 scoped = format!("ops-man doctor --host {} --json", hosts.join(" --host "));

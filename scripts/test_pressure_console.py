@@ -122,6 +122,10 @@ exit 2""")
         stale = self.agent("ndu")
         self.assertEqual(stale["facts"]["rcop"]["freshness"], "stale")
         self.assertFalse(any(a["source"] == "rcop" for a in stale["anomalies"]))
+        self.stub("rcop", """echo '{"schema_version":1,"availability":"online","freshness":"fresh","sample_age_ms":null,"admission":{"decision":"deny"}}'""")
+        missing = self.agent("ndu")
+        self.assertEqual(missing["facts"]["rcop"]["freshness"], "unknown")
+        self.assertFalse(any(a["source"] == "rcop" for a in missing["anomalies"]))
         self.stub("ops-mon", """echo '{"version":1,"age_ms":10000,"io_pressure_percent":81}'""")
         stale = self.agent("ndu")
         self.assertNotIn("ops-mon", stale["facts"])
@@ -197,6 +201,12 @@ fi""")
                     if w == 24:
                         self.assertIn({"ops-man": b"ops-man", "ops-mon": b"--agent", "rcop": b"snapshot"}[cmd[0]], out)
                     self.assertFalse((self.root / "invoked").exists())
+
+    def test_invalid_multi_host_hint(self):
+        cmd = ["ops-man", "status", "--host", "fake", "--host", "other"]
+        output = self.terminal(cmd, 80, 24, [b""], expected=self.invoke(*cmd).returncode)
+        self.assertIn(b"Next: ops-man --help", output)
+        self.assertNotIn(b"doctor --host", output)
 
     def test_config_failure_hint(self):
         path = "bad file.json"

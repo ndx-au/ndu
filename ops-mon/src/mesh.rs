@@ -1,10 +1,4 @@
-//! Opt-in mesh lease client and fixture peer feed.
-//!
-//! NDU owns meshd. Ops Mon acquires a user-scoped listener lease only when
-//! `--mesh` or an explicit profile `mesh` opt-in is set. Ordinary launches
-//! open no listeners, announcements or discovery. Mesh summaries are
-//! untrusted and read-only. Live meshd IPC is optional; fixtures cover the
-//! gate matrix when peers are unavailable.
+//! Owner-scoped mesh observer and isolated fixture feed.
 #![allow(dead_code)] // Gate helpers are exercised by unit tests and verify slices.
 mod observer;
 
@@ -16,6 +10,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
+    ffi::OsStr,
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
@@ -25,6 +20,31 @@ use std::{
     },
     time::Duration,
 };
+
+pub fn config_root() -> Option<PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+        .filter(|path| path.is_absolute())
+}
+
+pub fn enabled(
+    standalone: bool,
+    profile: Option<bool>,
+    disabled: Option<&OsStr>,
+    config: Option<&Path>,
+) -> bool {
+    !standalone
+        && profile != Some(false)
+        && disabled != Some(OsStr::new("1"))
+        && !config.is_some_and(|dir| {
+            !matches!(
+                dir.join("ndu/mesh-disabled").symlink_metadata(),
+                Err(error) if error.kind() == io::ErrorKind::NotFound
+            )
+        })
+}
 
 /// NDU protocol pin: three missed 5s intervals → stale; twelve → expire.
 pub const SAMPLE_INTERVAL: Duration = Duration::from_secs(5);
@@ -136,6 +156,7 @@ pub struct MeshPeer {
     pub conflict: bool,
     pub spoofed: bool,
     pub summary: Option<SummaryFrame>,
+    pub recovered: bool,
     /// Age of the last received frame relative to scenario clock.
     pub last_frame_age: Duration,
 }
@@ -158,6 +179,19 @@ impl MeshPeer {
         }
         label.push(']');
         label
+    }
+
+    fn reporting(&self, interval: Duration) -> bool {
+        !self.spoofed
+            && !self.stale(interval)
+            && self.summary.as_ref().is_some_and(|summary| {
+                let sample = summary.ops_mon();
+                let age = self
+                    .last_frame_age
+                    .saturating_add(Duration::from_millis(sample.age_ms.unwrap_or(u64::MAX)));
+                (sample.cpu_percent.is_some() || sample.memory_available_bytes.is_some())
+                    && age < interval * STALE_AFTER_MISSED
+            })
     }
 
     pub fn as_host(&self, metrics: &[Metric]) -> Host {
@@ -271,6 +305,7 @@ fn peers_from_fixture(file: &FixtureFile) -> Vec<MeshPeer> {
             conflict: false,
             spoofed: p.spoofed,
             summary: p.summary.clone(),
+            recovered: false,
             last_frame_age: Duration::from_millis(p.last_frame_age_ms.unwrap_or(0)),
         })
         .collect();
@@ -374,6 +409,12 @@ impl MeshSession {
         }
     }
 
+    pub fn unavailable(reason: String) -> Self {
+        let mut session = Self::inactive();
+        session.availability = MeshAvailability::Unavailable { reason };
+        session
+    }
+
     /// Acquire a user-scoped lease. Fixture path via `OPS_MON_MESH_FIXTURE`.
     /// State directory via `OPS_MON_MESH_STATE_DIR` (else a private temp dir).
     pub fn acquire() -> io::Result<Self> {
@@ -440,6 +481,16 @@ impl MeshSession {
             state_dir: Some(state_dir.to_path_buf()),
             observer: None,
         })
+    }
+
+    pub fn has_reporting_peer(&self) -> bool {
+        matches!(self.availability, MeshAvailability::Active { .. })
+            && self
+                .peers
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|peer| peer.reporting(self.interval))
     }
 
     pub fn availability(&self) -> &MeshAvailability {
@@ -522,6 +573,10 @@ impl MeshSession {
             if let Some(summary) = &peer.summary {
                 let provider = summary.ops_mon();
                 obs.record_mesh(summary.session.clone(), summary.seq, provider, now, age);
+                obs.mesh_connection(
+                    matches!(self.availability, MeshAvailability::Active { .. }),
+                    peer.recovered,
+                );
             }
         }
     }
@@ -732,6 +787,7 @@ mod tests {
             conflict: false,
             spoofed: false,
             summary: None,
+            recovered: false,
             last_frame_age: Duration::from_secs(70),
         };
         let kept = expire_peers(vec![zombie.clone()], SAMPLE_INTERVAL);

@@ -27,6 +27,9 @@ pub(super) struct Context<'a> {
     pub ascii: bool,
     pub help: bool,
     pub focused: bool,
+    pub can_resume_auto: bool,
+    pub mesh_status: &'static str,
+    pub fleet_available: bool,
     pub profile: &'a Profile,
     pub observation: &'a Observation,
     pub diagnostic: &'a Diagnostic,
@@ -81,7 +84,17 @@ impl LocalView {
         );
         let mut rows = area.rows();
         draw_line(frame, rows.next().unwrap(), &header);
-        let tab_line = format!("[{}] {}", self.tab + 1, TABS[self.tab]);
+        let tab = format!("[{}] {}", self.tab + 1, TABS[self.tab]);
+        let tab_line = if width >= tab.len() + ctx.mesh_status.len() + 2 {
+            format!("{tab}  {}", ctx.mesh_status)
+        } else {
+            let status = match ctx.mesh_status {
+                "Waiting for live peers" => "Mesh waiting",
+                "Mesh unavailable" => "Mesh offline",
+                status => status,
+            };
+            format!("{tab}  {status}")
+        };
         draw_line(frame, rows.next().unwrap(), &tab_line);
 
         let wide_overview = self.tab == 0 && width >= 75 && area.height >= 20 && !ctx.help;
@@ -95,6 +108,14 @@ impl LocalView {
             ];
             if self.tab == 1 {
                 lines.push("m CPU/memory sort  i I/O".into());
+            }
+            if ctx.can_resume_auto {
+                lines.push("a automatic views".into());
+            }
+            if ctx.focused {
+                lines.push("Enter / Esc return".into());
+            } else if ctx.fleet_available {
+                lines.push("g grid  s slideshow".into());
             }
             if self.max_scroll > 0 {
                 lines.push("j/k scroll".into());
@@ -157,6 +178,8 @@ impl LocalView {
             let mut actions = vec!["? help", "q quit"];
             if ctx.focused {
                 actions.push("Esc return");
+            } else if ctx.fleet_available {
+                actions.push("g grid");
             }
             if self.tab == 1
                 && ctx

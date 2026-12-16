@@ -409,6 +409,11 @@ impl Observation {
         self.failed = false;
     }
 
+    pub fn mesh_connection(&mut self, connected: bool, recovered: bool) {
+        self.failed |= !connected;
+        self.recovered |= recovered;
+    }
+
     pub fn status(&self, now: Duration, stale_seconds: u64) -> (Status, Option<u64>) {
         use Status::*;
         let Some(_) = &self.last else {

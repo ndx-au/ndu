@@ -635,3 +635,63 @@ fn compact_local_tabs_and_focus_return_survive_resize() {
     view.key(KeyCode::Enter.into(), &p, Duration::ZERO);
     assert!(render(&mut view, &p, (40, 12), &obs, 0).contains("[6] Trends"));
 }
+
+#[test]
+fn live_fleet_transitions_keep_explicit_views() {
+    let p = profile(2);
+    let mut view = View::new(&p);
+    let waiting = MeshAvailability::Unavailable {
+        reason: "test".into(),
+    };
+    let active = MeshAvailability::Active {
+        scenario: "test".into(),
+    };
+    view.update_mesh(true, false, &waiting, &p, Duration::ZERO);
+    assert!(view.diagnostic_target(&p).is_some());
+    view.update_mesh(true, true, &active, &p, Duration::ZERO);
+    assert!(view.diagnostic_target(&p).is_none());
+    press(&mut view, &p, 's', 0);
+    assert_eq!(view.mode, Mode::Slideshow);
+    view.update_mesh(true, false, &active, &p, Duration::ZERO);
+    assert!(view.diagnostic_target(&p).is_none());
+    press(&mut view, &p, 'a', 0);
+    view.update_mesh(true, false, &active, &p, Duration::ZERO);
+    assert!(view.diagnostic_target(&p).is_some());
+    view.update_mesh(true, true, &active, &p, Duration::ZERO);
+    assert_eq!(view.mode, Mode::Grid);
+    press(&mut view, &p, 'd', 0);
+    view.update_mesh(true, true, &active, &p, Duration::ZERO);
+    assert!(view.diagnostic_target(&p).is_some());
+    press(&mut view, &p, 'g', 0);
+    assert_eq!(view.mode, Mode::Grid);
+    assert!(view.diagnostic_target(&p).is_none());
+}
+
+#[test]
+fn grid_sort_reorders_cards_without_moving_selection() {
+    let p = profile(3);
+    let mut view = View::new(&p);
+    let mut observations = vec![Observation::default(); 3];
+    for (index, cpu) in [(0, 40.), (2, 70.)] {
+        observations[index].record_mesh(
+            "test".into(),
+            0,
+            crate::mesh::OpsMonProvider {
+                cpu_percent: Some(cpu),
+                age_ms: Some(0),
+                present: true,
+                ..Default::default()
+            },
+            Duration::ZERO,
+            Duration::ZERO,
+        );
+    }
+    press(&mut view, &p, 'o', 0);
+    press(&mut view, &p, 'o', 0);
+    let grid = render(&mut view, &p, (80, 24), &observations, 0);
+    assert!(grid.contains("Sort: CPU"), "{grid}");
+    assert_eq!(view.grid_order, [2, 0, 1]);
+    assert_eq!(view.selected, 0);
+    press(&mut view, &p, 'h', 0);
+    assert_eq!(view.selected, 2);
+}

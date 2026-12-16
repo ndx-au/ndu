@@ -1,4 +1,4 @@
-use crate::diagnostics::Diagnostic;
+use crate::{diagnostics::Diagnostic, mesh::MeshAvailability};
 use crate::{
     profile::{Glyphs, Metric, Mode, Profile, Theme},
     sample::{Observation, Reading, Status},
@@ -17,13 +17,97 @@ use unicode_width::UnicodeWidthStr;
 
 mod local;
 
+#[derive(Clone, Copy)]
+enum GridSort {
+    Profile,
+    Pressure,
+    Cpu,
+    Memory,
+    Connectivity,
+    Name,
+}
+
+impl GridSort {
+    fn next(self) -> Self {
+        match self {
+            Self::Profile => Self::Pressure,
+            Self::Pressure => Self::Cpu,
+            Self::Cpu => Self::Memory,
+            Self::Memory => Self::Connectivity,
+            Self::Connectivity => Self::Name,
+            Self::Name => Self::Profile,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Profile => " profile",
+            Self::Pressure => " I/O pressure",
+            Self::Cpu => " CPU",
+            Self::Memory => " Memory avail",
+            Self::Connectivity => " Connection",
+            Self::Name => " Name",
+        }
+    }
+
+    fn apply(self, order: &mut [usize], p: &Profile, observations: &[Observation], now: Duration) {
+        let status = |index: usize| observations[index].status(now, p.stale_seconds).0;
+        let value = |index: usize, metric| {
+            if !matches!(status(index), Status::Fresh | Status::Recovered) {
+                return None;
+            }
+            match observations[index].reading(metric) {
+                Reading::Percent(x) => Some(x),
+                Reading::Space(usage) => Some(usage.total.saturating_sub(usage.used) as f64),
+                Reading::AvailableBytes(bytes) => Some(bytes as f64),
+                _ => None,
+            }
+        };
+        match self {
+            Self::Profile => {}
+            Self::Pressure | Self::Cpu | Self::Memory => {
+                let metric = match self {
+                    Self::Pressure => Metric::IoPressure,
+                    Self::Cpu => Metric::Cpu,
+                    _ => Metric::Memory,
+                };
+                order.sort_by(|&a, &b| {
+                    let a = value(a, metric);
+                    let b = value(b, metric);
+                    match (a, b) {
+                        (Some(a), Some(b)) if matches!(self, Self::Memory) => a.total_cmp(&b),
+                        (Some(a), Some(b)) => b.total_cmp(&a),
+                        _ => b.is_some().cmp(&a.is_some()),
+                    }
+                });
+            }
+            Self::Connectivity => order.sort_by_key(|&index| match status(index) {
+                Status::Offline | Status::Failed => 0,
+                Status::Stale => 1,
+                Status::Waiting => 2,
+                Status::Recovered => 3,
+                Status::Fresh => 4,
+            }),
+            Self::Name => order.sort_by(|&a, &b| p.hosts[a].label.cmp(&p.hosts[b].label)),
+        }
+    }
+}
+
 pub struct View {
     pub local_default: bool,
+    manual_local: bool,
+    manual_fleet: bool,
+    automatic_layout: bool,
+    fleet_available: bool,
+    local_status: &'static str,
+    grid_order: Vec<usize>,
+    grid_sort: GridSort,
     local: local::LocalView,
     bars: bool,
     footer: bool,
     selected: usize,
     selected_id: Option<String>,
+    fleet_selection: Option<String>,
     mode: Mode,
     focused: bool,
     paused: bool,
@@ -49,11 +133,19 @@ impl View {
         };
         Self {
             local_default: false,
+            manual_local: false,
+            manual_fleet: false,
+            automatic_layout: false,
+            fleet_available: false,
+            local_status: "Standalone",
+            grid_order: Vec::new(),
+            grid_sort: GridSort::Profile,
             local: local::LocalView::default(),
             bars: profile.bars,
             footer: profile.footer,
             selected: 0,
             selected_id: None,
+            fleet_selection: None,
             mode: profile.mode,
             paused: false,
             focused: false,
@@ -65,6 +157,33 @@ impl View {
             ascii,
             mono: profile.theme == Theme::Mono || std::env::var_os("NO_COLOR").is_some(),
         }
+    }
+
+    pub fn update_mesh(
+        &mut self,
+        local_first: bool,
+        reporting: bool,
+        availability: &MeshAvailability,
+        profile: &Profile,
+        now: Duration,
+    ) -> bool {
+        self.automatic_layout = local_first;
+        let old_status = self.local_status;
+        self.local_status = match availability {
+            MeshAvailability::Off => "Standalone",
+            MeshAvailability::Unavailable { .. } => "Mesh unavailable",
+            MeshAvailability::Active { .. } if reporting => "Mesh live",
+            MeshAvailability::Active { .. } => "Waiting for live peers",
+        };
+        self.fleet_available = reporting
+            || (!local_first && profile.hosts.iter().filter(|host| !host.mesh).count() > 1);
+        let use_local = self.manual_local || (local_first && !self.manual_fleet && !reporting);
+        if self.local_default != use_local {
+            self.select_local(use_local, profile);
+            self.reset_dwell(profile, now);
+            return true;
+        }
+        old_status != self.local_status
     }
 
     // Use the same monotonic clock as sampling, but never trigger a poll.
@@ -88,7 +207,8 @@ impl View {
         if expired {
             self.notice = None;
         }
-        if self.mode == Mode::Slideshow
+        if !self.local_default
+            && self.mode == Mode::Slideshow
             && !self.paused
             && !self.focused
             && !self.help
@@ -112,12 +232,42 @@ impl View {
                 return false;
             }
             _ if self.help => return false,
+            Char('a') if self.automatic_layout && (self.manual_local || self.manual_fleet) => {
+                self.manual_local = false;
+                self.manual_fleet = false;
+                self.mode = Mode::Grid;
+                self.focused = false;
+                self.reset_dwell(p, now);
+                return false;
+            }
             Char('?') => {
                 self.help = true;
                 return false;
             }
             Esc | Enter if self.focused && self.diagnostic_target(p).is_some() => {
                 self.focused = false;
+                self.reset_dwell(p, now);
+                return false;
+            }
+            Char('d')
+                if p.hosts.iter().any(|host| !host.mesh && host.ssh.is_none())
+                    && self.diagnostic_target(p).is_none() =>
+            {
+                self.manual_local = true;
+                self.manual_fleet = false;
+                self.select_local(true, p);
+                self.reset_dwell(p, now);
+                return false;
+            }
+            Char('g' | 's') if self.local_default && self.fleet_available => {
+                self.manual_local = false;
+                self.manual_fleet = true;
+                self.select_local(false, p);
+                self.mode = if key.code == Char('s') {
+                    Mode::Slideshow
+                } else {
+                    Mode::Grid
+                };
                 self.reset_dwell(p, now);
                 return false;
             }
@@ -135,6 +285,7 @@ impl View {
                 return false;
             }
             Char('s' | 'g') => {
+                self.manual_fleet = true;
                 let mode = if key.code == Char('s') {
                     Mode::Slideshow
                 } else {
@@ -159,6 +310,11 @@ impl View {
             Char(' ') => {
                 self.paused = !self.paused;
                 self.reset_dwell(p, now);
+                return false;
+            }
+            Char('o') if !self.focused && self.mode == Mode::Grid && p.hosts.len() > 1 => {
+                self.grid_sort = self.grid_sort.next();
+                self.scroll = 0;
                 return false;
             }
             Char('f') => {
@@ -186,12 +342,41 @@ impl View {
         false
     }
 
+    fn select_local(&mut self, local: bool, profile: &Profile) {
+        self.local_default = local;
+        self.focused = false;
+        self.scroll = 0;
+        if local {
+            self.fleet_selection = self.selected_id.take();
+            self.selected = profile
+                .hosts
+                .iter()
+                .position(|host| !host.mesh && host.ssh.is_none())
+                .unwrap_or_default();
+            self.selected_id = profile.hosts.get(self.selected).map(|host| host.id.clone());
+        } else if self.fleet_selection.is_some() {
+            self.selected_id = self.fleet_selection.take();
+        }
+    }
+
     fn reset_dwell(&mut self, p: &Profile, now: Duration) {
         self.due = now + Duration::from_secs(p.slide_seconds);
     }
 
     fn move_host(&mut self, p: &Profile, step: usize, now: Duration) {
-        self.selected = (self.selected + step) % p.hosts.len();
+        let index = (self.selected + step) % p.hosts.len();
+        self.selected = if self.mode == Mode::Grid
+            && !self.focused
+            && self.grid_order.len() == p.hosts.len()
+            && let Some(position) = self
+                .grid_order
+                .iter()
+                .position(|&index| index == self.selected)
+        {
+            self.grid_order[(position + step) % p.hosts.len()]
+        } else {
+            index
+        };
         self.selected_id = Some(p.hosts[self.selected].id.clone());
         self.scroll = 0;
         self.reset_dwell(p, now);
@@ -246,6 +431,9 @@ impl View {
                     ascii: self.ascii,
                     help: self.help,
                     focused: self.focused,
+                    mesh_status: self.local_status,
+                    can_resume_auto: self.automatic_layout && self.manual_local,
+                    fleet_available: self.local_default && self.fleet_available,
                     profile: p,
                     observation: &observations[index],
                     diagnostic: diagnostics.get(index).unwrap_or(&empty),
@@ -280,6 +468,15 @@ impl View {
             if self.max_scroll > 0 {
                 lines.push("j/k scroll");
             }
+            if !self.focused && self.mode == Mode::Grid && p.hosts.len() > 1 {
+                lines.push("o change grid sort");
+            }
+            if p.hosts.iter().any(|host| !host.mesh && host.ssh.is_none()) {
+                lines.push("d local diagnostics");
+            }
+            if self.automatic_layout && self.manual_fleet {
+                lines.push("a automatic views");
+            }
             lines.push("b bars  f footer");
             frame.render_widget(Paragraph::new(lines.join("\n")), area);
             return;
@@ -305,8 +502,20 @@ impl View {
             (columns, rows, "GRID")
         };
         let size = columns * rows;
-        let page = self.selected / size;
-        let mut info = format!("{tag} {}/{}", self.selected + 1, count);
+        self.grid_order = (0..count).collect();
+        let grid = self.mode == Mode::Grid && !self.focused;
+        if grid {
+            self.grid_sort
+                .apply(&mut self.grid_order, p, observations, now);
+        }
+        let position = self
+            .grid_order
+            .iter()
+            .position(|&index| index == self.selected)
+            .unwrap_or(0);
+        let page = position / size;
+        let mut info = format!("{tag} {}/{}", position + 1, count);
+
         if self.mode == Mode::Grid && !self.focused {
             info.push_str(&format!(" p{}/{}", page + 1, count.div_ceil(size)));
         }
@@ -319,19 +528,22 @@ impl View {
         } else {
             "OPS MON"
         };
-        let title = self.text(
+        let mut title = self.text(
             self.notice
                 .map(|(message, _)| message)
                 .or(p.title.as_deref())
                 .unwrap_or(default_title),
         );
+        if grid && count > 1 && !matches!(self.grid_sort, GridSort::Profile) {
+            title = format!("Sort:{}", self.grid_sort.label());
+        }
         let room = top.width as usize - info.len();
         let name = fit(&title, room.saturating_sub(1));
         let gap = " ".repeat(room.saturating_sub(name.width()));
         frame.render_widget(Paragraph::new(format!("{name}{gap}{info}")).bold(), top);
 
         for slot in 0..size.min(count - page * size) {
-            let index = page * size + slot;
+            let index = self.grid_order[page * size + slot];
             let x = |c: usize| area.x + (area.width as usize * c / columns) as u16;
             let y = |r: usize| area.y + (area.height as usize * r / rows) as u16;
             let (c, r) = (slot % columns, slot / columns);
@@ -340,6 +552,9 @@ impl View {
         }
         if self.footer {
             let mut hints = vec!["? help", "q quit"];
+            if self.automatic_layout && self.manual_fleet {
+                hints.push("a auto");
+            }
             if count > 1 && self.mode == Mode::Slideshow && !self.focused {
                 hints.push(if self.paused {
                     "Space resume"
@@ -354,6 +569,9 @@ impl View {
             });
             if count > 1 {
                 hints.push("h/l host");
+                if grid {
+                    hints.push("o sort");
+                }
             }
             if !self.focused {
                 hints.push(if self.mode == Mode::Grid {

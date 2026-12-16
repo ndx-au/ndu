@@ -3,14 +3,15 @@ use std::{env, ffi::OsString, path::PathBuf, process::ExitCode};
 
 const HELP: &str = "Ops Mon — read-only Linux telemetry
 
-Usage: ops-mon [--config FILE] [--check] [--sample | --sample-all] [--mesh]
+Usage: ops-mon [--config FILE] [--check] [--sample | --sample-all] [--mesh | --standalone]
 
-  (no options)    Monitor this local machine
+  (no options)    Open local diagnostics and observe the mesh automatically
   --config FILE   Use only the specified JSON profile
   --check         Validate offline without starting collection
   --sample        Emit one versioned JSON local sample and exit
   --sample-all    Emit one versioned JSON snapshot of local and configured SSH hosts
-  --mesh          Subscribe to a running user-scoped meshd
+  --mesh          Explicitly select automatic mesh observation
+  --standalone    Monitor locally without contacting meshd
   -h, --help      Show this help
   -V, --version   Show the version
 
@@ -18,7 +19,7 @@ Example: ops-mon --check --config examples/local.json
 Wiki: https://github.com/ndx-au/ops-mon/wiki";
 
 const CLI_USAGE_HINT: &str =
-    "Usage: ops-mon [--config FILE] [--check] [--sample | --sample-all] [--mesh]
+    "Usage: ops-mon [--config FILE] [--check] [--sample | --sample-all] [--mesh | --standalone]
 Example: ops-mon --check --config examples/local.json
 Wiki: https://github.com/ndx-au/ops-mon/wiki";
 
@@ -29,6 +30,7 @@ struct Options {
     sample: bool,
     sample_all: bool,
     mesh: bool,
+    standalone: bool,
 }
 
 fn parse(args: impl Iterator<Item = OsString>) -> Result<Option<Options>, String> {
@@ -42,6 +44,7 @@ fn parse(args: impl Iterator<Item = OsString>) -> Result<Option<Options>, String
                     && !options.sample
                     && !options.sample_all
                     && !options.mesh
+                    && !options.standalone
                     && options.config.is_none() =>
             {
                 println!("{HELP}");
@@ -53,6 +56,7 @@ fn parse(args: impl Iterator<Item = OsString>) -> Result<Option<Options>, String
                     && !options.sample
                     && !options.sample_all
                     && !options.mesh
+                    && !options.standalone
                     && options.config.is_none() =>
             {
                 println!("ops-mon {}", env!("CARGO_PKG_VERSION"));
@@ -70,6 +74,9 @@ fn parse(args: impl Iterator<Item = OsString>) -> Result<Option<Options>, String
             Some("--mesh") if !options.mesh && !options.sample && !options.sample_all => {
                 options.mesh = true;
             }
+            Some("--standalone") if !options.standalone => {
+                options.standalone = true;
+            }
             Some("--config") if options.config.is_none() => {
                 let path = args
                     .next()
@@ -80,14 +87,13 @@ fn parse(args: impl Iterator<Item = OsString>) -> Result<Option<Options>, String
             _ => return Err(format!("unexpected argument {arg:?}. See --help")),
         }
     }
-    if options.mesh && options.check {
-        return Err("--mesh cannot be combined with --check".into());
+    if options.mesh && options.standalone {
+        return Err("--mesh cannot be combined with --standalone".into());
     }
-    if options.mesh && options.sample {
-        return Err("--mesh cannot be combined with --sample".into());
-    }
-    if options.mesh && options.sample_all {
-        return Err("--mesh cannot be combined with --sample-all".into());
+    if (options.mesh || options.standalone)
+        && (options.check || options.sample || options.sample_all)
+    {
+        return Err("mesh launch options require interactive monitoring".into());
     }
     Ok(Some(options))
 }
@@ -148,9 +154,6 @@ fn launch(
     } else {
         Profile::parse(LOCAL)?
     };
-    if options.mesh {
-        profile.mesh = true;
-    }
     if options.check {
         println!(
             "Valid {:?} profile, {} host{}, {}s refresh{}",
@@ -167,6 +170,21 @@ fn launch(
     } else if options.sample {
         emit_sample(&profile)?;
     } else {
+        if options.mesh && profile.mesh_setting == Some(false) {
+            return Err("--mesh conflicts with a mesh-disabled profile".into());
+        }
+        if options.standalone && profile.mesh_setting == Some(true) {
+            return Err("--standalone conflicts with a mesh-enabled profile".into());
+        }
+        if options.standalone && profile.hosts.iter().any(|host| host.ssh.is_some()) {
+            return Err("--standalone requires a local-only profile".into());
+        }
+        profile.mesh = mesh::enabled(
+            options.standalone,
+            profile.mesh_setting,
+            env::var_os("NDU_MESH_DISABLED").as_deref(),
+            mesh::config_root().as_deref(),
+        );
         monitor(profile).map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -204,8 +222,8 @@ fn main() -> ExitCode {
             }
         };
     }
-    let bare = options.config.is_none() && !options.mesh;
-    match launch(options, |profile| app::run(profile, bare)) {
+    let local_first = options.config.is_none() || options.standalone;
+    match launch(options, |profile| app::run(profile, local_first)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             // A terminal hangup can close stderr at the same time as stdin.
@@ -236,6 +254,7 @@ mod tests {
                     sample: false,
                     sample_all: false,
                     mesh: false,
+                    standalone: false,
                     config: config.map(Into::into),
                 },
                 |profile| {
@@ -258,6 +277,7 @@ mod tests {
                 sample: false,
                 sample_all: false,
                 mesh: true,
+                standalone: false,
                 config: None,
             },
             |profile| {
@@ -270,7 +290,7 @@ mod tests {
     }
 
     #[test]
-    fn bare_launch_does_not_opt_into_mesh() {
+    fn standalone_launch_disables_mesh() {
         let mut saw_mesh = true;
         launch(
             Options {
@@ -278,6 +298,7 @@ mod tests {
                 sample: false,
                 sample_all: false,
                 mesh: false,
+                standalone: true,
                 config: None,
             },
             |profile| {

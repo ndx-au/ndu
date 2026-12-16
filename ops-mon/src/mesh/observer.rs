@@ -7,15 +7,17 @@ use std::{
     collections::BTreeMap,
     fs::{self, File},
     io::{self, BufRead, BufReader, Read, Write},
+    os::unix::process::CommandExt,
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd, RawFd},
         unix::{
             ffi::OsStrExt,
-            fs::{FileTypeExt, MetadataExt},
+            fs::{DirBuilderExt, FileTypeExt, MetadataExt},
             net::UnixStream,
         },
     },
     path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
     sync::{Arc, Mutex},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -31,7 +33,13 @@ const STREAM_TIMEOUT: Duration = SAMPLE_INTERVAL.saturating_mul(STALE_AFTER_MISS
 #[derive(Default)]
 struct Feed {
     subscribed: bool,
-    frames: BTreeMap<String, (SummaryFrame, Instant)>,
+    frames: BTreeMap<String, Seen>,
+}
+
+struct Seen {
+    frame: SummaryFrame,
+    received: Instant,
+    recovered: bool,
 }
 
 pub(super) struct Observer {
@@ -43,8 +51,38 @@ pub(super) struct Observer {
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(super) fn socket_path() -> Option<PathBuf> {
-    let path = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
-    path.is_absolute().then(|| path.join("ndu/meshd.sock"))
+    let runtime = if let Some(path) = std::env::var_os("XDG_RUNTIME_DIR").filter(|p| !p.is_empty())
+    {
+        PathBuf::from(path)
+    } else {
+        let home = PathBuf::from(std::env::var_os("HOME")?);
+        if !home.is_absolute() {
+            return None;
+        }
+        let path = home.join(".local/state/ndu/run");
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&path)
+            .ok()?;
+        path
+    };
+    verify_owner_dir(&runtime).ok()?;
+    Some(runtime.join("ndu/meshd.sock"))
+}
+
+fn start_broker(path: &Path) -> Option<Child> {
+    let sibling = std::env::current_exe().ok()?.with_file_name("meshd");
+    let runtime = path.parent()?.parent()?;
+    Command::new(sibling)
+        .args(["run", "--auto"])
+        .env("XDG_RUNTIME_DIR", runtime)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .ok()
 }
 
 impl Observer {
@@ -58,9 +96,38 @@ impl Observer {
             .name("mesh-observer".into())
             .spawn(move || {
                 let mut retry = Duration::from_millis(250);
-                while !worker_stop.load(Ordering::Relaxed) {
+                let mut broker = None::<Child>;
+                let mut next_launch = Instant::now();
+                while !worker_stop.load(Ordering::Relaxed)
+                    && super::enabled(
+                        false,
+                        None,
+                        std::env::var_os("NDU_MESH_DISABLED").as_deref(),
+                        super::config_root().as_deref(),
+                    )
+                {
+                    if let Some(child) = &mut broker
+                        && !matches!(child.try_wait(), Ok(None))
+                    {
+                        broker = None;
+                    }
                     let began = Instant::now();
-                    let _ = subscribe(&path, &client, &worker_stop, &worker_feed);
+                    let outcome = subscribe(&path, &client, &worker_stop, &worker_feed);
+                    if matches!(outcome, Err(error) if matches!(error.kind(),
+                        io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused))
+                        && broker.is_none()
+                        && Instant::now() >= next_launch
+                        && !worker_stop.load(Ordering::Relaxed)
+                        && super::enabled(
+                            false,
+                            None,
+                            std::env::var_os("NDU_MESH_DISABLED").as_deref(),
+                            super::config_root().as_deref(),
+                        )
+                    {
+                        broker = start_broker(&path);
+                        next_launch = Instant::now() + Duration::from_secs(5);
+                    }
                     worker_feed.lock().unwrap().subscribed = false;
                     if began.elapsed() >= SAMPLE_INTERVAL {
                         retry = Duration::from_millis(250);
@@ -79,20 +146,28 @@ impl Observer {
     pub(super) fn snapshot(&self) -> (MeshAvailability, Vec<MeshPeer>) {
         let mut feed = self.feed.lock().unwrap();
         let expiry = SAMPLE_INTERVAL * super::EXPIRE_AFTER_MISSED;
-        feed.frames.retain(|_, (_, seen)| seen.elapsed() < expiry);
+        feed.frames
+            .retain(|_, seen| seen.received.elapsed() < expiry);
         let peers = feed
             .frames
             .values()
-            .map(|(frame, seen)| MeshPeer {
-                installation_id: frame.peer.clone(),
-                label: format!("mesh {}", &frame.peer[..8]),
-                transport: Transport::Local,
-                preferred: true,
-                conflict: false,
-                spoofed: false,
-                summary: Some(frame.clone()),
-                last_frame_age: Duration::from_secs(seen.elapsed().as_secs()),
-            })
+            .map(
+                |Seen {
+                     frame,
+                     received,
+                     recovered,
+                 }| MeshPeer {
+                    installation_id: frame.peer.clone(),
+                    label: format!("mesh {}", &frame.peer[..8]),
+                    transport: Transport::Local,
+                    preferred: true,
+                    conflict: false,
+                    spoofed: false,
+                    summary: Some(frame.clone()),
+                    last_frame_age: Duration::from_secs(received.elapsed().as_secs()),
+                    recovered: *recovered,
+                },
+            )
             .collect();
         let status = if feed.subscribed {
             MeshAvailability::Active {
@@ -144,17 +219,26 @@ fn canonical_id(id: &str) -> bool {
         })
 }
 
+fn verify_owner_dir(path: &Path) -> io::Result<()> {
+    let info = fs::symlink_metadata(path)?;
+    // SAFETY: geteuid has no preconditions.
+    if !path.is_absolute()
+        || !info.is_dir()
+        || info.uid() != unsafe { libc::geteuid() }
+        || info.mode() & 0o7777 != 0o700
+    {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
 fn verify_owner_path(path: &Path) -> io::Result<()> {
     let directory = path.parent().ok_or_else(invalid)?;
     let runtime = directory.parent().ok_or_else(invalid)?;
+    verify_owner_dir(runtime)?;
+    verify_owner_dir(directory)?;
     // SAFETY: geteuid has no preconditions.
     let owner = unsafe { libc::geteuid() };
-    for path in [runtime, directory] {
-        let info = fs::symlink_metadata(path)?;
-        if !info.is_dir() || info.uid() != owner || info.mode() & 0o7777 != 0o700 {
-            return Err(invalid());
-        }
-    }
     let info = fs::symlink_metadata(path)?;
     if !info.file_type().is_socket() || info.uid() != owner || info.mode() & 0o7777 != 0o600 {
         return Err(invalid());
@@ -351,6 +435,10 @@ fn subscribe(path: &Path, client: &str, stop: &AtomicBool, feed: &Mutex<Feed>) -
     let mut stream = BufReader::new(stream);
     accept_ack(&read_line(&mut stream, stop, until)?, client)?;
     feed.lock().unwrap().subscribed = true;
+    let connected_at = Instant::now();
+    // The daemon emits its own identity frame first on each local subscription.
+    // Use the current stream's identity so restarting the broker cannot duplicate local.
+    let mut local_peer = None;
     loop {
         let frame = parse_frame(&read_line(
             &mut stream,
@@ -358,15 +446,36 @@ fn subscribe(path: &Path, client: &str, stop: &AtomicBool, feed: &Mutex<Feed>) -
             Instant::now() + STREAM_TIMEOUT,
         )?)?;
         let mut feed = feed.lock().unwrap();
-        if let Some((old, _)) = feed.frames.get(&frame.peer) {
-            if old.session == frame.session && old.seq >= frame.seq {
-                continue;
-            }
-        } else if feed.frames.len() >= MAX_PEERS {
+        if local_peer.is_none() {
+            feed.frames.remove(&frame.peer);
+            local_peer = Some(frame.peer.clone());
+        }
+        if local_peer.as_deref() == Some(&frame.peer) {
             continue;
         }
-        feed.frames
-            .insert(frame.peer.clone(), (frame, Instant::now()));
+        let recovered = if let Some(old) = feed.frames.get(&frame.peer) {
+            if old.frame.session == frame.session && old.frame.seq >= frame.seq {
+                continue;
+            }
+            old.received < connected_at
+                || old.received.elapsed().saturating_add(Duration::from_millis(
+                    old.frame.ops_mon().age_ms.unwrap_or(0),
+                )) >= STREAM_TIMEOUT
+                || !old.frame.ops_mon().present
+        } else {
+            if feed.frames.len() >= MAX_PEERS {
+                continue;
+            }
+            false
+        };
+        feed.frames.insert(
+            frame.peer.clone(),
+            Seen {
+                frame,
+                received: Instant::now(),
+                recovered,
+            },
+        );
     }
 }
 

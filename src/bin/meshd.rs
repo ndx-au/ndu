@@ -29,7 +29,12 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 fn main() -> ExitCode {
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    ndu_observation::dispatch("meshd", env!("CARGO_PKG_VERSION"));
+    ndu_observation::finish("meshd", run_cli())
+}
+
+fn run_cli() -> ExitCode {
+    let args: Vec<_> = ndu_observation::args().skip(1).collect();
     let result = match args.as_slice() {
         [mode, rest @ ..] if mode == "run" => run(rest),
         [op] if op == "enable" => management::enable(),

@@ -56,10 +56,18 @@ pub fn run_tui(services: &[ServiceConfig], sock_dir: &Path) -> Result<(), String
     let stdin = io::stdin();
     let mut stdout = io::stdout();
 
+    let mut hints = true;
     loop {
         let rows = operator_snapshot(services, sock_dir, &clock);
         let screen = render_screen(&rows);
-        write!(stdout, "{screen}> ").map_err(|e| e.to_string())?;
+        let tip = if !hints {
+            ""
+        } else if rows.is_empty() {
+            "No service evidence | h hints | sleepi status\n"
+        } else {
+            "Sleep state and pending waits | h hints | sleepi status\n"
+        };
+        write!(stdout, "{screen}{tip}> ").map_err(|e| e.to_string())?;
         stdout.flush().map_err(|e| e.to_string())?;
 
         let mut line = String::new();
@@ -71,6 +79,10 @@ pub fn run_tui(services: &[ServiceConfig], sock_dir: &Path) -> Result<(), String
             break;
         }
         let trimmed = line.trim();
+        if trimmed.eq_ignore_ascii_case("h") {
+            hints = !hints;
+            continue;
+        }
         if trimmed == "q" || trimmed == "quit" {
             break;
         }

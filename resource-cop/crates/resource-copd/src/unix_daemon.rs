@@ -635,7 +635,7 @@ fn print_daemon_usage() {
 }
 
 pub fn main() -> ExitCode {
-    let args = match Args::try_parse() {
+    let args = match Args::try_parse_from(ndu_observation::args()) {
         Ok(args) => args,
         Err(err) => {
             if matches!(
@@ -1103,7 +1103,7 @@ fn handle_client(
         }
         RpcMethod::Status => {
             let now = Instant::now();
-            let active_leases = state.leases.summaries(now);
+            let active_leases = state.leases.summaries_passive(now);
             let active_throttled_scopes = state.throttled_scopes.len();
             let mut frozen_scopes: Vec<String> = state
                 .throttled_scopes

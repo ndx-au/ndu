@@ -156,7 +156,12 @@ fn parse(args: Vec<String>, display: &mut tui::Display) -> Result<Request, Box<R
 }
 
 fn main() -> ExitCode {
-    let args: Vec<_> = env::args_os()
+    ndu_observation::dispatch("ops-man", env!("CARGO_PKG_VERSION"));
+    ndu_observation::finish("ops-man", run_cli())
+}
+
+fn run_cli() -> ExitCode {
+    let args: Vec<_> = ndu_observation::args()
         .skip(1)
         .map(|x| x.to_string_lossy().into_owned())
         .collect();

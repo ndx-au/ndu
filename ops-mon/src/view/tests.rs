@@ -154,7 +154,7 @@ fn every_host_is_reachable_in_order() {
                 press(&mut view, &p, 'l', 0);
             }
             assert_eq!(view.selected, 0);
-            press(&mut view, &p, 'h', 0);
+            assert!(!view.key(KeyCode::Left.into(), &p, Duration::ZERO));
             assert_eq!(view.selected, count - 1);
             for size in [(23, 8), (80, 7)] {
                 assert!(render(&mut view, &p, size, &observations, 0).contains("Resize"));
@@ -187,6 +187,7 @@ fn metrics_obey_host_order_and_inclusive_thresholds() {
     assert!(frame.contains("BACK 0s"), "{frame}");
     let mut lines = frame
         .lines()
+        .skip(1)
         .filter(|l| l.contains('%') || l.contains("load"));
     let a = lines.next().unwrap();
     assert!(
@@ -226,7 +227,7 @@ fn slides_honor_dwell_pause_focus_and_help() {
     assert_eq!(view.selected, 0);
     assert!(render(&mut view, &p, (32, 16), &obs, 100).contains("SLIDE PAUSED 1/3"));
     view.key(KeyCode::Enter.into(), &p, sec(100));
-    press(&mut view, &p, 'h', 101);
+    assert!(!view.key(KeyCode::BackTab.into(), &p, Duration::from_secs(101)));
     view.key(KeyCode::Esc.into(), &p, sec(102));
     assert!(view.paused && !view.focused && view.selected == 2);
     press(&mut view, &p, ' ', 103);
@@ -692,6 +693,20 @@ fn grid_sort_reorders_cards_without_moving_selection() {
     assert!(grid.contains("Sort: CPU"), "{grid}");
     assert_eq!(view.grid_order, [2, 0, 1]);
     assert_eq!(view.selected, 0);
-    press(&mut view, &p, 'h', 0);
+    assert!(!view.key(KeyCode::Left.into(), &p, Duration::ZERO));
     assert_eq!(view.selected, 2);
+}
+
+#[test]
+fn hints_toggle_without_moving_hosts() {
+    let p = profile(2);
+    let mut view = View::new(&p);
+    let obs = vec![Observation::default(); 2];
+    for key in ['h', 'H'] {
+        assert!(render(&mut view, &p, (120, 36), &obs, 0).contains("ops-mon --sample-all"));
+        press(&mut view, &p, key, 0);
+        assert!(!render(&mut view, &p, (120, 36), &obs, 0).contains("ops-mon --sample-all"));
+        press(&mut view, &p, key, 0);
+        assert_eq!(view.selected, 0);
+    }
 }

@@ -7,17 +7,15 @@ use std::{
     collections::BTreeMap,
     fs::{self, File},
     io::{self, BufRead, BufReader, Read, Write},
-    os::unix::process::CommandExt,
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd, RawFd},
         unix::{
             ffi::OsStrExt,
-            fs::{DirBuilderExt, FileTypeExt, MetadataExt},
+            fs::{FileTypeExt, MetadataExt},
             net::UnixStream,
         },
     },
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
     sync::{Arc, Mutex},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -59,30 +57,10 @@ pub(super) fn socket_path() -> Option<PathBuf> {
         if !home.is_absolute() {
             return None;
         }
-        let path = home.join(".local/state/ndu/run");
-        fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&path)
-            .ok()?;
-        path
+        home.join(".local/state/ndu/run")
     };
     verify_owner_dir(&runtime).ok()?;
     Some(runtime.join("ndu/meshd.sock"))
-}
-
-fn start_broker(path: &Path) -> Option<Child> {
-    let sibling = std::env::current_exe().ok()?.with_file_name("meshd");
-    let runtime = path.parent()?.parent()?;
-    Command::new(sibling)
-        .args(["run", "--auto"])
-        .env("XDG_RUNTIME_DIR", runtime)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()
-        .ok()
 }
 
 impl Observer {
@@ -96,8 +74,6 @@ impl Observer {
             .name("mesh-observer".into())
             .spawn(move || {
                 let mut retry = Duration::from_millis(250);
-                let mut broker = None::<Child>;
-                let mut next_launch = Instant::now();
                 while !worker_stop.load(Ordering::Relaxed)
                     && super::enabled(
                         false,
@@ -106,28 +82,8 @@ impl Observer {
                         super::config_root().as_deref(),
                     )
                 {
-                    if let Some(child) = &mut broker
-                        && !matches!(child.try_wait(), Ok(None))
-                    {
-                        broker = None;
-                    }
                     let began = Instant::now();
-                    let outcome = subscribe(&path, &client, &worker_stop, &worker_feed);
-                    if matches!(outcome, Err(error) if matches!(error.kind(),
-                        io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused))
-                        && broker.is_none()
-                        && Instant::now() >= next_launch
-                        && !worker_stop.load(Ordering::Relaxed)
-                        && super::enabled(
-                            false,
-                            None,
-                            std::env::var_os("NDU_MESH_DISABLED").as_deref(),
-                            super::config_root().as_deref(),
-                        )
-                    {
-                        broker = start_broker(&path);
-                        next_launch = Instant::now() + Duration::from_secs(5);
-                    }
+                    let _ = subscribe(&path, &client, &worker_stop, &worker_feed);
                     worker_feed.lock().unwrap().subscribed = false;
                     if began.elapsed() >= SAMPLE_INTERVAL {
                         retry = Duration::from_millis(250);

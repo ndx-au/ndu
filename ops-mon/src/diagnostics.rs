@@ -30,6 +30,7 @@ type Counters<const N: usize> = BTreeMap<String, [u64; N]>;
 type CounterRows<T> = Field<Vec<(String, Field<T>)>>;
 
 struct Process {
+    group: u32,
     name: String,
     start: u64,
     ticks: u64,
@@ -369,6 +370,31 @@ fn read_error<T>(error: std::io::Error) -> Field<T> {
     }
 }
 
+/// Bound local attribution independently of the fleet's aggregate wire format.
+pub fn groups() -> serde_json::Value {
+    let raw = read(&AtomicBool::new(false));
+    let Field::Value(rows) = raw.processes else {
+        return serde_json::Value::Null;
+    };
+    let mut groups = BTreeMap::new();
+    for row in rows.into_values() {
+        let Field::Value(rss) = row.rss else { continue };
+        let entry = groups
+            .entry(row.group)
+            .or_insert((0u64, 0usize, 0u64, String::new()));
+        entry.0 = entry.0.saturating_add(rss);
+        entry.1 += 1;
+        if rss > entry.2 {
+            entry.2 = rss;
+            entry.3 = row.name;
+        }
+    }
+    let mut ranked: Vec<_> = groups.into_iter().collect();
+    ranked.sort_by_key(|(_, v)| std::cmp::Reverse(v.0));
+    let top:Vec<_>=ranked.into_iter().take(5).map(|(group,(rss,count,_,name))|serde_json::json!({"pgid":group,"processes":count,"rss_sum_bytes":rss,"largest_process":name})).collect();
+    serde_json::json!({"scan_limited":raw.scan_limited,"groups":top})
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -392,6 +418,7 @@ mod tests {
                 27,
                 Process {
                     name: "workload".into(),
+                    group: 27,
                     start,
                     ticks: counter,
                     rss: Field::Value(4096),

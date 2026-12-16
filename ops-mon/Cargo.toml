@@ -7,6 +7,7 @@ license.workspace = true
 description = "Read-only Linux telemetry for terminal panes"
 
 [dependencies]
+ndu-observation = { path = "../observation" }
 crossterm = "0.28"
 ratatui = { version = "0.29", default-features = false, features = ["crossterm"] }
 serde = { version = "1", features = ["derive"] }

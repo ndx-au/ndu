@@ -172,18 +172,101 @@ impl Display {
 impl App {
     pub(super) fn draw(&mut self, frame: &mut Frame) {
         let d = self.display;
-        let area = frame.area();
+        let mut area = frame.area();
         self.compact = area.width < 32 || area.height < 12;
         self.narrow = area.width < 80 || area.height < 24;
         frame.render_widget(Block::default().style(d.color(INK)), area);
+        let (meaning, op) = match self.view {
+            View::Overview => ("Provider health", "status"),
+            View::Resources => ("Capacity and pressure", "resources"),
+            View::Services => ("Service state and waits", "services"),
+            View::Workloads => ("Workload limits", "workloads"),
+            View::Events => ("Recent transitions", "events"),
+            View::Diagnostics => ("Provider availability", "doctor"),
+        };
+        let target = if let Some(f) = &self.fixture {
+            format!(" --fixture {f}")
+        } else if self.report.host == "local" {
+            String::new()
+        } else if ops_man::remote::valid(&self.report.host) {
+            format!(" --host {}", self.report.host)
+        } else {
+            String::new()
+        };
+        let command = if self.report.host == "mesh" {
+            "ops-man mesh --json".to_owned()
+        } else if self.replay {
+            "Replay only".into()
+        } else {
+            format!("ops-man {op}{target} --json")
+        };
+        let problem = self
+            .report
+            .sources
+            .iter()
+            .find(|(_, v)| v.state != State::Fresh);
+        let banner = if self.pin
+            && let Some((name, provider)) = problem
+        {
+            format!("! {name} {:?}", provider.state)
+        } else {
+            meaning.into()
+        };
         if self.compact {
+            let rows = self.filtered();
+            let selected = self
+                .index(&rows)
+                .and_then(|i| rows.get(i))
+                .or_else(|| rows.first());
+            let detail = selected
+                .map(|v| format!("{} {}", value(&v["id"]), value(&v["state"])))
+                .unwrap_or_else(|| format!("{} sources", self.report.sources.len()));
+            let prompt = if self.editing {
+                format!("/{}", self.query)
+            } else if self.pending.is_some() {
+                "Esc cancel".into()
+            } else if self.help {
+                "1-6 view / find s sort".into()
+            } else {
+                detail
+            };
+            let mut lines = vec![
+                d.column(
+                    &format!("{} {}", self.view.title(), self.report.host),
+                    area.width as usize,
+                ),
+                self.report.outcome.clone(),
+                d.column(&banner, area.width as usize),
+                d.column(&prompt, area.width as usize),
+            ];
+            if self.hints {
+                lines.push("1-6 view h hints q quit".into());
+                lines.push(d.clean(&command));
+            }
             frame.render_widget(
-                Paragraph::new("q quit | Resize to 80x24")
-                    .wrap(Wrap { trim: false })
-                    .style(d.color(AMBER)),
+                Paragraph::new(lines.into_iter().map(Line::from).collect::<Vec<_>>())
+                    .wrap(Wrap { trim: true })
+                    .style(d.color(INK)),
                 area,
             );
             return;
+        }
+        if self.hints && !self.editing && self.pending.is_none() {
+            area.height -= 2;
+            d.line(
+                frame,
+                Rect::new(area.x, area.bottom(), area.width, 1),
+                0,
+                &format!(" {banner} | h hints  p pin"),
+                d.color(AMBER),
+            );
+            d.line(
+                frame,
+                Rect::new(area.x, area.bottom() + 1, area.width, 1),
+                0,
+                &format!(" {command}"),
+                d.color(CYAN),
+            );
         }
         // The status prompt is replaced by filters and notices. Keep the full
         // target in the header even when it exceeds the compact host column.

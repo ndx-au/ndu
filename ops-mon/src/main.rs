@@ -5,12 +5,12 @@ const HELP: &str = "Ops Mon — read-only Linux telemetry
 
 Usage: ops-mon [--config FILE] [--check] [--sample | --sample-all] [--mesh | --standalone]
 
-  (no options)    Open local diagnostics and observe the mesh automatically
+  (no options)    Open local diagnostics and read a permitted running broker
   --config FILE   Use only the specified JSON profile
   --check         Validate offline without starting collection
   --sample        Emit one versioned JSON local sample and exit
   --sample-all    Emit one versioned JSON snapshot of local and configured SSH hosts
-  --mesh          Explicitly select automatic mesh observation
+  --mesh          Observe an existing permitted broker
   --standalone    Monitor locally without contacting meshd
   -h, --help      Show this help
   -V, --version   Show the version
@@ -191,7 +191,19 @@ fn launch(
 }
 
 fn main() -> ExitCode {
-    let mut args = env::args_os();
+    if std::env::args_os()
+        .skip(1)
+        .eq([std::ffi::OsString::from("--local-groups-json")])
+    {
+        println!("{}", diagnostics::groups());
+        return ExitCode::SUCCESS;
+    }
+    ndu_observation::dispatch("ops-mon", env!("CARGO_PKG_VERSION"));
+    ndu_observation::finish("ops-mon", run_cli())
+}
+
+fn run_cli() -> ExitCode {
+    let mut args = ndu_observation::args();
     if args.next().as_deref() == Some(std::ffi::OsStr::new(sample::DISK_PROBE)) {
         if let Some(usage) = args
             .next()

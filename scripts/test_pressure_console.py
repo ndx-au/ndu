@@ -1,0 +1,156 @@
+"""Black-box P33 checks. Pass a workspace --bins output directory."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import pty
+import select
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import time
+import unittest
+
+BIN = Path(sys.argv.pop(1)).resolve()
+TOOLS = "ops-mon ops-man rcop resource-copd sleepi meshd ndx-dev-utils".split()
+
+
+class Console(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+        for name in TOOLS:
+            os.link(BIN / name, self.root / name) if BIN.stat().st_dev == self.root.stat().st_dev else shutil.copy2(BIN / name, self.root / name)
+        (self.root / "ndu").symlink_to("ndx-dev-utils")
+        self.env = dict(HOME=str(self.root), XDG_CONFIG_HOME=str(self.root / "config"),
+                        XDG_RUNTIME_DIR=str(self.root / "runtime"), TMPDIR=str(self.root),
+                        PATH=f"{self.root}:/usr/bin:/bin", TERM="xterm", NO_COLOR="1")
+        (self.root / "runtime").mkdir(mode=0o700)
+        self.stub("ssh", "exit 255")
+
+    def stub(self, name, script):
+        path = self.root / name
+        path.unlink(missing_ok=True)
+        path.write_text("#!/bin/sh\n" + script + "\n")
+        path.chmod(0o700)
+
+    def invoke(self, *cmd):
+        return subprocess.run(cmd, env=self.env, cwd=self.root, timeout=8,
+                              stdin=subprocess.DEVNULL, capture_output=True)
+
+    def agent(self, *cmd, codes=(0, 3, 4)):
+        proc = self.invoke(*cmd, "--agent")
+        self.assertIn(proc.returncode, codes, (cmd, proc.stderr, proc.stdout))
+        self.assertFalse(proc.stderr)
+        self.assertEqual(proc.stdout.count(b"\n"), 1)
+        self.assertNotIn(b"\x1b", proc.stdout)
+        data = json.loads(proc.stdout)
+        self.assertEqual(data["schema_version"], 1)
+        self.assertEqual(data["tool"], cmd[0])
+        return data
+
+    def test_entry_points(self):
+        for name in [*TOOLS, "ndu"]:
+            with self.subTest(tool=name):
+                self.assertIn(b"--agent", self.invoke(name, "--help").stdout)
+                self.agent(name)
+        self.assertIsNone(self.agent("ndu", "build")["facts"]["build"]["ready"])
+        self.assertIn("missing_config", str(self.agent("sleepi")["coverage_gaps"]))
+        self.assertFalse((self.root / ".sleepi").exists())
+
+    def test_refuse_before_dispatch(self):
+        self.stub("ndu-build-ssh", "touch submitted")
+        for cmd in ("ndu build test --worker builder", "rcop budget", "rcop run", "sleepi init",
+                    "ops-man tui", "meshd enable", "resource-copd --disable-governor",
+                    "ndx-dev-utils --install-skills"):
+            self.agent(*cmd.split(), codes=(77,))
+        self.assertFalse((self.root / "submitted").exists())
+        self.assertFalse((self.root / ".sleepi").exists())
+        self.agent("ops-man", "--probe-timeout-ms", "0", codes=(2,))
+
+    def test_fleet_failure_and_legacy_shapes(self):
+        path = self.root / "hosts.json"
+        path.write_text(json.dumps({"version": 1, "hosts": [{"id": "old", "ssh": "old"}]}))
+        args = ("ops-mon", "--sample-all", "--config", str(path))
+        result = self.agent(*args, codes=(3,))
+        self.assertTrue(any(g.get("host") == "old" for g in result["coverage_gaps"]))
+        self.assertEqual(len(result["facts"]["ops-mon"]["hosts"]), 2)
+        self.assertIn(str(path), result["next_actions"][0]["argv"])
+        for cmd in [args, ("ops-mon", "--sample"), ("rcop", "snapshot", "--json"),
+                    ("ops-man", "status", "--json"), ("meshd", "status", "--json")]:
+            self.assertNotIn("next_actions", json.loads(self.invoke(*cmd).stdout))
+        self.assertNotIn(b"Next:", self.invoke("meshd", "status").stdout)
+
+    def test_deadline(self):
+        self.stub("ops-man", "sleep 10")
+        start = time.monotonic()
+        result = self.agent("ndu", "--probe-timeout-ms", "200")
+        self.assertLess(time.monotonic() - start, 3)
+        self.assertIn({"source": "ops-man", "reason": "timeout"}, result["coverage_gaps"])
+
+    def test_storm(self):
+        self.stub("ops-mon", """if [ "$1" = --local-groups-json ]; then
+echo '{"groups":[{"largest_process":"rustc","pgid":41}]}'
+else
+echo '{"hosts":[{"id":"old","freshness":"stale","sampled_at_unix_ms":1,"sample":{"io_pressure_percent":90}},{"id":"local","source":"local","freshness":"fresh","sampled_at_unix_ms":'$(date +%s%3N)',"sample":{"memory_pressure_percent":32,"io_pressure_percent":0}}]}'
+fi""")
+        result = self.agent("ndu")
+        self.assertTrue(any(a["metric"] == "memory_pressure_percent" for a in result["anomalies"]))
+        self.assertFalse(any(a["host"] == "old" for a in result["anomalies"]))
+        readings = result["facts"]["ops-mon"]["hosts"]
+        self.assertIsNone(readings[0]["sample"])
+        self.assertEqual(readings[1]["sample"]["states"]["io_pressure_percent"], "live_zero")
+        self.assertFalse(result["next_actions"][0]["mutates"])
+
+    def terminal(self, cmd, width, height, keys):
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
+        with subprocess.Popen(cmd, cwd=self.root, env=self.env, stdin=slave,
+                              stdout=slave, stderr=slave) as child:
+            os.close(slave)
+            buf = bytearray()
+            try:
+                for key in keys:
+                    until = time.monotonic() + .45
+                    while time.monotonic() < until and child.poll() is None:
+                        if select.select([master], [], [], .04)[0]:
+                            try:
+                                buf.extend(os.read(master, 65536))
+                            except OSError:
+                                break
+                    if child.poll() is None:
+                        os.write(master, key)
+                child.wait(timeout=3)
+                self.assertEqual(child.returncode, 0, bytes(buf[-400:]))
+            finally:
+                if child.poll() is None:
+                    child.kill()
+            return bytes(buf)
+
+    def test_terminals_never_start_mesh(self):
+        self.stub("meshd", "touch invoked")
+        for cmd in [["ops-mon"], ["ops-man", "tui"], ["rcop", "tui"]]:
+            for w, h in [(24, 8), (80, 24), (120, 36)]:
+                with self.subTest(cmd=cmd, width=w):
+                    out = self.terminal(cmd, w, h, [b"h", b"H", b"2", b"q"])
+                    self.assertNotIn(b"Resize", out)
+                    self.assertIn(b"hints", out)
+                    self.assertNotIn(b"38;2;", out)
+                    if w == 24:
+                        self.assertIn({"ops-man": b"ops-man", "ops-mon": b"--agent", "rcop": b"snapshot"}[cmd[0]], out)
+                    self.assertFalse((self.root / "invoked").exists())
+
+    def test_footer(self):
+        self.assertIn(b"Next:", self.terminal(["meshd", "status"], 80, 24, [b""]))
+        self.assertNotIn(b"Next:", self.terminal(["meshd", "status", "--no-hints"], 80, 24, [b""]))
+        self.env["NDU_NO_HINTS"] = "1"
+        self.assertNotIn(b"Next:", self.terminal(["meshd", "status"], 80, 24, [b""]))
+
+
+if __name__ == "__main__":
+    unittest.main()

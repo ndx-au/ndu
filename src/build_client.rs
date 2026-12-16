@@ -107,7 +107,12 @@ fn parse_and_exec(args: &mut impl Iterator<Item = OsString>) -> Result<(), (i32,
     } else {
         126
     };
-    Err((status, format!("cannot execute ndu-build-ssh: {error}. Install the pinned client and check PATH; see docs/build-client.md.")))
+    Err((
+        status,
+        format!(
+            "cannot execute ndu-build-ssh: {error}. Install the pinned client and check PATH; see docs/build-client.md."
+        ),
+    ))
 }
 
 pub fn is_alias(path: &OsStr) -> bool {

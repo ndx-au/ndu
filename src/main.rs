@@ -38,22 +38,38 @@ fn exit_usage_err(msg: &str) -> ! {
 }
 
 fn main() {
-    let mut os_args = env::args_os();
+    let name = if build_client::is_alias(&env::args_os().next().unwrap_or_default()) {
+        "ndu"
+    } else {
+        "ndx-dev-utils"
+    };
+    ndu_observation::dispatch(name, env!("CARGO_PKG_VERSION"));
+    run_main(name);
+    let _ = ndu_observation::finish(name, process::ExitCode::SUCCESS);
+}
+fn run_main(name: &str) {
+    let mut os_args = ndu_observation::args();
     let binary = os_args.next().unwrap_or_default();
     let first = os_args.next();
     if first.as_deref() == Some(std::ffi::OsStr::new("build")) {
-        process::exit(build_client::run(os_args));
+        let status = build_client::run(os_args);
+        let _ = ndu_observation::finish(name, process::ExitCode::from(status as u8));
+        process::exit(status);
     }
     unsafe {
         env::set_var("GH_PROMPT_DISABLED", "1");
     }
     if build_client::is_alias(&binary) {
-        process::exit(cli::run(first.into_iter().chain(os_args)));
+        let status = cli::run(first.into_iter().chain(os_args));
+        let _ = ndu_observation::finish(name, process::ExitCode::from(status as u8));
+        process::exit(status);
     }
     let mut opts = Options::default();
     let mut skill_action = None;
     let mut skill_harnesses = Vec::new();
-    let mut args = env::args().skip(1);
+    let mut args = ndu_observation::args()
+        .skip(1)
+        .map(|s| s.to_string_lossy().into_owned());
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "-h" | "--help" => {

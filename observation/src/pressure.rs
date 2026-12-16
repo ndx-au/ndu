@@ -1,0 +1,122 @@
+use serde_json::{Value, json};
+use std::fs;
+
+// PSI "some" is percentage of time at least one task was stalled.
+fn cpu_psi() -> Option<f64> {
+    fs::read_to_string("/proc/pressure/cpu")
+        .ok()?
+        .lines()
+        .find(|s| s.starts_with("some "))?
+        .split_whitespace()
+        .find_map(|s| s.strip_prefix("avg10=")?.parse().ok())
+}
+
+fn thermal() -> Option<f64> {
+    fs::read_dir("/sys/class/thermal")
+        .ok()?
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("thermal_zone"))
+        .filter_map(|e| {
+            fs::read_to_string(e.path().join("temp"))
+                .ok()?
+                .trim()
+                .parse::<i64>()
+                .ok()
+        })
+        .filter(|v| (-50000..=200000).contains(v))
+        .max()
+        .map(|v| v as f64 / 1000.)
+}
+
+pub(super) fn observe(data: &mut Value, alarms: &mut Vec<Value>, gaps: &mut Vec<Value>) {
+    if let Some(hosts) = data.get_mut("hosts").and_then(Value::as_array_mut) {
+        for host in hosts {
+            let id = host["id"].clone();
+            let age = host["sampled_at_unix_ms"]
+                .as_u64()
+                .and_then(|v| super::now().checked_sub(v));
+            if host["freshness"] != "fresh"
+                || age.is_none_or(|v| v >= 10000)
+                || !host["sample"].is_object()
+            {
+                let reason = if host["freshness"] == "stale" || age.is_some_and(|v| v >= 10000) {
+                    "stale"
+                } else {
+                    "unavailable"
+                };
+                gaps.push(json!({"source":"ops-mon","host":id,"reason":reason,"age_ms":age,"outcome":host["outcome"]}));
+                host["freshness"] = json!(reason);
+                host["sample"] = Value::Null;
+                continue;
+            }
+            let local = host["source"] == "local";
+            sample(&mut host["sample"], id, local, alarms, gaps);
+        }
+    } else if data.is_object() {
+        sample(data, json!("local"), true, alarms, gaps)
+    }
+}
+fn sample(
+    value: &mut Value,
+    id: Value,
+    local: bool,
+    alarms: &mut Vec<Value>,
+    gaps: &mut Vec<Value>,
+) {
+    if local {
+        value["cpu_pressure_percent"] = json!(cpu_psi());
+        value["thermal_zone_max_c"] = json!(thermal());
+    }
+    if let Some(reading) = value.as_object_mut() {
+        reading.retain(|k, _| {
+            !matches!(
+                k.as_str(),
+                "version"
+                    | "uptime_seconds"
+                    | "disk_total_bytes"
+                    | "disk_used_bytes"
+                    | "memory_used_bytes"
+            )
+        });
+    }
+    let mut states = json!({});
+    for key in [
+        "cpu_pressure_percent",
+        "memory_pressure_percent",
+        "io_pressure_percent",
+        "thermal_zone_max_c",
+        "cpu_percent",
+        "load_1m",
+    ] {
+        let Some(n) = value[key].as_f64() else {
+            states[key] = json!("unavailable");
+            value[key] = Value::Null;
+            gaps.push(json!({"source":"ops-mon","host":id,"metric":key,"reason":"unavailable"}));
+            continue;
+        };
+        states[key] = json!(if n == 0. { "live_zero" } else { "live" });
+        if key.ends_with("_pressure_percent") && n >= 10. {
+            alarms.push(json!({"source":if local{"local"}else{"ssh"},"host":id,"metric":key,"value":n,"threshold":10,"relationship":"observed_overlap","recommendation":"Inspect workloads before reducing build parallelism"}));
+        }
+    }
+    value["states"] = states;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn stale_pressure_never_triggers_recovery() {
+        let mut d = json!({"hosts":[{"id":"old","freshness":"fresh","sampled_at_unix_ms":1,"sample":{"memory_pressure_percent":90}},{"id":"current","freshness":"fresh","sampled_at_unix_ms":crate::now(),"sample":{"memory_pressure_percent":0,"io_pressure_percent":11}}]});
+        let (mut alarms, mut gaps) = (vec![], vec![]);
+        observe(&mut d, &mut alarms, &mut gaps);
+        assert_eq!(alarms.len(), 1);
+        assert_eq!(alarms[0]["host"], "current");
+        assert_eq!(gaps[0]["reason"], "stale");
+        assert_eq!(
+            d["hosts"][1]["sample"]["states"]["memory_pressure_percent"],
+            "live_zero"
+        );
+        assert!(d["hosts"][1]["sample"]["cpu_pressure_percent"].is_null());
+    }
+}

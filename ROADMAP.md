@@ -459,3 +459,17 @@ The [isolated installer retest](docs/ux/installer-retest.md) and [viewer accepta
 **Outcome.** Independently qualify a pinned release candidate through clean accounts and actual native Linux and macOS hosts, including standalone and no-manager fallback. Preserve outstanding WSL and historical P27 evidence explicitly.
 
 **Exit gates.** On separate approved LAN and tailnet runs, two fresh installs with no fixture profiles show the second host's actual changing CPU and memory. Record time to first useful frame, choices, sample ages, payloads and wire bytes, loss and recovery, scope withdrawal, and zero activity for disabled and standalone paths. Compare against independent host observations and require known-bad controls. Rehearse upgrade, rollback and removal with service ownership and per-network consent preserved as specified. Keep release promotion subject to existing artifact, review and authorization gates.
+
+## P33 · Compilation pressure and operator guidance
+
+Entry uses the native workspace and passive provider contracts. P32 physical trials and release qualification remain separate. The viewer policy supersedes automatic startup under P30. Existing permitted brokers are read automatically without launching one.
+
+| Slice | Outcome | Depends on |
+| --- | --- | --- |
+| [P33-S01](https://github.com/ndx-au/ndu/issues/185) | Bounded passive agent inspection, versioned results and mutation refusal | Workspace passive interfaces |
+| [P33-S02](https://github.com/ndx-au/ndu/issues/186) | Correlate pressure and rank evidence-backed recovery actions | P33-S01 |
+| [P33-S03](https://github.com/ndx-au/ndu/issues/187) | Contextual terminal guidance and passive viewers | P33-S01, P33-S02 |
+| [P33-S04](https://github.com/ndx-au/ndu/issues/188) | Human guidance and clean machine streams | P33-S01 |
+| [P33-S05](https://github.com/ndx-au/ndu/issues/189) | Seven skills and independent integrated qualification | P33-S01 through S04 |
+
+Exit requires all five verified slices, no unrequested actions, zero fabricated attribution or lost measured zeroes, preserved machine streams, usable 24×8 terminals and independent replay of positive and negative controls.

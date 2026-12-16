@@ -94,6 +94,10 @@ impl GridSort {
 }
 
 pub struct View {
+    hints: bool,
+    pin: bool,
+    filter: String,
+    editing: bool,
     pub local_default: bool,
     manual_local: bool,
     manual_fleet: bool,
@@ -137,6 +141,10 @@ impl View {
             manual_fleet: false,
             automatic_layout: false,
             fleet_available: false,
+            hints: true,
+            pin: true,
+            filter: String::new(),
+            editing: false,
             local_status: "Standalone",
             grid_order: Vec::new(),
             grid_sort: GridSort::Profile,
@@ -224,8 +232,44 @@ impl View {
     pub fn key(&mut self, key: KeyEvent, p: &Profile, now: Duration) -> bool {
         use KeyCode::*;
         self.notice = None;
+        if self.editing {
+            match key.code {
+                Esc => {
+                    self.editing = false;
+                    self.filter.clear()
+                }
+                Enter => self.editing = false,
+                Backspace => {
+                    self.filter.pop();
+                }
+                Char(c) if !c.is_control() && self.filter.len() < 64 => self.filter.push(c),
+                _ => (),
+            }
+            return false;
+        }
         let message = match key.code {
+            Char('/')
+                if !self.help
+                    && self.mode == Mode::Grid
+                    && !self.focused
+                    && !self.local_default =>
+            {
+                self.editing = true;
+                return false;
+            }
+            Esc if !self.help && !self.focused && !self.filter.is_empty() => {
+                self.filter.clear();
+                return false;
+            }
             Char('q') => return true,
+            Char('h' | 'H') => {
+                self.hints = !self.hints;
+                return false;
+            }
+            Char('p') => {
+                self.pin = !self.pin;
+                return false;
+            }
             Char('?') | Esc if self.help => {
                 self.help = false;
                 self.reset_dwell(p, now);
@@ -275,12 +319,12 @@ impl View {
                 self.local.key(key.code);
                 return false;
             }
-            Char('l' | 'h') | Left | Right if p.hosts.len() == 1 => "1 host",
+            Char('l') | Left | Right if p.hosts.len() == 1 => "1 host",
             Char('l') | Right => {
                 self.move_host(p, 1, now);
                 return false;
             }
-            Char('h') | Left => {
+            BackTab | Left => {
                 self.move_host(p, p.hosts.len() - 1, now);
                 return false;
             }
@@ -367,13 +411,15 @@ impl View {
         let index = (self.selected + step) % p.hosts.len();
         self.selected = if self.mode == Mode::Grid
             && !self.focused
-            && self.grid_order.len() == p.hosts.len()
+            && !self.grid_order.is_empty()
+            && self.grid_order.iter().all(|i| *i < p.hosts.len())
             && let Some(position) = self
                 .grid_order
                 .iter()
                 .position(|&index| index == self.selected)
         {
-            self.grid_order[(position + step) % p.hosts.len()]
+            let len = self.grid_order.len();
+            self.grid_order[(position + if step == 1 { 1 } else { len - 1 }) % len]
         } else {
             index
         };
@@ -422,11 +468,42 @@ impl View {
             frame.render_widget(Paragraph::new("Resize 24x8  q quit"), area);
             return;
         }
+        let pressure = if self.pin {
+            observations
+                .iter()
+                .enumerate()
+                .filter(|(_, obs)| {
+                    matches!(
+                        obs.status(now, p.stale_seconds).0,
+                        Status::Fresh | Status::Recovered
+                    )
+                })
+                .flat_map(|(idx, obs)| {
+                    [(Metric::MemoryPressure, "mem"), (Metric::IoPressure, "IO")]
+                        .into_iter()
+                        .filter_map(move |(metric, label)| match obs.reading(metric) {
+                            Reading::Percent(v)
+                                if v >= p.thresholds.get(&metric).map_or(10., |t| t.warn) =>
+                            {
+                                Some((idx, label, v))
+                            }
+                            _ => None,
+                        })
+                })
+                .max_by(|a, b| a.2.total_cmp(&b.2))
+                .map(|(idx, label, v)| {
+                    format!("! {label} PSI {v:.0}% {}", self.text(&p.hosts[idx].label))
+                })
+        } else {
+            None
+        };
         if let Some(index) = self.diagnostic_target(p) {
             let empty = Diagnostic::default();
             self.local.draw(
                 frame,
                 local::Context {
+                    hints: self.hints,
+                    pinned: pressure.as_deref(),
                     host: &p.hosts[index],
                     ascii: self.ascii,
                     help: self.help,
@@ -443,7 +520,12 @@ impl View {
             return;
         }
         if self.help {
-            let mut lines = vec!["OPS MON HELP", "? / Esc close  q quit"];
+            let mut lines = vec![
+                "OPS MON HELP",
+                "? / Esc close  q quit",
+                "h hints p pin / filter",
+                "ops-mon --sample-all",
+            ];
             if !self.focused {
                 lines.push("Enter focus");
                 lines.push(if self.mode == Mode::Grid {
@@ -456,7 +538,7 @@ impl View {
                 lines.push("g grid  s slideshow");
             }
             if p.hosts.len() > 1 {
-                lines.push("h/l previous / next host");
+                lines.push("Left/Right change host");
                 if self.mode == Mode::Slideshow && !self.focused {
                     lines.push(if self.paused {
                         "Space resume"
@@ -478,7 +560,12 @@ impl View {
                 lines.push("a automatic views");
             }
             lines.push("b bars  f footer");
-            frame.render_widget(Paragraph::new(lines.join("\n")), area);
+            let mut help = lines.join("\n");
+            for metric in [Metric::MemoryPressure, Metric::IoPressure] {
+                let warn = p.thresholds.get(&metric).map_or(10., |t| t.warn);
+                help.push_str(&format!("\n{metric:?} warn {warn}%"));
+            }
+            frame.render_widget(Paragraph::new(help), area);
             return;
         }
         let top = area.rows().next().unwrap();
@@ -487,7 +574,29 @@ impl View {
 
         // Keep a stable page size across hosts with different metric lists.
         // Reserve enough rows for readings before spending any on borders.
-        let count = p.hosts.len();
+        let grid = self.mode == Mode::Grid && !self.focused;
+        let filter = self.filter.to_lowercase();
+        self.grid_order = (0..p.hosts.len())
+            .filter(|&idx| {
+                !grid
+                    || filter.is_empty()
+                    || p.hosts[idx].label.to_lowercase().contains(&filter)
+                    || p.hosts[idx].id.to_lowercase().contains(&filter)
+            })
+            .collect();
+        let count = self.grid_order.len();
+        if count == 0 {
+            frame.render_widget(
+                Paragraph::new(format!("/{}\nNo matches | Esc clear", self.filter)),
+                area,
+            );
+            return;
+        }
+        if grid && !self.grid_order.contains(&self.selected) {
+            self.selected = self.grid_order[0];
+            self.selected_id = Some(p.hosts[self.selected].id.clone());
+            self.scroll = 0;
+        }
         let (columns, rows, tag) = if self.focused {
             (1, 1, "FOCUS")
         } else if self.mode == Mode::Slideshow {
@@ -502,8 +611,6 @@ impl View {
             (columns, rows, "GRID")
         };
         let size = columns * rows;
-        self.grid_order = (0..count).collect();
-        let grid = self.mode == Mode::Grid && !self.focused;
         if grid {
             self.grid_sort
                 .apply(&mut self.grid_order, p, observations, now);
@@ -537,7 +644,13 @@ impl View {
         if grid && count > 1 && !matches!(self.grid_sort, GridSort::Profile) {
             title = format!("Sort:{}", self.grid_sort.label());
         }
-        let room = top.width as usize - info.len();
+        if let Some(alert) = pressure {
+            title = alert;
+        }
+        if grid && (self.editing || !self.filter.is_empty()) {
+            title = format!("/{}", self.filter);
+        }
+        let room = (top.width as usize).saturating_sub(info.len());
         let name = fit(&title, room.saturating_sub(1));
         let gap = " ".repeat(room.saturating_sub(name.width()));
         frame.render_widget(Paragraph::new(format!("{name}{gap}{info}")).bold(), top);
@@ -552,6 +665,14 @@ impl View {
         }
         if self.footer {
             let mut hints = vec!["? help", "q quit"];
+            if self.hints {
+                hints.extend([
+                    "h hints",
+                    "p pin",
+                    "PSI: stalled time",
+                    "ops-mon --sample-all",
+                ]);
+            }
             if self.automatic_layout && self.manual_fleet {
                 hints.push("a auto");
             }
@@ -568,7 +689,7 @@ impl View {
                 "Enter focus"
             });
             if count > 1 {
-                hints.push("h/l host");
+                hints.push("arrows host");
                 if grid {
                     hints.push("o sort");
                 }

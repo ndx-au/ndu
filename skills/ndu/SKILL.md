@@ -5,6 +5,15 @@ description: Observe a local host and configured fleet, compare host health, mon
 
 # NDU fleet operations
 
+## Passive first read
+
+Check installed help for `--agent` and establish scope before collecting. Prefer `ndu --agent` when supported. Use this single call for the default fleet and local providers. For a custom profile use ops-mon --sample-all --config FILE --agent. For local requests use ops-mon --agent, then only relevant local providers. Never issue an unrestricted fleet read for a subset. Treat process group RSS and simultaneous PSI as overlap, not proof of cause.
+
+Use the existing read-only routes below on older releases. A failed probe is evidence, not a reason to retry blindly. Default deadlines are 3 seconds locally and 5 seconds for SSH. Explain any longer wait before using `--probe-timeout-ms`. Read partial results (3) and unavailable results (4) for gaps. Stop on refusal (77).
+
+Report current facts with source and age, observed zeroes, gaps, then the most useful scoped verification command. Exclude stale facts from current health. Check the argument list and capability before suggesting a next action. Never execute a mutating suggestion without explicit authorization.
+
+
 1. Establish scope. By default include the local host and the SSH aliases already in the NDU host profile. Use only local readings when asked for local only. Use the named profile when specified. Do not invent hosts or start mesh discovery during routine diagnosis.
 2. Resolve tools with `command -v`. If missing, check for executables in `$HOME/.local/bin` and use their absolute path or a command-local PATH. Check relevant help output before using a flag from a different version. Missing tools and unsupported flags are separate from collection or configuration errors. Offer the documented installer or repair only when needed and authorized.
 3. Run `ops-mon --sample-all` for the fleet, or pass `--config FILE` for another profile. This includes one local result even when a profile lists only remote hosts. If the default profile is absent, report local-only coverage. For local-only requests use `ops-mon --sample` if supported. Treat partial results as usable evidence and report each failed host.

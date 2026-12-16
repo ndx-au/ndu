@@ -172,6 +172,7 @@ fn parse_process(text: &str, page_bytes: u64) -> Option<Process> {
         .and_then(|n| n.checked_mul(page_bytes));
     let name: String = name.chars().filter(|c| !c.is_control()).take(64).collect();
     Some(Process {
+        group: fields.get(2)?.parse().ok()?,
         name,
         start,
         ticks: user.checked_add(system)?,

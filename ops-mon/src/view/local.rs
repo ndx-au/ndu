@@ -23,6 +23,8 @@ pub(super) struct LocalView {
 }
 
 pub(super) struct Context<'a> {
+    pub hints: bool,
+    pub pinned: Option<&'a str>,
     pub host: &'a Host,
     pub ascii: bool,
     pub help: bool,
@@ -47,11 +49,11 @@ impl LocalView {
                 self.tab = (self.tab + 1) % TABS.len();
                 self.scroll = 0;
             }
-            KeyCode::BackTab | KeyCode::Left | KeyCode::Char('h') => {
+            KeyCode::BackTab | KeyCode::Left => {
                 self.tab = (self.tab + TABS.len() - 1) % TABS.len();
                 self.scroll = 0;
             }
-            KeyCode::Char('m') if self.tab == 1 => {
+            KeyCode::Char('m' | 's') if self.tab == 1 => {
                 self.memory_sort = !self.memory_sort;
                 self.scroll = 0;
             }
@@ -83,7 +85,7 @@ impl LocalView {
             fit(&host, width.saturating_sub(state.len() + age.len() + 10))
         );
         let mut rows = area.rows();
-        draw_line(frame, rows.next().unwrap(), &header);
+        draw_line(frame, rows.next().unwrap(), ctx.pinned.unwrap_or(&header));
         let tab = format!("[{}] {}", self.tab + 1, TABS[self.tab]);
         let tab_line = if width >= tab.len() + ctx.mesh_status.len() + 2 {
             format!("{tab}  {}", ctx.mesh_status)
@@ -124,8 +126,16 @@ impl LocalView {
         } else {
             self.lines(&ctx, if wide_overview { width / 2 - 1 } else { width })
         };
-        let footer_rows = if width >= 67 { 2 } else { 4 };
-        let caps = area.height as usize - 2 - footer_rows;
+        let compact = width < 67;
+        let ribbon = ctx.hints && !ctx.help && !compact && area.height >= 12;
+        let footer_rows = if ctx.help {
+            0
+        } else if width >= 67 {
+            2
+        } else {
+            4
+        };
+        let caps = area.height as usize - 2 - footer_rows - usize::from(ribbon);
         if !ctx.help {
             self.max_scroll = lines.len().saturating_sub(caps);
         }
@@ -163,8 +173,46 @@ impl LocalView {
         }
 
         let y = area.bottom() - footer_rows as u16;
+        if ribbon {
+            let meaning = [
+                "PSI = time stalled",
+                "CPU and RSS by process",
+                "Utilization by core",
+                "Device throughput",
+                "Traffic per interface",
+                "Recent sample history",
+            ][self.tab];
+            draw_line(
+                frame,
+                Rect::new(area.x, y - 1, area.width, 1),
+                &format!("{meaning} | h hints  p pin | ops-mon --agent"),
+            );
+        }
         let footer = |offset| Rect::new(area.x, y + offset, area.width, 1);
         if !ctx.help {
+            if compact && ctx.hints {
+                let label = [
+                    "PSI = time stalled",
+                    "CPU and RSS by process",
+                    "Utilization by core",
+                    "Device throughput",
+                    "Traffic per interface",
+                    "Recent sample history",
+                ][self.tab];
+                draw_line(frame, footer(0), label);
+                draw_line(frame, footer(1), "ops-mon --agent");
+                draw_line(
+                    frame,
+                    footer(2),
+                    if ctx.focused {
+                        "Esc return  1-6 view"
+                    } else {
+                        "1-6 view  j/k scroll"
+                    },
+                );
+                draw_line(frame, footer(3), "h hints  ? help  q quit");
+                return;
+            }
             if width >= 67 {
                 draw_line(
                     frame,
@@ -176,6 +224,9 @@ impl LocalView {
                 draw_line(frame, footer(1), "4 Devs 5 Network 6 Trend");
             }
             let mut actions = vec!["? help", "q quit"];
+            if ctx.hints && !ribbon {
+                actions.push("h hints");
+            }
             if ctx.focused {
                 actions.push("Esc return");
             } else if ctx.fleet_available {
@@ -206,6 +257,7 @@ impl LocalView {
                     last.push_str(action);
                 }
             }
+            lines.truncate(footer_rows);
             for (i, line) in lines.iter().enumerate() {
                 draw_line(
                     frame,

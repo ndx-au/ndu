@@ -409,12 +409,17 @@ impl From<CliBudgetKind> for BudgetKind {
 }
 
 fn main() -> ExitCode {
+    ndu_observation::dispatch("rcop", env!("CARGO_PKG_VERSION"));
+    ndu_observation::finish("rcop", run_cli())
+}
+
+fn run_cli() -> ExitCode {
     let bin_name = invoked_bin_name("rcop");
     let mut cmd = attach_wiki_help(Cli::command());
     if bin_name != "rcop" {
         cmd = cmd.bin_name(&bin_name);
     }
-    let matches = match cmd.try_get_matches() {
+    let matches = match cmd.try_get_matches_from(ndu_observation::args()) {
         Ok(m) => m,
         Err(err) => {
             if matches!(
@@ -1269,7 +1274,7 @@ pub(crate) const WIKI_URL: &str = "https://github.com/ndx-au/resource-cop/wiki";
 const WIKI_HELP: &str = "Documentation: https://github.com/ndx-au/resource-cop/wiki";
 
 pub(crate) fn invoked_bin_name(default: &str) -> String {
-    std::env::args_os()
+    ndu_observation::args()
         .next()
         .and_then(|arg0| {
             std::path::Path::new(&arg0)

@@ -8,9 +8,7 @@ use std::{
     io::{self, BufRead, BufReader, Read, Write},
     os::fd::AsRawFd,
     os::unix::net::UnixStream,
-    os::unix::process::CommandExt,
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -422,22 +420,17 @@ type SessionBatch = dyn Fn(&[Vec<u8>]) + Send;
 
 impl MeshSubscriber {
     pub fn spawn(endpoint: PathBuf) -> Self {
-        Self::spawn_inner(endpoint, false, None)
+        Self::spawn_inner(endpoint, None)
     }
 
     pub fn spawn_with_session(
         endpoint: PathBuf,
-        start_broker: bool,
         consume: impl Fn(&[Vec<u8>]) + Send + 'static,
     ) -> Self {
-        Self::spawn_inner(endpoint, start_broker, Some(Box::new(consume)))
+        Self::spawn_inner(endpoint, Some(Box::new(consume)))
     }
 
-    fn spawn_inner(
-        endpoint: PathBuf,
-        start_broker: bool,
-        consume: Option<Box<SessionBatch>>,
-    ) -> Self {
+    fn spawn_inner(endpoint: PathBuf, consume: Option<Box<SessionBatch>>) -> Self {
         let slot = LatestFrameSlot::default();
         let state = Arc::new(Mutex::new(SubscriptionState::Disconnected));
         let retries = Arc::new(AtomicU64::new(0));
@@ -450,7 +443,6 @@ impl MeshSubscriber {
 
         let worker = thread::spawn(move || {
             let mut attempt = 0u32;
-            let mut child: Option<Child> = None;
             while !stop_bg.load(Ordering::Relaxed) {
                 if mesh_disabled() {
                     slot_bg.take();
@@ -458,12 +450,6 @@ impl MeshSubscriber {
                         *state = SubscriptionState::Disabled;
                     }
                     return;
-                }
-                if child
-                    .as_mut()
-                    .is_some_and(|process| !matches!(process.try_wait(), Ok(None)))
-                {
-                    child = None;
                 }
                 match subscribe(
                     &endpoint,
@@ -536,30 +522,6 @@ impl MeshSubscriber {
                                     break;
                                 }
                             }
-                        }
-                    }
-                    Err(SubscriptionState::Missing(_))
-                        if start_broker && child.is_none() && !mesh_disabled() =>
-                    {
-                        let result = env::current_exe().and_then(|executable| {
-                            Command::new(executable.with_file_name("meshd"))
-                                .args(["run", "--auto"])
-                                .stdin(Stdio::null())
-                                .stdout(Stdio::null())
-                                .stderr(Stdio::null())
-                                .process_group(0)
-                                .spawn()
-                        });
-                        if let Ok(mut state) = state_bg.lock() {
-                            *state = match result {
-                                Ok(process) => {
-                                    child = Some(process);
-                                    SubscriptionState::Starting
-                                }
-                                Err(_) => SubscriptionState::Unavailable(
-                                    "Cannot start meshd. Run ndu mesh status.".into(),
-                                ),
-                            };
                         }
                     }
                     Err(state) => {

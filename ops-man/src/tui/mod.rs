@@ -208,22 +208,17 @@ fn session(request: Request, display: Display) -> io::Result<()> {
                         } else {
                             Err("fixture")
                         };
-                        let may_start = env::var_os("NDU_MESHD_SOCKET").is_none();
                         let mut subscriber = endpoint.as_ref().ok().map(|path| {
-                            MeshSubscriber::spawn_with_session(
-                                path.clone(),
-                                may_start,
-                                move |frames| {
-                                    if let Ok(mut samples) = receive_samples.lock() {
-                                        let now = now_ms();
-                                        for frame in frames {
-                                            if let Err(error) = samples.0.apply_frame(frame, now) {
-                                                samples.1 = Some(error);
-                                            }
+                            MeshSubscriber::spawn_with_session(path.clone(), move |frames| {
+                                if let Ok(mut samples) = receive_samples.lock() {
+                                    let now = now_ms();
+                                    for frame in frames {
+                                        if let Err(error) = samples.0.apply_frame(frame, now) {
+                                            samples.1 = Some(error);
                                         }
                                     }
-                                },
-                            )
+                                }
+                            })
                         });
                         while let Ok(_task) = work.recv() {
                             if worker_stop.load(Ordering::Relaxed) {
@@ -559,6 +554,8 @@ impl Target {
 }
 
 struct App {
+    hints: bool,
+    pin: bool,
     multi: bool,
     automatic: bool,
     fixture: Option<String>,
@@ -613,6 +610,8 @@ fn rows(report: &Report, view: View) -> &[Value] {
 impl App {
     fn new(report: Report, display: Display) -> Self {
         Self {
+            hints: true,
+            pin: true,
             report,
             display,
             multi: false,
@@ -807,8 +806,19 @@ impl App {
         action::preview(&self.report, verb, id, self.controls)
     }
     fn key(&mut self, key: Key) -> bool {
-        if self.compact {
-            return key == Key::Char('q');
+        if !self.editing && self.pending.is_none() {
+            match key {
+                Key::Char('h' | 'H') => {
+                    self.hints = !self.hints;
+                    return false;
+                }
+                Key::Char('p') => {
+                    self.pin = !self.pin;
+                    return false;
+                }
+                Key::Char('w' | 'c') if self.compact => return false,
+                _ => (),
+            }
         }
         if self.editing {
             match key {

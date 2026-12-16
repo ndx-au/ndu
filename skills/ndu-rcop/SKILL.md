@@ -5,6 +5,15 @@ description: Inspect Resource Cop pressure, service restart observations and inc
 
 # Resource Cop
 
+## Passive first read
+
+Check installed help for `--agent` and establish scope before collecting. Prefer `rcop --agent` when supported. Inspect recorded admission decisions only while diagnosing. Offline or stale evidence cannot authorize a build. Never replace a missing snapshot with a budget request.
+
+Use the existing read-only routes below on older releases. A failed probe is evidence, not a reason to retry blindly. Default deadlines are 3 seconds locally and 5 seconds for SSH. Explain any longer wait before using `--probe-timeout-ms`. Read partial results (3) and unavailable results (4) for gaps. Stop on refusal (77).
+
+Report current facts with source and age, observed zeroes, gaps, then the most useful scoped verification command. Exclude stale facts from current health. Check the argument list and capability before suggesting a next action. Never execute a mutating suggestion without explicit authorization.
+
+
 Use the standalone `rcop` CLI where available. Check the installed subcommand help and schema rather than assuming support from another release.
 
 ## Read-only diagnostics

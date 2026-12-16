@@ -1,0 +1,547 @@
+//! Shared, read-only suite entry point. Only fixed observation routes reach a child.
+use serde_json::{Value, json};
+use std::{
+    env,
+    ffi::OsString,
+    io::{IsTerminal, Read, Write},
+    path::PathBuf,
+    process::{Command, ExitCode, Stdio},
+    thread,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+mod pressure;
+
+pub fn args() -> impl Iterator<Item = OsString> {
+    let mut tail = false;
+    env::args_os().filter(move |arg| {
+        tail |= arg == "--";
+        tail || arg != "--no-hints"
+    })
+}
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+fn binary(name: &str) -> PathBuf {
+    if let Ok(path) = env::current_exe() {
+        let sibling = path.with_file_name(format!("{name}{}", env::consts::EXE_SUFFIX));
+        if sibling.is_file() {
+            return sibling;
+        }
+    }
+    name.into()
+}
+
+struct Probe {
+    tool: &'static str,
+    args: Vec<String>,
+}
+impl Probe {
+    fn new(tool: &'static str, args: &[&str]) -> Self {
+        Self {
+            tool,
+            args: args.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+    fn read(&self, limit: u64) -> Result<Value, &'static str> {
+        // Re-enter the exact executable for suite diagnostics, including a symlink install.
+        let mut cmd = if self.tool == "ndu" {
+            let mut command = Command::new(env::current_exe().map_err(|_| "missing_binary")?);
+            #[cfg(unix)]
+            {
+                use std::os::unix::process::CommandExt;
+                command.arg0("ndu");
+            }
+            #[cfg(not(unix))]
+            {
+                return Err("unsupported");
+            }
+            command
+        } else {
+            Command::new(binary(self.tool))
+        };
+        cmd.args(&self.args)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .stdout(Stdio::piped())
+            .env("NDU_NO_HINTS", "1");
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            cmd.process_group(0);
+        }
+        let mut child = cmd.spawn().map_err(|_| "missing_binary")?;
+        let stdout = child.stdout.take().ok_or("pipe")?;
+        let (tx, rx) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            let mut bytes = Vec::new();
+            let read = stdout.take(1_048_577).read_to_end(&mut bytes);
+            let _ = tx.send((read, bytes));
+        });
+        let deadline = Instant::now() + Duration::from_millis(limit);
+        let mut output = None;
+        loop {
+            if output.is_none() {
+                output = rx.try_recv().ok();
+            }
+            if let Some(status) = child.try_wait().map_err(|_| "wait_failed")?
+                && let Some((read, bytes)) = output.take()
+            {
+                if read.is_err() || bytes.len() > 1_048_576 {
+                    return Err("invalid_size");
+                }
+                if !status.success() && bytes.is_empty() {
+                    return Err(if self.tool == "sleepi" && !config_exists() {
+                        "missing_config"
+                    } else if status.code() == Some(2) {
+                        "invalid_config_or_unsupported"
+                    } else {
+                        "unavailable"
+                    });
+                }
+                return serde_json::from_slice(&bytes).map_err(|_| "invalid_response");
+            }
+            if Instant::now() >= deadline {
+                #[cfg(unix)]
+                unsafe {
+                    // Child owns a new process group, including outstanding SSH probes.
+                    libc::kill(-(child.id() as i32), libc::SIGKILL);
+                }
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("timeout");
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+fn config_exists() -> bool {
+    env::var_os("HOME").is_some_and(|p| PathBuf::from(p).join(".sleepi/config.json").is_file())
+}
+
+fn routes(tool: &str, a: &[&str]) -> Result<Vec<Probe>, u8> {
+    let one = |name, args: &[&str]| Ok(vec![Probe::new(name, args)]);
+    match (tool, a) {
+        ("ndu", []) => Ok(vec![
+            Probe::new("ops-mon", &["--sample-all"]),
+            Probe::new("ops-man", &["status", "--json"]),
+            Probe::new("rcop", &["snapshot", "--json"]),
+            Probe::new("sleepi", &["status"]),
+            Probe::new("meshd", &["status", "--json"]),
+            Probe::new("ndu", &["doctor", "--json"]),
+        ]),
+        ("ndu", ["build"] | ["build", "--worker", _]) => Ok(vec![]),
+        ("ndu", [op @ ("doctor" | "status")]) => one("ndu", &[op, "--json"]),
+        ("ndx-dev-utils", []) => Ok(vec![]),
+        ("ndu", ["mesh", op @ ("status" | "peers")]) | ("meshd", [op @ ("status" | "peers")]) => {
+            one("meshd", &[op, "--json"])
+        }
+        ("meshd", []) => one("meshd", &["status", "--json"]),
+        ("resource-copd" | "rcop", [] | ["snapshot"]) => one("rcop", &["snapshot", "--json"]),
+        ("rcop", ["services"]) => one("rcop", &["services", "--json"]),
+        ("rcop", ["incidents", "--history"]) => one(
+            "rcop",
+            &["incidents", "--history", "--last", "10", "--json"],
+        ),
+        ("ops-mon", [] | ["--sample"]) => one("ops-mon", &["--sample"]),
+        ("ops-mon", ["--sample-all"]) => one("ops-mon", a),
+        (
+            "ops-mon" | "ndu",
+            ["--sample-all", "--config", path] | ["--config", path, "--sample-all"],
+        ) if !path.starts_with('-') => one("ops-mon", &["--sample-all", "--config", path]),
+        ("ops-man", []) => one("ops-man", &["status", "--json"]),
+        (
+            "ops-man",
+            [
+                op @ ("status" | "services" | "resources" | "workloads" | "events" | "doctor"
+                | "capabilities"),
+            ],
+        ) => one("ops-man", &[op, "--json"]),
+        ("ops-man", [op @ ("status" | "services" | "doctor"), "--host", host])
+            if !host.starts_with('-') =>
+        {
+            one("ops-man", &[op, "--host", host, "--json"])
+        }
+        ("sleepi", [] | ["status"]) => one("sleepi", &["status"]),
+        ("sleepi", ["summary"]) => one("sleepi", a),
+        ("sleepi", ["--config", path, "status"]) if !path.starts_with('-') => one("sleepi", a),
+        _ if a
+            .iter()
+            .any(|x| matches!(*x, "--json" | "--quiet" | "-q" | "--help" | "-h")) =>
+        {
+            Err(2)
+        }
+        _ => Err(77),
+    }
+}
+
+fn run(tool: &str, version: &str, mut a: Vec<&str>) -> (Value, u8) {
+    let mut result = json!({"schema_version":1,"tool":tool,"tool_version":version,"collected_at":now(),"status":"error","freshness":"unknown","capabilities":{"passive":true},"facts":{},"anomalies":[],"coverage_gaps":[],"next_actions":[]});
+    let mut limit = None;
+    if let Some(i) = a.iter().position(|s| *s == "--probe-timeout-ms") {
+        let Some(ms) = a
+            .get(i + 1)
+            .and_then(|s| s.parse::<u64>().ok())
+            .filter(|ms| (1..=30000).contains(ms))
+        else {
+            result["error"] = json!("invalid_timeout");
+            return (result, 2);
+        };
+        limit = Some(ms);
+        a.drain(i..i + 2);
+    }
+    let mut probes = match routes(tool, &a) {
+        Ok(p) => p,
+        Err(code) => {
+            result["error"] = json!(if code == 77 {
+                "agent_route_refused"
+            } else {
+                "invalid_usage"
+            });
+            return (result, code);
+        }
+    };
+    if probes.iter().any(|p| p.tool == "ops-mon") {
+        probes.push(Probe::new("ops-mon", &["--local-groups-json"]));
+    }
+    let local = limit.unwrap_or(3000);
+    let remote = limit.unwrap_or(5000);
+    result["probe_timeout_ms"] = json!({"local":local,"ssh":remote});
+    let mut gaps = vec![];
+    let mut facts = json!({});
+    let mut actions = vec![];
+    let mut anomalies = vec![];
+    if tool == "ndx-dev-utils" {
+        for name in ["ops-mon", "ops-man", "rcop", "sleepi", "meshd"] {
+            let present = binary(name).is_absolute();
+            facts[name] = json!({"bundled":present});
+            if !present {
+                gaps.push(json!({"source":name,"reason":"missing_sibling"}))
+            }
+        }
+    }
+    if tool == "ndu" && (a.is_empty() || a.first() == Some(&"build")) {
+        let worker = a
+            .get(2)
+            .map(|s| s.to_string())
+            .or_else(|| env::var("NDU_BUILD_WORKER").ok());
+        let configured = worker.as_ref().is_some_and(|s| {
+            s.as_bytes()
+                .first()
+                .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+        });
+        let client = env::var_os("PATH")
+            .is_some_and(|p| env::split_paths(&p).any(|p| p.join("ndu-build-ssh").is_file()));
+        facts["build"] = json!({"configured":configured,"client_present":client,"ready":null});
+        if configured || !a.is_empty() {
+            gaps.push(json!({"source":"build","reason":if !configured{"worker_unconfigured"}else if !client{"missing_client"}else{"readiness_unsupported"}}))
+        }
+    }
+    let jobs: Vec<_> = probes
+        .into_iter()
+        .map(|p| {
+            thread::spawn(move || {
+                let timeout = if p.args.iter().any(|s| s == "--host" || s == "--sample-all") {
+                    remote
+                } else {
+                    local
+                };
+                (
+                    if p.args[0] == "--local-groups-json" {
+                        "local_groups"
+                    } else {
+                        p.tool
+                    },
+                    p.read(timeout),
+                )
+            })
+        })
+        .collect();
+    for job in jobs {
+        let (source, data) = job.join().unwrap_or(("probe", Err("worker_failed")));
+        match data {
+            Err(reason) => gaps.push(json!({"source":source,"reason":reason})),
+            Ok(mut data) => {
+                if source == "local_groups" {
+                    if data.is_null() || data["scan_limited"] == true {
+                        gaps.push(json!({"source":source,"reason":"incomplete_scan"}))
+                    }
+                    facts[source] = data;
+                    continue;
+                }
+                if source == "ndu" {
+                    if let Some(report) = data.as_object_mut() {
+                        report.retain(|key, _| {
+                            matches!(key.as_str(), "healthy" | "mesh" | "problems" | "runtime")
+                        });
+                    }
+                    if let Some(mesh) = data.get_mut("mesh").and_then(Value::as_object_mut) {
+                        mesh.remove("guidance");
+                        if let Some(lan) = mesh.get_mut("lan").and_then(Value::as_object_mut) {
+                            lan.remove("saved");
+                        }
+                    }
+                }
+                if source == "ndu" && data["healthy"] == false {
+                    gaps.push(json!({"source":"installation","reason":"unhealthy"}));
+                }
+                if source == "ops-mon" {
+                    pressure::observe(&mut data, &mut anomalies, &mut gaps);
+                }
+                if source == "sleepi"
+                    && let Some(rows) = data.as_array().or_else(|| data["services"].as_array())
+                {
+                    for row in rows {
+                        if row["freshness"] != "live" {
+                            gaps.push(json!({"source":source,"reason":row["freshness"],"service":row["id"]}))
+                        }
+                    }
+                }
+                if source == "ops-man" {
+                    if let Some(providers) = data["sources"].as_object() {
+                        for (name, p) in providers {
+                            if p["state"] != "fresh" {
+                                gaps.push(json!({"source":name,"reason":p["state"]}))
+                            }
+                        }
+                    }
+                    if let Some(body) = data.get_mut("data").and_then(Value::as_object_mut) {
+                        if let Some(events) = body.get_mut("events").and_then(Value::as_array_mut) {
+                            events.retain(|event| event["kind"] != "session");
+                        }
+                        for v in body.values_mut().filter_map(Value::as_array_mut) {
+                            v.truncate(10)
+                        }
+                    }
+                }
+                if data["availability"] == "offline"
+                    || data["outcome"] == "unavailable"
+                    || matches!(data["freshness"].as_str(), Some("stale" | "expired"))
+                {
+                    gaps.push(json!({"source":source,"reason":if data["availability"]=="offline"||data["outcome"]=="unavailable"{"unavailable"}else{"stale"}}));
+                }
+                let next: &[&str] = match source {
+                    "ndu" => &["ndu", "doctor", "--json"],
+                    "ops-mon" => &["ops-mon", "--sample-all"],
+                    "ops-man" => &["ops-man", "doctor", "--json"],
+                    "rcop" => &["rcop", "snapshot", "--json"],
+                    "sleepi" => &["sleepi", "status"],
+                    _ => &["meshd", "peers", "--json"],
+                };
+                let scoped = if a.contains(&"--host") || a.contains(&"--config") {
+                    let mut command = vec![source];
+                    command.extend(&a);
+                    command.push("--agent");
+                    command
+                } else if source == "ops-mon" && !a.contains(&"--sample-all") && tool == "ops-mon" {
+                    vec!["ops-mon", "--sample"]
+                } else {
+                    next.to_vec()
+                };
+                let next = scoped;
+                if !data.is_null() {
+                    actions.push(json!({"id":source,"argv":next,"purpose":"verify","requires":[source],"risk":"read_only","mutates":false}));
+                }
+                facts[source] = data;
+            }
+        }
+    }
+    if facts["rcop"]["freshness"] == "fresh"
+        && let Some(verdict) = facts["rcop"]["admission"]["decision"].as_str()
+        && matches!(verdict, "allow_constrained" | "deny")
+    {
+        anomalies.push(json!({"source":"rcop","host":"local","decision":verdict,"reasons":facts["rcop"]["admission"]["reasons"],"retry_ms":facts["rcop"]["admission"]["retry_ms"]}));
+    }
+    if anomalies
+        .iter()
+        .any(|v| v["source"] == "local" || v["source"] == "rcop")
+    {
+        if facts.get("ops-man").is_some() && !a.contains(&"--host") {
+            actions.insert(0,json!({"id":"events","argv":["ops-man","events","--json"],"purpose":"inspect_incidents","risk":"read_only","requires":["ops-man"],"mutates":false}));
+        }
+        if facts["local_groups"]["groups"]
+            .as_array()
+            .is_some_and(|rows| {
+                rows.iter().any(|row| {
+                    matches!(
+                        row["largest_process"].as_str(),
+                        Some("cargo" | "rustc" | "rust-lld" | "ld.lld")
+                    )
+                })
+            })
+            && std::path::Path::new("Cargo.toml").is_file()
+            && facts["rcop"]["freshness"] == "fresh"
+            && matches!(
+                facts["rcop"]["admission"]["decision"].as_str(),
+                Some("allow" | "allow_constrained")
+            )
+        {
+            actions.push(json!({"id":"reduce_jobs","argv":["cargo","test","--jobs","1"],"purpose":"limit_next_authorized_test","risk":"runs_code","requires":["trusted_checkout","admission","operator_approval"],"mutates":true}));
+        }
+    }
+    if facts.get("local_groups").is_some() && facts.get("ops-mon").is_none() {
+        facts.as_object_mut().unwrap().remove("local_groups");
+    }
+    if facts["build"]["configured"] == true
+        && facts["build"]["client_present"] == true
+        && a.is_empty()
+    {
+        let index = actions
+            .iter()
+            .position(|v| v["mutates"] == true)
+            .unwrap_or(actions.len());
+        actions.insert(index,json!({"id":"worker","argv":["ndu","build","--agent"],"purpose":"verify_client_only","risk":"read_only","requires":["ndu-build-ssh"],"mutates":false}));
+    }
+    result["capabilities"]["observed_sources"] =
+        json!(facts.as_object().unwrap().keys().collect::<Vec<_>>());
+    let code = if facts
+        .as_object()
+        .is_none_or(|f| f.keys().all(|k| k == "local_groups"))
+        || (facts["ops-man"]["outcome"] == "unavailable"
+            && facts.as_object().is_some_and(|f| f.len() == 1))
+        || (facts["rcop"]["availability"] == "offline"
+            && facts.as_object().is_some_and(|f| f.len() == 1))
+    {
+        4
+    } else if gaps.is_empty() {
+        0
+    } else {
+        3
+    };
+    result["status"] = json!(match code {
+        0 => "complete",
+        3 => "partial",
+        _ => "unavailable",
+    });
+    result["collected_at"] = json!(now());
+    result["freshness"] = json!(if gaps.iter().any(|g| g["reason"] == "stale") {
+        "stale"
+    } else if code == 0 {
+        "current"
+    } else {
+        "unknown"
+    });
+    result["facts"] = facts;
+    result["coverage_gaps"] = json!(gaps);
+    result["anomalies"] = json!(anomalies);
+    result["next_actions"] = json!(actions);
+    (result, code)
+}
+
+pub fn dispatch(tool: &str, version: &str) {
+    let args: Vec<_> = env::args_os().skip(1).take_while(|s| s != "--").collect();
+    if !args.iter().any(|s| s == "--agent") {
+        return;
+    }
+    let (value, code) = run(
+        tool,
+        version,
+        args.iter()
+            .filter(|s| *s != "--agent" && *s != "--no-hints")
+            .map(|s| s.to_str().unwrap_or("invalid"))
+            .collect(),
+    );
+    let _ = writeln!(std::io::stdout().lock(), "{value}");
+    std::process::exit(code.into())
+}
+
+pub fn finish(tool: &str, code: ExitCode) -> ExitCode {
+    let argv: Vec<_> = env::args_os().skip(1).collect();
+    let has = |flag: &str| argv.iter().any(|a| a == flag);
+    let help = has("--help") || has("-h") || has("help");
+    let machine = [
+        "--json",
+        "--sample",
+        "--sample-all",
+        "--quiet",
+        "-q",
+        "--version",
+        "-V",
+        "--check",
+        "--no-hints",
+        "--agent",
+    ]
+    .iter()
+    .any(|s| has(s));
+    if machine
+        || has("lan-scope")
+        || (tool == "sleepi" && (has("wake") || has("cancel")))
+        || has("run") && !help
+        || has("--report-json")
+        || !help && env::var_os("NDU_NO_HINTS").is_some_and(|v| v == "1")
+    {
+        return code;
+    }
+    let (example, config) = match tool {
+        "ops-mon" => (
+            "ops-mon --sample-all",
+            "--config FILE overrides the default NDU hosts.json",
+        ),
+        "ops-man" => (
+            "ops-man doctor --json",
+            "--host selects a configured SSH alias",
+        ),
+        "rcop" | "resource-copd" => ("rcop snapshot --json", "Use the local Resource Cop socket"),
+        "sleepi" => ("sleepi status", "--config overrides ~/.sleepi/config.json"),
+        "meshd" => (
+            "meshd status --json",
+            "Viewer policy respects standalone mode",
+        ),
+        "ndu" if has("build") => ("ndu build --agent", "--worker overrides NDU_BUILD_WORKER"),
+        "ndu" => ("ndu doctor", "--worker overrides NDU_BUILD_WORKER"),
+        _ => (
+            "ndx-dev-utils --list-skills",
+            "Installation uses the current user home",
+        ),
+    };
+    if help {
+        let _ = writeln!(
+            std::io::stdout(),
+            "\nOptions: --agent (passive JSON)  --probe-timeout-ms 1..30000  --no-hints\nConfig & precedence: {config}\nAgent exit codes: 0 complete, 2 usage, 3 partial, 4 unavailable, 77 refused\nExamples: {tool} --agent   |   {example}"
+        );
+    } else if std::io::stdout().is_terminal()
+        && !(argv.is_empty() && matches!(tool, "ops-man" | "ops-mon"))
+        && !has("tui")
+        && !has("build")
+        && !has("dashboard")
+        && !has("--")
+        && !(tool == "sleepi" && (has("status") || has("summary")) && code == ExitCode::SUCCESS)
+    {
+        let next = if tool == "rcop" && has("budget") {
+            if code == ExitCode::SUCCESS {
+                "rcop snapshot --json"
+            } else {
+                "rcop incidents --history --last 10 --json"
+            }
+        } else if tool == "ops-man" && code == ExitCode::SUCCESS {
+            if has("services") {
+                "ops-man events --json"
+            } else {
+                "ops-man services --json"
+            }
+        } else if tool == "meshd" && has("status") && code == ExitCode::SUCCESS {
+            "meshd peers --json"
+        } else if code == ExitCode::SUCCESS {
+            example
+        } else {
+            match tool {
+                "sleepi" if !config_exists() => "sleepi init --guide",
+                "sleepi" => "sleepi --validate-config ~/.sleepi/config.json",
+                "ops-man" => "ops-man doctor --json",
+                "ops-mon" => "ops-mon --help",
+                "rcop" | "resource-copd" => "rcop snapshot --json",
+                "meshd" => "meshd status --json",
+                _ => "ndu doctor",
+            }
+        };
+        let _ = writeln!(
+            std::io::stdout(),
+            "Next: {next}  (suppress with --no-hints)"
+        );
+    }
+    code
+}

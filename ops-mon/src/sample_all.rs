@@ -135,8 +135,21 @@ fn targets(profile: &Profile) -> Vec<Host> {
     hosts
 }
 
+fn agent_deadline() -> Option<Duration> {
+    env::var("NDU_INTERNAL_FLEET_MS")
+        .ok()?
+        .parse::<u64>()
+        .ok()
+        .filter(|ms| *ms <= 30000)
+        .map(Duration::from_millis)
+}
+
 fn measure(profile: &Profile, host: &Host, start: Instant, stop: &AtomicBool) -> Measurement {
-    let deadline = Instant::now() + Duration::from_secs(profile.timeout_seconds);
+    let mut deadline = Instant::now() + Duration::from_secs(profile.timeout_seconds);
+    // Leave time for the parent to receive the partial report, even with queued SSH hosts.
+    if let Some(limit) = agent_deadline() {
+        deadline = deadline.min(start + limit);
+    }
     let poll = || -> io::Result<Sample> {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if stop.load(Ordering::Relaxed) || remaining.is_zero() {
@@ -180,7 +193,10 @@ fn measure(profile: &Profile, host: &Host, start: Instant, stop: &AtomicBool) ->
 }
 
 fn report(profile: &Profile, mut output: impl io::Write) -> Result<u8, String> {
-    let hosts = targets(profile);
+    let mut hosts = targets(profile);
+    if agent_deadline().is_some() {
+        hosts.sort_by_key(|host| host.ssh.is_some());
+    }
     let start = Instant::now();
     let next = AtomicUsize::new(0);
     let stop = std::sync::Arc::new(AtomicBool::new(false));

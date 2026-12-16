@@ -85,6 +85,30 @@ class Console(unittest.TestCase):
             self.assertNotIn("next_actions", json.loads(self.invoke(*cmd).stdout))
         self.assertNotIn(b"Next:", self.invoke("meshd", "status").stdout)
 
+    def test_probe_errors(self):
+        self.stub("ops-man", """echo '{"error":"unsupported"}'
+exit 2""")
+        result = self.agent("ndu")
+        self.assertNotIn("ops-man", result["facts"])
+        self.assertFalse(any(a["argv"][0] == "ops-man" for a in result["next_actions"]))
+        (self.root / "bad.json").write_text("{}")
+        invalid = self.agent("sleepi", "--config", "bad.json", "status", codes=(4,))
+        self.assertEqual(invalid["coverage_gaps"][0]["reason"], "invalid_config")
+        history = self.agent("rcop", "incidents", "--history")
+        self.assertIn("no_recorded_data", str(history["coverage_gaps"]))
+        self.assertIn("active", self.agent("ndu", "status")["facts"]["ndu"])
+        self.agent("rcop", "budget", "--json", codes=(77,))
+        self.agent("ops-mon", "--unknown", codes=(2,))
+
+    def test_partial_timeout(self):
+        self.stub("ssh", "sleep 5")
+        (self.root / "profile").write_text('{"version":1,"hosts":[{"id":"slow","ssh":"slow"}]}')
+        result = self.agent("ops-mon", "--sample-all", "--config", "profile",
+                            "--probe-timeout-ms", "750", codes=(3,))
+        hosts = result["facts"]["ops-mon"]["hosts"]
+        self.assertEqual(hosts[0]["freshness"], "fresh")
+        self.assertEqual(hosts[1]["outcome"], "timeout")
+
     def test_deadline(self):
         self.stub("ops-man", "sleep 10")
         start = time.monotonic()
@@ -96,14 +120,16 @@ class Console(unittest.TestCase):
         self.stub("ops-mon", """if [ "$1" = --local-groups-json ]; then
 echo '{"groups":[{"largest_process":"rustc","pgid":41}]}'
 else
-echo '{"hosts":[{"id":"old","freshness":"stale","sampled_at_unix_ms":1,"sample":{"io_pressure_percent":90}},{"id":"local","source":"local","freshness":"fresh","sampled_at_unix_ms":'$(date +%s%3N)',"sample":{"memory_pressure_percent":32,"io_pressure_percent":0}}]}'
+echo '{"version":1,"hosts":[{"id":"old","freshness":"stale","sampled_at_unix_ms":1,"sample":{"io_pressure_percent":90}},{"id":"local","source":"local","freshness":"fresh","sampled_at_unix_ms":'$(date +%s%3N)',"sample":{"memory_pressure_percent":32,"io_pressure_percent":0}}]}'
 fi""")
         result = self.agent("ndu")
         self.assertTrue(any(a["metric"] == "memory_pressure_percent" for a in result["anomalies"]))
         self.assertFalse(any(a["host"] == "old" for a in result["anomalies"]))
         readings = result["facts"]["ops-mon"]["hosts"]
         self.assertIsNone(readings[0]["sample"])
-        self.assertEqual(readings[1]["sample"]["states"]["io_pressure_percent"], "live_zero")
+        fleet = result["facts"]["ops-mon"]
+        self.assertEqual(readings[1]["sample"][fleet["columns"].index("io_pressure_percent")], 0)
+        self.assertEqual(fleet["states"]["zero"], "live_zero")
         self.assertFalse(result["next_actions"][0]["mutates"])
 
     def terminal(self, cmd, width, height, keys):

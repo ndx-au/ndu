@@ -45,6 +45,61 @@ impl Probe {
             args: args.iter().map(|s| s.to_string()).collect(),
         }
     }
+    fn decode(&self, code: Option<i32>, bytes: &[u8]) -> Result<Value, &'static str> {
+        let accepted = matches!(
+            (self.tool, code),
+            (_, Some(0)) | ("ops-man" | "ops-mon", Some(3 | 4)) | ("ndu", Some(1))
+        );
+        if !accepted {
+            if self.tool == "sleepi" && code == Some(1) {
+                let exists = if self.args[0] == "--config" {
+                    std::path::Path::new(&self.args[1]).exists()
+                } else {
+                    config_exists()
+                };
+                return Err(if exists {
+                    "invalid_config"
+                } else {
+                    "missing_config"
+                });
+            }
+            return Err(match code {
+                Some(2 | 127) => "unsupported_or_invalid_usage",
+                Some(124) => "timeout",
+                _ => "unavailable",
+            });
+        }
+        let data: Value = serde_json::from_slice(bytes).map_err(|_| "invalid_response")?;
+        let valid = match (self.tool, self.args[0].as_str()) {
+            ("ops-man", _) => {
+                data["schema_version"] == 1
+                    && data["sources"].is_object()
+                    && data["outcome"].is_string()
+            }
+            ("ops-mon", "--local-groups-json") => data.is_null() || data["groups"].is_array(),
+            ("ops-mon", "--sample-all") => {
+                data["version"] == 1
+                    && data["hosts"].as_array().is_some_and(|rows| {
+                        !rows.is_empty()
+                            && rows
+                                .iter()
+                                .all(|h| h["id"].is_string() && h["freshness"].is_string())
+                    })
+            }
+            ("ops-mon", _) => data["version"] == 1 && data["age_ms"].is_number(),
+            ("sleepi", "summary") => data["services"].is_array(),
+            ("sleepi", _) => data.is_array(),
+            ("rcop", "snapshot") => data["schema_version"] == 1 && data["availability"].is_string(),
+            ("rcop", _) => data["schema_version"] == 1 && data["status"].is_string(),
+            ("ndu", _) => data["mesh"].is_object(),
+            ("meshd", _) => data["state"].is_string(),
+            _ => false,
+        };
+        if !valid || data.get("error").is_some_and(|v| !v.is_null()) {
+            return Err("invalid_response");
+        }
+        Ok(data)
+    }
     fn read(&self, limit: u64) -> Result<Value, &'static str> {
         // Re-enter the exact executable for suite diagnostics, including a symlink install.
         let mut cmd = if self.tool == "ndu" {
@@ -62,6 +117,12 @@ impl Probe {
         } else {
             Command::new(binary(self.tool))
         };
+        if self.tool == "ops-mon" && self.args[0] == "--sample-all" {
+            cmd.env(
+                "NDU_INTERNAL_FLEET_MS",
+                limit.saturating_sub((limit / 5).min(250)).to_string(),
+            );
+        }
         cmd.args(&self.args)
             .stdin(Stdio::null())
             .stderr(Stdio::null())
@@ -92,16 +153,7 @@ impl Probe {
                 if read.is_err() || bytes.len() > 1_048_576 {
                     return Err("invalid_size");
                 }
-                if !status.success() && bytes.is_empty() {
-                    return Err(if self.tool == "sleepi" && !config_exists() {
-                        "missing_config"
-                    } else if status.code() == Some(2) {
-                        "invalid_config_or_unsupported"
-                    } else {
-                        "unavailable"
-                    });
-                }
-                return serde_json::from_slice(&bytes).map_err(|_| "invalid_response");
+                return self.decode(status.code(), &bytes);
             }
             if Instant::now() >= deadline {
                 #[cfg(unix)]
@@ -167,9 +219,46 @@ fn routes(tool: &str, a: &[&str]) -> Result<Vec<Probe>, u8> {
         ("sleepi", [] | ["status"]) => one("sleepi", &["status"]),
         ("sleepi", ["summary"]) => one("sleepi", a),
         ("sleepi", ["--config", path, "status"]) if !path.starts_with('-') => one("sleepi", a),
-        _ if a
-            .iter()
-            .any(|x| matches!(*x, "--json" | "--quiet" | "-q" | "--help" | "-h")) =>
+        _ if a.iter().any(|s| {
+            matches!(
+                *s,
+                "budget"
+                    | "lease"
+                    | "run"
+                    | "freeze"
+                    | "thaw"
+                    | "wake"
+                    | "cancel"
+                    | "init"
+                    | "enable"
+                    | "disable"
+                    | "stop"
+                    | "install"
+                    | "update"
+                    | "test"
+                    | "release"
+                    | "check"
+                    | "--install-skills"
+                    | "--disable-governor"
+                    | "--rollback"
+                    | "--uninstall"
+                    | "-rm"
+                    | "tui"
+                    | "dashboard"
+                    | "--controls"
+                    | "--confirm"
+            )
+        }) =>
+        {
+            Err(77)
+        }
+        _ if a.iter().any(|s| {
+            s.starts_with('-')
+                && !matches!(
+                    *s,
+                    "--update-skills" | "--remove-skills" | "--standalone" | "--check" | "--mesh"
+                )
+        }) =>
         {
             Err(2)
         }
@@ -273,10 +362,43 @@ fn run(tool: &str, version: &str, mut a: Vec<&str>) -> (Value, u8) {
                     facts[source] = data;
                     continue;
                 }
+                if source == "rcop"
+                    && matches!(
+                        data["status"].as_str(),
+                        Some(
+                            "no_recorded_data"
+                                | "no_previous_boot"
+                                | "unavailable"
+                                | "stale"
+                                | "disabled"
+                        )
+                    )
+                {
+                    gaps.push(json!({"source":"rcop","reason":data["status"]}));
+                }
                 if source == "ndu" {
+                    if matches!(
+                        data["mesh"]["state"].as_str(),
+                        Some("unavailable" | "degraded")
+                    ) {
+                        gaps.push(json!({"source":"mesh","reason":data["mesh"]["state"]}));
+                    }
+                    if data.get("active").is_some_and(Value::is_null) {
+                        gaps.push(json!({"source":"installation","reason":"missing_active"}));
+                    }
                     if let Some(report) = data.as_object_mut() {
                         report.retain(|key, _| {
-                            matches!(key.as_str(), "healthy" | "mesh" | "problems" | "runtime")
+                            matches!(
+                                key.as_str(),
+                                "healthy"
+                                    | "mesh"
+                                    | "problems"
+                                    | "runtime"
+                                    | "active"
+                                    | "previous"
+                                    | "active_error"
+                                    | "previous_error"
+                            )
                         });
                     }
                     if let Some(mesh) = data.get_mut("mesh").and_then(Value::as_object_mut) {
@@ -291,6 +413,7 @@ fn run(tool: &str, version: &str, mut a: Vec<&str>) -> (Value, u8) {
                 }
                 if source == "ops-mon" {
                     pressure::observe(&mut data, &mut anomalies, &mut gaps);
+                    pressure::compact(&mut data, &mut gaps);
                 }
                 if source == "sleepi"
                     && let Some(rows) = data.as_array().or_else(|| data["services"].as_array())
@@ -418,7 +541,9 @@ fn run(tool: &str, version: &str, mut a: Vec<&str>) -> (Value, u8) {
         _ => "unavailable",
     });
     result["collected_at"] = json!(now());
-    result["freshness"] = json!(if gaps.iter().any(|g| g["reason"] == "stale") {
+    result["freshness"] = json!(if a.contains(&"--history") {
+        "historical"
+    } else if gaps.iter().any(|g| g["reason"] == "stale") {
         "stale"
     } else if code == 0 {
         "current"

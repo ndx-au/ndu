@@ -102,6 +102,64 @@ fn sample(
     value["states"] = states;
 }
 
+/// Share the metric names across hosts. A fresh zero retains its exact value.
+/// Failed and stale hosts remain addressable, with no current sample.
+pub(super) fn compact(data: &mut Value, gaps: &mut Vec<Value>) {
+    let Some(hosts) = data.get_mut("hosts").and_then(Value::as_array_mut) else {
+        return;
+    };
+    const COLUMNS: [&str; 12] = [
+        "cpu_percent",
+        "load_1m",
+        "cpu_pressure_percent",
+        "memory_pressure_percent",
+        "io_pressure_percent",
+        "thermal_zone_max_c",
+        "memory_available_bytes",
+        "memory_total_bytes",
+        "swap_used_bytes",
+        "swap_total_bytes",
+        "network_rx_bytes_per_sec",
+        "network_tx_bytes_per_sec",
+    ];
+    let mut missing = std::collections::BTreeMap::<String, Vec<Value>>::new();
+    gaps.retain(|gap| {
+        if gap["source"] == "ops-mon"
+            && gap["reason"] == "unavailable"
+            && let Some(metric) = gap["metric"].as_str()
+        {
+            missing
+                .entry(metric.into())
+                .or_default()
+                .push(gap["host"].clone());
+            return false;
+        }
+        true
+    });
+    for (metric, hosts) in missing {
+        gaps.push(json!({"source":"ops-mon","metric":metric,"hosts":hosts,"reason":"unavailable"}))
+    }
+    for host in hosts {
+        if host["sample"].is_object() {
+            let values = COLUMNS.map(|key| host["sample"][key].clone());
+            host["sample"] = json!(values);
+        }
+        if let Some(fields) = host.as_object_mut() {
+            if fields.get("label") == fields.get("id") {
+                fields.remove("label");
+            }
+            if fields.get("ssh_alias") == fields.get("id") {
+                fields.remove("ssh_alias");
+            }
+            if fields.get("outcome").is_some_and(|v| v == "ok") {
+                fields.remove("outcome");
+            }
+        }
+    }
+    data["columns"] = json!(COLUMNS);
+    data["states"] = json!({"zero":"live_zero","null":"unavailable"});
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

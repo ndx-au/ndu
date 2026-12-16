@@ -9,6 +9,8 @@ description: Observe a local host and configured fleet, compare host health, mon
 
 Check installed help for `--agent` and establish scope before collecting. Prefer `ndu --agent` when supported. Use this single call for the default fleet and local providers. For a custom profile use ops-mon --sample-all --config FILE --agent. For local requests use ops-mon --agent, then only relevant local providers. Never issue an unrestricted fleet read for a subset. Treat process group RSS and simultaneous PSI as overlap, not proof of cause.
 
+For fleet responses, pair each host's sample values with the ordered `facts["ops-mon"].columns` names. A null sample has no current evidence. Keep numeric zeroes. Scope local groups and provider reports to this machine even when a remote host is named local. If a remote is under pressure, check its approved SSH alias with a scoped Ops Man read before recommending action.
+
 Use the existing read-only routes below on older releases. A failed probe is evidence, not a reason to retry blindly. Default deadlines are 3 seconds locally and 5 seconds for SSH. Explain any longer wait before using `--probe-timeout-ms`. Read partial results (3) and unavailable results (4) for gaps. Stop on refusal (77).
 
 Report current facts with source and age, observed zeroes, gaps, then the most useful scoped verification command. Exclude stale facts from current health. Check the argument list and capability before suggesting a next action. Never execute a mutating suggestion without explicit authorization.

@@ -3,6 +3,8 @@
 use std::fs;
 use std::process::Command;
 
+use rcop_core::{Config, PlatformBackend, ProfileName};
+use rcop_linux::LinuxBackend;
 use serde_json::Value;
 
 fn rcop_bin() -> &'static str {
@@ -122,7 +124,17 @@ fn gate_3_rcop_audit_detects_os_cargo_docker_drift_and_applies_idempotent_fix() 
     let new_cargo: toml::Table =
         toml::from_str(&fs::read_to_string(&cargo_cfg).unwrap()).expect("valid TOML");
     assert!(new_cargo.get("alias").is_some());
-    assert!(new_cargo["build"]["jobs"].as_integer().unwrap() >= 2);
+    // Audit resolves this recommendation from the runner's hardware even
+    // when the other audit inputs are fixture roots. A one-job cap can be valid.
+    let hardware = LinuxBackend::new().host_hardware().unwrap();
+    let expected_jobs = Config::from_profile(ProfileName::Balanced, hardware)
+        .unwrap()
+        .cargo
+        .jobs;
+    assert_eq!(
+        new_cargo["build"]["jobs"].as_integer().unwrap(),
+        i64::try_from(expected_jobs).unwrap()
+    );
 
     // Verify Docker daemon.json is valid JSON with cgroup-parent.
     let new_docker: Value =

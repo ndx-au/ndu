@@ -1,0 +1,108 @@
+"""Synthetic control data for the offline reviewer, never physical evidence."""
+import copy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+import qualify_alpha7 as q
+
+
+def control():
+    doc = q.template()
+    doc["source"] = "physical"  # Exercise validation of the declared physical format only.
+    doc["limits"] = {"age_ms": 5000, "cpu_points": 1, "memory_bytes": 1024}
+    assets = {f"{name}-{target}": "a" * 64 for target in q.HOSTS for name in q.NAMES}
+    for label, target in zip("ABCD", q.HOSTS):
+        person = dict.fromkeys(doc["participants"][label], True)
+        person.update(target=target, digests={k: "a" * 64 for k in q.NAMES})
+        doc["participants"][label] = person
+    for transport in q.TRANSPORTS:
+        cycles = []
+        for index in range(1, 11):
+            paths = {}
+            for pair in q.PAIRS:
+                samples = [dict(age_ms=10, sequence=i, cpu=i, reference_cpu=i,
+                                memory_bytes=12000+i, reference_memory_bytes=12000+i)
+                           for i in range(2)]
+                paths[pair] = dict(transport=transport, observed_at_ms=index * 10000,
+                                   discovery_ms=0, connected_ms=12, first_ms=24,
+                                   payload_bytes=50, interface_bytes=120, samples=samples)
+            cycles.append(dict(cycle=index, controls=dict.fromkeys(q.CONTROLS, True), paths=paths))
+        doc["runs"][transport] = cycles
+    return doc, assets
+
+
+class Gate(unittest.TestCase):
+    def setUp(self):
+        self.doc, self.assets = control()
+
+    def test_complete_matrix(self):
+        report = q.review(self.doc, self.assets)
+        self.assertEqual(report["status"], "ready_for_review")
+        self.assertEqual(len(q.PAIRS), 12)
+        self.assertEqual(report["transports"]["lan"]["streak"], 10)
+        self.assertEqual(report["transports"]["tailnet"]["streak"], 10)
+
+    def test_failed_cycle_requires_ten_more(self):
+        cycles = self.doc["runs"]["lan"]
+        cycles[0]["paths"]["A>B"] = {"failure": "connect_timeout"}
+        result = q.review(self.doc, self.assets)
+        self.assertEqual(result["status"], "hold")
+        self.assertEqual(result["transports"]["lan"]["streak"], 9)
+        self.assertEqual(result["transports"]["tailnet"]["streak"], 10)
+        recovery = copy.deepcopy(cycles[-1])
+        recovery["cycle"] = 11
+        for path in recovery["paths"].values():
+            path["observed_at_ms"] += 10000
+        cycles.append(recovery)
+        self.assertEqual(q.review(self.doc, self.assets)["status"], "ready_for_review")
+        cycles[0]["controls"]["policy_restored"] = False
+        self.assertEqual(q.review(self.doc, self.assets)["status"], "hold")
+
+    def test_negative_controls(self):
+        for mutate in [
+            lambda d: d.update(source="simulated"),
+            lambda d: d.update(revision="old"),
+            lambda d: d["participants"]["A"].update(physical=False),
+            lambda d: d["participants"]["B"].update(lan_identity=False),
+            lambda d: d["participants"]["C"]["digests"].pop("rcop"),
+            lambda d: d["participants"]["D"].update(approved=False),
+            lambda d: d["runs"].pop("lan"),
+            lambda d: d["runs"]["tailnet"][-1]["controls"].pop("standalone_silent"),
+            lambda d: d["runs"]["tailnet"][-1]["paths"].pop("B>A"),
+        ]:
+            trial = copy.deepcopy(self.doc)
+            mutate(trial)
+            self.assertEqual(q.review(trial, self.assets)["status"], "hold")
+
+    def test_bad_readings(self):
+        for mutate in [
+            lambda p: p.update(observed_at_ms=90000),
+            lambda p: p.update(transport="lan"),
+            lambda p: p.update(interface_bytes=0),
+            lambda p: p["samples"][1].update(cpu=0),
+            lambda p: p.update(failure="read_timeout"),
+            lambda p: p["samples"][1].update(sequence=0),
+            lambda p: p["samples"][0].update(cpu=None),
+            lambda p: p["samples"][0].update(reference_cpu=False),
+            lambda p: p["samples"][0].update(age_ms=5000),
+            lambda p: p["samples"][1].update(reference_memory_bytes=0),
+            lambda p: p["samples"][1].update(reference_cpu=95),
+        ]:
+            trial = copy.deepcopy(self.doc)
+            mutate(trial["runs"]["tailnet"][-1]["paths"]["C>D"])
+            self.assertEqual(q.review(trial, self.assets)["status"], "hold")
+
+    def test_duplicate_or_tampered_input(self):
+        with self.assertRaises(ValueError):
+            json.loads('{"A>B":1,"A>B":2}', object_pairs_hook=q.unique)
+        with tempfile.TemporaryDirectory() as directory:
+            bad = Path(directory) / "marker"
+            bad.write_text("{}")
+            with self.assertRaises(ValueError):
+                q.inventory(bad)
+
+
+if __name__ == "__main__":
+    unittest.main()

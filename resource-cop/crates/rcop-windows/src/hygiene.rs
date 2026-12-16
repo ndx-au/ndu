@@ -35,10 +35,10 @@ pub fn default_windows_allowlist_roots(
             CacheCategory::UserCache,
         ),
     ];
-    if let Ok(temp) = std::env::var("TEMP") {
-        if !temp.is_empty() {
-            roots.push(AllowlistRoot::cache_root(temp, CacheCategory::Tmp));
-        }
+    if let Ok(temp) = std::env::var("TEMP")
+        && !temp.is_empty()
+    {
+        roots.push(AllowlistRoot::cache_root(temp, CacheCategory::Tmp));
     }
     if let Some(ws) = workspace_root {
         roots.push(AllowlistRoot::dev_root(ws));
@@ -149,15 +149,15 @@ pub fn probe_windows_file_handles(path: &Path) -> Result<Vec<OpenFdHolder>, Safe
 
 #[cfg(not(target_os = "windows"))]
 pub fn probe_windows_file_handles(path: &Path) -> Result<Vec<OpenFdHolder>, SafetyGateError> {
-    if let Ok(meta) = fs::symlink_metadata(path) {
-        if meta.file_type().is_symlink() {
-            return Err(SafetyGateError::SymlinkEscape {
-                path: path.display().to_string(),
-                target: fs::read_link(path)
-                    .map(|p| p.display().to_string())
-                    .unwrap_or_else(|_| "symlink".to_string()),
-            });
-        }
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && meta.file_type().is_symlink()
+    {
+        return Err(SafetyGateError::SymlinkEscape {
+            path: path.display().to_string(),
+            target: fs::read_link(path)
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|_| "symlink".to_string()),
+        });
     }
     Ok(Vec::new())
 }

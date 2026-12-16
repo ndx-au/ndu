@@ -246,16 +246,16 @@ impl Observer {
         let Some(data) = &self.data else {
             return json!({"schema_version": 1, "status": "disabled", "services": []});
         };
-        if let Ok(state) = data.lock() {
-            if let Some((sampled, value)) = &state.latest {
-                let mut doc = value.clone();
-                let age_ms = sampled.elapsed().as_millis() as u64;
-                doc["age_ms"] = json!(age_ms);
-                if age_ms > MAX_GAP_MS {
-                    doc["status"] = json!("stale");
-                }
-                return doc;
+        if let Ok(state) = data.lock()
+            && let Some((sampled, value)) = &state.latest
+        {
+            let mut doc = value.clone();
+            let age_ms = sampled.elapsed().as_millis() as u64;
+            doc["age_ms"] = json!(age_ms);
+            if age_ms > MAX_GAP_MS {
+                doc["status"] = json!("stale");
             }
+            return doc;
         }
         let status = if self.worker.is_some() {
             "startup"

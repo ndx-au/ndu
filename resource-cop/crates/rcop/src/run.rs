@@ -200,19 +200,18 @@ pub fn execute_run(args: RunArgs) -> ExitCode {
 
     // Query live daemon if available for profile-tuned limits, without requiring it unless --wait-lease.
     let sock_opt = resolve_socket(args.socket.clone()).ok();
-    if let Some(ref sock) = sock_opt {
-        if let Ok(status) = send_rpc::<StatusResult>(sock, RpcMethod::Status) {
-            let cfg = rcop_core::Config::from_profile(status.active_profile, status.hardware)
-                .unwrap_or_else(|_| {
-                    rcop_core::Config::from_profile(rcop_core::ProfileName::Balanced, hw)
-                        .expect("balanced profile")
-                });
-            recommended_jobs = cfg.cargo.jobs.max(1);
-            default_mem_max_bytes = cfg.builds.memory_high_bytes.max(256 * 1024 * 1024);
-            default_cpu_pct =
-                ((hw.cpu_cores as u32) * (cfg.builds.cpu_quota_percent as u32)).max(100);
-            io_weight = cfg.builds.io_weight.clamp(1, 10000);
-        }
+    if let Some(ref sock) = sock_opt
+        && let Ok(status) = send_rpc::<StatusResult>(sock, RpcMethod::Status)
+    {
+        let cfg = rcop_core::Config::from_profile(status.active_profile, status.hardware)
+            .unwrap_or_else(|_| {
+                rcop_core::Config::from_profile(rcop_core::ProfileName::Balanced, hw)
+                    .expect("balanced profile")
+            });
+        recommended_jobs = cfg.cargo.jobs.max(1);
+        default_mem_max_bytes = cfg.builds.memory_high_bytes.max(256 * 1024 * 1024);
+        default_cpu_pct = ((hw.cpu_cores as u32) * (cfg.builds.cpu_quota_percent as u32)).max(100);
+        io_weight = cfg.builds.io_weight.clamp(1, 10000);
     }
 
     let memory_max_bytes = ram_override.unwrap_or(default_mem_max_bytes);
@@ -372,10 +371,10 @@ pub fn execute_run(args: RunArgs) -> ExitCode {
     let duration_ms = started.elapsed().as_millis() as u64;
 
     #[cfg(target_os = "linux")]
-    if let Some(scratch) = scratch {
-        if let Err(err) = scratch.complete() {
-            eprintln!("warning: could not mark scratch complete: {err}");
-        }
+    if let Some(scratch) = scratch
+        && let Err(err) = scratch.complete()
+    {
+        eprintln!("warning: could not mark scratch complete: {err}");
     }
     drop(held_lease);
 

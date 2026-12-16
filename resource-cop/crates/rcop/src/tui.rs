@@ -282,12 +282,11 @@ fn run_event_loop<B: Backend>(
         terminal.draw(|frame| draw_tui(frame, &mut state))?;
 
         let timeout = poll_interval.saturating_sub(last_refresh.elapsed());
-        if event::poll(timeout)? {
-            if let Event::Key(key) = event::read()? {
-                if handle_key_event(&mut state, key, socket_path) {
-                    return Ok(());
-                }
-            }
+        if event::poll(timeout)?
+            && let Event::Key(key) = event::read()?
+            && handle_key_event(&mut state, key, socket_path)
+        {
+            return Ok(());
         }
 
         if last_refresh.elapsed() >= poll_interval {

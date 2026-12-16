@@ -80,21 +80,18 @@ fn run(args: &[std::ffi::OsString]) -> io::Result<()> {
                 .next()
                 .and_then(|value| value.to_str())
                 .and_then(|value| value.split_once('='))
+                && !name.is_empty()
+                && !options
+                    .network
+                    .iter()
+                    .any(|selection| selection.name == name)
+                && let Ok(address) = address.parse()
             {
-                if !name.is_empty()
-                    && !options
-                        .network
-                        .iter()
-                        .any(|selection| selection.name == name)
-                {
-                    if let Ok(address) = address.parse() {
-                        options.network.push(network::Selection {
-                            name: name.into(),
-                            address,
-                        });
-                        continue;
-                    }
-                }
+                options.network.push(network::Selection {
+                    name: name.into(),
+                    address,
+                });
+                continue;
             }
         } else if flag == "--resource-cop-ingress" && options.resource_cop_ingress.is_none() {
             if let Some(value) = args.next() {
@@ -106,16 +103,15 @@ fn run(args: &[std::ffi::OsString]) -> io::Result<()> {
             if options.fixtures.is_some() {
                 continue;
             }
-        } else if flag == "--fixture-interval-ms" {
-            if let Some(delay) = args
+        } else if flag == "--fixture-interval-ms"
+            && let Some(delay) = args
                 .next()
                 .and_then(|value| value.to_str())
                 .and_then(|value| value.parse::<u64>().ok())
                 .filter(|millis| (20..=5_000).contains(millis))
-            {
-                options.interval = Duration::from_millis(delay);
-                continue;
-            }
+        {
+            options.interval = Duration::from_millis(delay);
+            continue;
         }
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,

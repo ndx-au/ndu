@@ -79,10 +79,10 @@ pub fn execute_install_system(dry_run: bool, root: Option<PathBuf>, json: bool) 
         let dest = root_dir.join(item.rel_path);
         let mut applied = false;
         if !dry_run {
-            if let Some(parent) = dest.parent() {
-                if let Err(e) = fs::create_dir_all(parent) {
-                    return report_io_err(&format!("mkdir {}: {e}", parent.display()), json);
-                }
+            if let Some(parent) = dest.parent()
+                && let Err(e) = fs::create_dir_all(parent)
+            {
+                return report_io_err(&format!("mkdir {}: {e}", parent.display()), json);
             }
             if let Err(e) = fs::write(&dest, item.content) {
                 return report_io_err(&format!("write {}: {e}", dest.display()), json);

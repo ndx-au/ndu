@@ -125,10 +125,10 @@ pub fn execute_audit(args: AuditArgs) -> ExitCode {
                 "  [{tag:<8}] {}: {} (current: {} | recommended: {})",
                 f.id, f.message, f.current_value, f.recommended_value
             );
-            if let Some(ref rem) = f.remediation {
-                if !rem.diff.is_empty() {
-                    println!("{}", rem.diff);
-                }
+            if let Some(ref rem) = f.remediation
+                && !rem.diff.is_empty()
+            {
+                println!("{}", rem.diff);
             }
         }
     }

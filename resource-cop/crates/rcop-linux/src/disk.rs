@@ -157,15 +157,15 @@ pub fn scan_disk(opts: &DiskScanOptions) -> DiskScanReport {
                 continue;
             }
             // Skip systemd private sockets/dirs in /tmp.
-            if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
-                if name.starts_with("systemd-private-") || name.starts_with(".X11-unix") {
-                    continue;
-                }
+            if let Some(name) = path.file_name().and_then(|s| s.to_str())
+                && (name.starts_with("systemd-private-") || name.starts_with(".X11-unix"))
+            {
+                continue;
             }
-            if let Some(item) = inspect_candidate(&path, *category, now_secs, &opts.proc_root) {
-                if item.age_seconds >= opts.min_age_secs {
-                    items.push(item);
-                }
+            if let Some(item) = inspect_candidate(&path, *category, now_secs, &opts.proc_root)
+                && item.age_seconds >= opts.min_age_secs
+            {
+                items.push(item);
             }
         }
     }
@@ -243,12 +243,11 @@ fn scan_dev_root(
             continue;
         }
         if DEV_ARTIFACT_DIR_NAMES.contains(&name) {
-            if let Some(cat) = CacheCategory::from_dev_dir_name(name) {
-                if let Some(item) = inspect_candidate(&path, cat, now_secs, proc_root) {
-                    if item.age_seconds >= min_age_secs {
-                        out.push(item);
-                    }
-                }
+            if let Some(cat) = CacheCategory::from_dev_dir_name(name)
+                && let Some(item) = inspect_candidate(&path, cat, now_secs, proc_root)
+                && item.age_seconds >= min_age_secs
+            {
+                out.push(item);
             }
             // Do not descend into matched artifact directory.
             continue;

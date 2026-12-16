@@ -51,26 +51,26 @@ impl Default for JobObjectConfig {
 impl JobObjectConfig {
     /// Validates Job Object parameters before calling Win32 APIs.
     pub fn validate(&self) -> Result<(), JobObjectError> {
-        if let Some(mem) = self.job_memory_limit_bytes {
-            if mem == 0 {
-                return Err(JobObjectError::InvalidConfig(
-                    "job_memory_limit_bytes must be > 0".to_string(),
-                ));
-            }
+        if let Some(mem) = self.job_memory_limit_bytes
+            && mem == 0
+        {
+            return Err(JobObjectError::InvalidConfig(
+                "job_memory_limit_bytes must be > 0".to_string(),
+            ));
         }
-        if let Some(pmem) = self.process_memory_limit_bytes {
-            if pmem == 0 {
-                return Err(JobObjectError::InvalidConfig(
-                    "process_memory_limit_bytes must be > 0".to_string(),
-                ));
-            }
+        if let Some(pmem) = self.process_memory_limit_bytes
+            && pmem == 0
+        {
+            return Err(JobObjectError::InvalidConfig(
+                "process_memory_limit_bytes must be > 0".to_string(),
+            ));
         }
-        if let Some(pct) = self.cpu_rate_pct {
-            if !(1..=100).contains(&pct) {
-                return Err(JobObjectError::InvalidConfig(format!(
-                    "cpu_rate_pct must be between 1 and 100, got {pct}"
-                )));
-            }
+        if let Some(pct) = self.cpu_rate_pct
+            && !(1..=100).contains(&pct)
+        {
+            return Err(JobObjectError::InvalidConfig(format!(
+                "cpu_rate_pct must be between 1 and 100, got {pct}"
+            )));
         }
         Ok(())
     }

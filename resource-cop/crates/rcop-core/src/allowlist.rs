@@ -111,10 +111,11 @@ impl ProtectedAllowlist {
         }
 
         if !cgroup_path.is_empty() {
-            if let Some(ref focused_cg) = self.focused_cgroup {
-                if !focused_cg.is_empty() && cgroup_path == focused_cg {
-                    return Some("active focused terminal/window cgroup is protected".to_string());
-                }
+            if let Some(ref focused_cg) = self.focused_cgroup
+                && !focused_cg.is_empty()
+                && cgroup_path == focused_cg
+            {
+                return Some("active focused terminal/window cgroup is protected".to_string());
             }
             if cgroup_path == "/init.scope"
                 || cgroup_path.contains("/system.slice/dbus")

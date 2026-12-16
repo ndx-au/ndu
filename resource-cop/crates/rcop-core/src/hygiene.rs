@@ -209,14 +209,15 @@ fn is_strict_descendant_of_cache_root(
             if norm_path != root.path && norm_path.starts_with(&root.path) {
                 return Some(cat);
             }
-        } else if norm_path != root.path && norm_path.starts_with(&root.path) {
-            if let Ok(rel) = norm_path.strip_prefix(&root.path) {
-                for comp in rel.components() {
-                    if let Component::Normal(os) = comp {
-                        if let Some(cat) = os.to_str().and_then(CacheCategory::from_dev_dir_name) {
-                            return Some(cat);
-                        }
-                    }
+        } else if norm_path != root.path
+            && norm_path.starts_with(&root.path)
+            && let Ok(rel) = norm_path.strip_prefix(&root.path)
+        {
+            for comp in rel.components() {
+                if let Component::Normal(os) = comp
+                    && let Some(cat) = os.to_str().and_then(CacheCategory::from_dev_dir_name)
+                {
+                    return Some(cat);
                 }
             }
         }

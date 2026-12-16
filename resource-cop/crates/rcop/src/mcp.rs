@@ -107,15 +107,15 @@ pub fn serve_stdio<R: BufRead, W: Write>(
     }
 
     // Release any session-held leases cleanly on stdin EOF.
-    if !held_leases.is_empty() {
-        if let Ok(sock) = resolve_socket(socket) {
-            for lease_id in held_leases.drain(..) {
-                let _ = send_rpc_with_params::<LeaseReleaseRequest, LeaseActionResult>(
-                    &sock,
-                    RpcMethod::LeaseRelease,
-                    &LeaseReleaseRequest { id: lease_id },
-                );
-            }
+    if !held_leases.is_empty()
+        && let Ok(sock) = resolve_socket(socket)
+    {
+        for lease_id in held_leases.drain(..) {
+            let _ = send_rpc_with_params::<LeaseReleaseRequest, LeaseActionResult>(
+                &sock,
+                RpcMethod::LeaseRelease,
+                &LeaseReleaseRequest { id: lease_id },
+            );
         }
     }
 
@@ -327,10 +327,10 @@ fn call_tool(
                 &req,
             ) {
                 Ok(res) => {
-                    if res.status == LeaseAcquireStatus::Granted {
-                        if let Some(ref lease) = res.lease {
-                            held_leases.push(lease.id.clone());
-                        }
+                    if res.status == LeaseAcquireStatus::Granted
+                        && let Some(ref lease) = res.lease
+                    {
+                        held_leases.push(lease.id.clone());
                     }
                     Ok(tool_ok_json(&res))
                 }

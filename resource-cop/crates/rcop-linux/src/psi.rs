@@ -99,22 +99,20 @@ impl PsiMonitor {
             monitor.mode = PsiMonitorMode::EpollTrigger;
         }
 
-        if let Some(io_trig) = io_trigger {
-            if monitor
+        if let Some(io_trig) = io_trigger
+            && monitor
                 .try_register_psi(Path::new("/proc/pressure/io"), io_trig, PsiSource::Io)
                 .is_ok()
-            {
-                monitor.mode = PsiMonitorMode::EpollTrigger;
-            }
+        {
+            monitor.mode = PsiMonitorMode::EpollTrigger;
         }
 
-        if let Some(cg_path) = cgroup_pressure_path {
-            if monitor
+        if let Some(cg_path) = cgroup_pressure_path
+            && monitor
                 .try_register_psi(cg_path, memory_trigger, PsiSource::CgroupMemory)
                 .is_ok()
-            {
-                monitor.mode = PsiMonitorMode::EpollTrigger;
-            }
+        {
+            monitor.mode = PsiMonitorMode::EpollTrigger;
         }
 
         Ok(monitor)
@@ -247,17 +245,17 @@ impl PsiMonitor {
         let mut triggered = Vec::with_capacity(ready as usize);
         for ev in &events[..ready as usize] {
             if let Some(src) = PsiSource::from_u64(ev.u64) {
-                if src == PsiSource::Wakeup {
-                    if let Some(ref wfd) = self.wakeup_fd {
-                        let mut buf: u64 = 0;
-                        // Drain eventfd counter so level-triggered EPOLLIN clears.
-                        unsafe {
-                            libc::read(
-                                wfd.as_raw_fd(),
-                                (&mut buf as *mut u64).cast::<libc::c_void>(),
-                                std::mem::size_of::<u64>(),
-                            );
-                        }
+                if src == PsiSource::Wakeup
+                    && let Some(ref wfd) = self.wakeup_fd
+                {
+                    let mut buf: u64 = 0;
+                    // Drain eventfd counter so level-triggered EPOLLIN clears.
+                    unsafe {
+                        libc::read(
+                            wfd.as_raw_fd(),
+                            (&mut buf as *mut u64).cast::<libc::c_void>(),
+                            std::mem::size_of::<u64>(),
+                        );
                     }
                 }
                 triggered.push(src);

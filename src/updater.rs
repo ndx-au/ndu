@@ -4,16 +4,16 @@ use std::env;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::channel::which_in_path;
 use crate::manifest::{
-    sha256_file, validate_asset_path, validate_digest, validate_manifest_full,
-    validate_staging_target, ActiveInstaller, ActiveManifest, ActiveMeshDaemon, ActiveTool,
-    SignedManifest, INSTALLER_PUBLISHER, TOOL_REPOS,
+    ActiveInstaller, ActiveManifest, ActiveMeshDaemon, ActiveTool, INSTALLER_PUBLISHER,
+    SignedManifest, TOOL_REPOS, sha256_file, validate_asset_path, validate_digest,
+    validate_manifest_full, validate_staging_target,
 };
 
 use crate::mesh_unit;
@@ -246,17 +246,15 @@ pub fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
         return Err(format!("HTTP {status_code} for {url}"));
     }
     for line in lines {
-        if let Some((k, v)) = line.split_once(':') {
-            if k.trim().eq_ignore_ascii_case("Content-Length") {
-                if let Ok(expected) = v.trim().parse::<usize>() {
-                    if body.len() != expected {
-                        return Err(format!(
-                            "Truncated download for {url}: expected {expected} bytes, got {}",
-                            body.len()
-                        ));
-                    }
-                }
-            }
+        if let Some((k, v)) = line.split_once(':')
+            && k.trim().eq_ignore_ascii_case("Content-Length")
+            && let Ok(expected) = v.trim().parse::<usize>()
+            && body.len() != expected
+        {
+            return Err(format!(
+                "Truncated download for {url}: expected {expected} bytes, got {}",
+                body.len()
+            ));
         }
     }
     Ok(body.to_vec())
@@ -280,11 +278,19 @@ fn gh_api_bytes(path: &str, accept_octets: bool) -> Result<Vec<u8>, String> {
     Ok(out.stdout)
 }
 
-fn fetch_asset(source: &str, staging_root: &Path, filename: &str, expected_digest: &str) -> Result<PathBuf, String> {
+fn fetch_asset(
+    source: &str,
+    staging_root: &Path,
+    filename: &str,
+    expected_digest: &str,
+) -> Result<PathBuf, String> {
     validate_asset_path(filename)?;
     validate_digest(expected_digest, filename)?;
     let dest = validate_staging_target(staging_root, &staging_root.join(filename))?;
-    let bytes = if source.starts_with("http://") || source.starts_with("https://") || source.starts_with("file://") {
+    let bytes = if source.starts_with("http://")
+        || source.starts_with("https://")
+        || source.starts_with("file://")
+    {
         http_get_bytes(source)?
     } else if source.starts_with("repos/") {
         gh_api_bytes(source, true)?
@@ -348,7 +354,12 @@ type ReleaseAssets = BTreeMap<String, (String, String)>;
 const NATIVE_TOOL_BINS: [(&str, &[&str]); 4] = [
     (
         "resource-cop",
-        &["rcop", "resource-copd", "resource-cop-ui", "resource-cop-tray"],
+        &[
+            "rcop",
+            "resource-copd",
+            "resource-cop-ui",
+            "resource-cop-tray",
+        ],
     ),
     ("sleepi", &["sleepi"]),
     ("ops-mon", &["ops-mon"]),
@@ -366,34 +377,64 @@ fn consolidated_assets(
     for (repo, names) in NATIVE_TOOL_BINS {
         versions.insert(repo.to_string(), release.tag_name.clone());
         for name in names {
-            record_release_asset(&mut files, "ndu", &release.assets, name, &format!("{name}-{host}"))?;
+            record_release_asset(
+                &mut files,
+                "ndu",
+                &release.assets,
+                name,
+                &format!("{name}-{host}"),
+            )?;
         }
     }
     for name in ["ndx-dev-utils", "meshd"] {
-        record_release_asset(&mut files, "ndu", &release.assets, name, &format!("{name}-{host}"))?;
+        record_release_asset(
+            &mut files,
+            "ndu",
+            &release.assets,
+            name,
+            &format!("{name}-{host}"),
+        )?;
     }
     Ok((files, versions))
 }
 
-fn resolve_from_gh(host: &str) -> Result<(String, ReleaseAssets, BTreeMap<String, String>), String> {
-    let membership_bytes = gh_api_bytes("user/memberships/orgs/ndx-au", false)
-        .map_err(|_| "Cannot verify ndx-au membership. Check gh auth status and read:org access.".to_string())?;
+fn resolve_from_gh(
+    host: &str,
+) -> Result<(String, ReleaseAssets, BTreeMap<String, String>), String> {
+    let membership_bytes = gh_api_bytes("user/memberships/orgs/ndx-au", false).map_err(|_| {
+        "Cannot verify ndx-au membership. Check gh auth status and read:org access.".to_string()
+    })?;
     let membership: serde_json::Value = serde_json::from_slice(&membership_bytes)
         .map_err(|_| "Invalid membership JSON".to_string())?;
     if membership.get("state").and_then(|v| v.as_str()) != Some("active") {
         return Err("Active ndx-au membership required".to_string());
     }
 
-    let rows: Vec<GhRelease> = serde_json::from_slice(
-        &gh_api_bytes("repos/ndx-au/ndu/releases?per_page=100", false)?,
-    ).map_err(|_| "Invalid NDU release JSON".to_string())?;
+    let rows: Vec<GhRelease> = serde_json::from_slice(&gh_api_bytes(
+        "repos/ndx-au/ndu/releases?per_page=100",
+        false,
+    )?)
+    .map_err(|_| "Invalid NDU release JSON".to_string())?;
     let installer_name = format!("ndx-dev-utils-{host}");
-    let release = rows.iter()
-        .filter(|release| !release.draft && parse_alpha_tag(&release.tag_name).is_some()
-            && release.assets.iter().any(|asset| asset.state == "uploaded" && (asset.name == installer_name || asset.name == CONSOLIDATED_MARKER)))
+    let release = rows
+        .iter()
+        .filter(|release| {
+            !release.draft
+                && parse_alpha_tag(&release.tag_name).is_some()
+                && release.assets.iter().any(|asset| {
+                    asset.state == "uploaded"
+                        && (asset.name == installer_name || asset.name == CONSOLIDATED_MARKER)
+                })
+        })
         .max_by_key(|release| parse_alpha_tag(&release.tag_name))
-        .ok_or_else(|| format!("No native NDU installer release for {host}; retry after publication"))?;
-    if release.assets.iter().any(|asset| asset.name == CONSOLIDATED_MARKER && asset.state == "uploaded") {
+        .ok_or_else(|| {
+            format!("No native NDU installer release for {host}; retry after publication")
+        })?;
+    if release
+        .assets
+        .iter()
+        .any(|asset| asset.name == CONSOLIDATED_MARKER && asset.state == "uploaded")
+    {
         let (files, versions) = consolidated_assets(release, host)?;
         return Ok((release.tag_name.clone(), files, versions));
     }
@@ -416,9 +457,15 @@ fn resolve_from_gh(host: &str) -> Result<(String, ReleaseAssets, BTreeMap<String
     let mut files = ReleaseAssets::new();
     let mut versions = BTreeMap::new();
     for (repo, names) in NATIVE_TOOL_BINS {
-        let (tag, assets) = releases_by_repo[repo].iter()
-            .filter(|(_, assets)| names.iter().all(|name| assets.iter()
-                .any(|asset| asset.state == "uploaded" && asset.name == format!("{name}-{host}"))))
+        let (tag, assets) = releases_by_repo[repo]
+            .iter()
+            .filter(|(_, assets)| {
+                names.iter().all(|name| {
+                    assets.iter().any(|asset| {
+                        asset.state == "uploaded" && asset.name == format!("{name}-{host}")
+                    })
+                })
+            })
             .max_by_key(|(tag, _)| parse_alpha_tag(tag))
             .ok_or_else(|| format!("No native release of {repo} for {host}"))?;
         versions.insert(repo.to_string(), tag.clone());
@@ -426,9 +473,25 @@ fn resolve_from_gh(host: &str) -> Result<(String, ReleaseAssets, BTreeMap<String
             record_release_asset(&mut files, repo, assets, name, &format!("{name}-{host}"))?;
         }
     }
-    record_release_asset(&mut files, "ndu", &release.assets, "ndx-dev-utils", &installer_name)?;
-    if release.assets.iter().any(|asset| asset.state == "uploaded" && asset.name == format!("meshd-{host}")) {
-        record_release_asset(&mut files, "ndu", &release.assets, "meshd", &format!("meshd-{host}"))?;
+    record_release_asset(
+        &mut files,
+        "ndu",
+        &release.assets,
+        "ndx-dev-utils",
+        &installer_name,
+    )?;
+    if release
+        .assets
+        .iter()
+        .any(|asset| asset.state == "uploaded" && asset.name == format!("meshd-{host}"))
+    {
+        record_release_asset(
+            &mut files,
+            "ndu",
+            &release.assets,
+            "meshd",
+            &format!("meshd-{host}"),
+        )?;
     }
     Ok((release.tag_name.clone(), files, versions))
 }
@@ -440,12 +503,19 @@ fn record_release_asset(
     name: &str,
     expected_name: &str,
 ) -> Result<(), String> {
-    let asset = assets.iter()
+    let asset = assets
+        .iter()
         .find(|asset| asset.state == "uploaded" && asset.name == expected_name)
         .ok_or_else(|| format!("Missing asset for {repo}/{expected_name}"))?;
     let digest = asset.digest.as_deref().unwrap_or_default();
     validate_digest(digest, &format!("{repo}/{expected_name}"))?;
-    files.insert(name.to_string(), (format!("repos/ndx-au/{repo}/releases/assets/{}", asset.id), digest.to_string()));
+    files.insert(
+        name.to_string(),
+        (
+            format!("repos/ndx-au/{repo}/releases/assets/{}", asset.id),
+            digest.to_string(),
+        ),
+    );
     Ok(())
 }
 
@@ -467,7 +537,12 @@ fn confirm_replace(conflicts: &[PathBuf], opts: &Options) -> Result<bool, String
         return Err(fallback);
     };
     print_mark(&mut w_file, opts.plain);
-    writeln!(w_file, "Found existing commands in ~/.local/bin\n  {}", names.join(", ")).ok();
+    writeln!(
+        w_file,
+        "Found existing commands in ~/.local/bin\n  {}",
+        names.join(", ")
+    )
+    .ok();
     writeln!(w_file, "Uninstall will restore the backups.").ok();
     let mut reader = BufReader::new(r_file);
     loop {
@@ -520,7 +595,8 @@ fn unit_info(home: &Path, mac: bool, name: &str) -> (String, PathBuf) {
         format!("ndx-{name}.service")
     };
     let path = if mac {
-        home.join("Library/LaunchAgents").join(format!("{label}.plist"))
+        home.join("Library/LaunchAgents")
+            .join(format!("{label}.plist"))
     } else {
         let cfg = env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
@@ -542,7 +618,8 @@ fn services(opts: &Options, root: &Path, refresh: bool, remove: bool) -> Result<
     };
     let registry = root.join("services.json");
     let mut owned: BTreeMap<String, OwnedService> = if registry.exists() {
-        let txt = fs::read_to_string(&registry).map_err(|e| format!("Cannot read services.json: {e}"))?;
+        let txt =
+            fs::read_to_string(&registry).map_err(|e| format!("Cannot read services.json: {e}"))?;
         serde_json::from_str(&txt).map_err(|e| format!("Invalid services.json: {e}"))?
     } else {
         BTreeMap::new()
@@ -558,10 +635,14 @@ fn services(opts: &Options, root: &Path, refresh: bool, remove: bool) -> Result<
     let available = which_in_path(ctl[0]) && run_manager(&ctl, &probe_args, true);
     if !available {
         if !owned.is_empty() {
-            return Err("User service manager unavailable. Retry in a logged-in user session.".to_string());
+            return Err(
+                "User service manager unavailable. Retry in a logged-in user session.".to_string(),
+            );
         }
         if !opts.quiet {
-            println!("No user service manager available. Run resource-copd --disable-governor and configured sleepi manually.");
+            println!(
+                "No user service manager available. Run resource-copd --disable-governor and configured sleepi manually."
+            );
         }
         return Ok(());
     }
@@ -667,7 +748,11 @@ fn services(opts: &Options, root: &Path, refresh: bool, remove: bool) -> Result<
                 .output()
                 .map_err(|e| format!("Sleepi configuration check failed: {e}"))?;
             if !status.status.success() {
-                return Err(format!("Sleepi configuration check failed for {}: {}", cfg.display(), String::from_utf8_lossy(&status.stderr)));
+                return Err(format!(
+                    "Sleepi configuration check failed for {}: {}",
+                    cfg.display(),
+                    String::from_utf8_lossy(&status.stderr)
+                ));
             }
         } else if !is_owned && runtime.join("resource-cop/daemon.sock").exists() {
             if !opts.quiet {
@@ -681,7 +766,11 @@ fn services(opts: &Options, root: &Path, refresh: bool, remove: bool) -> Result<
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict><key>Label</key><string>{label}</string></dict></plist>\n"
             )
         } else {
-            let extra = if name == "resource-copd" { " --disable-governor" } else { "" };
+            let extra = if name == "resource-copd" {
+                " --disable-governor"
+            } else {
+                ""
+            };
             format!(
                 "[Unit]\nDescription=NDX {name}\n[Service]\nExecStart=\"%h/.local/bin/{name}\"{extra}\nRestart=on-failure\nRestartSec=10\n[Install]\nWantedBy=default.target\n"
             )
@@ -721,7 +810,11 @@ fn services(opts: &Options, root: &Path, refresh: bool, remove: bool) -> Result<
             let target_dom = format!("{domain}/{label}");
             let loaded = run_manager(&ctl, &["print", &target_dom], true);
             if !loaded {
-                if !run_manager(&ctl, &["bootstrap", &domain, &path.to_string_lossy()], false) {
+                if !run_manager(
+                    &ctl,
+                    &["bootstrap", &domain, &path.to_string_lossy()],
+                    false,
+                ) {
                     return Err(format!("Failed to bootstrap {label}"));
                 }
             } else if refresh && !run_manager(&ctl, &["kickstart", "-k", &target_dom], false) {
@@ -737,7 +830,11 @@ fn services(opts: &Options, root: &Path, refresh: bool, remove: bool) -> Result<
             if !run_manager(&ctl, &["--quiet", "enable", &label], false) {
                 return Err(format!("Failed to enable {label}"));
             }
-            let verb = if refresh && !is_new { "restart" } else { "start" };
+            let verb = if refresh && !is_new {
+                "restart"
+            } else {
+                "start"
+            };
             if !run_manager(&ctl, &[verb, &label], false) {
                 return Err(format!("Failed to {verb} {label}"));
             }
@@ -746,8 +843,16 @@ fn services(opts: &Options, root: &Path, refresh: bool, remove: bool) -> Result<
             }
         }
         if !opts.quiet {
-            let action = if refresh && !is_new { "Restarted" } else { "Enabled" };
-            let suffix = if name == "resource-copd" { " (observation only)" } else { "" };
+            let action = if refresh && !is_new {
+                "Restarted"
+            } else {
+                "Enabled"
+            };
+            let suffix = if name == "resource-copd" {
+                " (observation only)"
+            } else {
+                ""
+            };
             println!("{action} {label}{suffix}");
         }
     }
@@ -762,7 +867,9 @@ fn is_managed_mesh_link(link: &Path, current: &Path) -> bool {
 fn check_mesh_can_be_removed(link: &Path) -> Result<(), String> {
     match mesh_unit::installed_unit_exists(link) {
         Ok(false) => Ok(()),
-        Ok(true) => Err("Disable the installed meshd before switching to a release without it.".into()),
+        Ok(true) => {
+            Err("Disable the installed meshd before switching to a release without it.".into())
+        }
         Err(error) => Err(format!("Cannot inspect meshd activation: {error}")),
     }
 }
@@ -772,14 +879,18 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
     let root = home.join(".local/share/ndx-dev-utils");
     let current = root.join("current");
     let previous = root.join("previous");
-    if !fs::symlink_metadata(&current).map(|m| m.file_type().is_symlink()).unwrap_or(false)
-        || !fs::symlink_metadata(&previous).map(|m| m.file_type().is_symlink()).unwrap_or(false)
+    if !fs::symlink_metadata(&current)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false)
+        || !fs::symlink_metadata(&previous)
+            .map(|m| m.file_type().is_symlink())
+            .unwrap_or(false)
     {
         return Err("No previous verified manifest available for rollback.".to_string());
     }
     let _lock = FileLock::acquire(&root.join(".lock"))?;
-    let curr_target = fs::canonicalize(&current)
-        .map_err(|_| "Current target is broken.".to_string())?;
+    let curr_target =
+        fs::canonicalize(&current).map_err(|_| "Current target is broken.".to_string())?;
     let prev_target = fs::canonicalize(&previous)
         .map_err(|_| "No previous verified manifest available for rollback.".to_string())?;
     if !prev_target.is_dir() || prev_target == curr_target {
@@ -799,7 +910,9 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
             validate_asset_path(asset)?;
             validate_digest(dig, &format!("{repo}/{asset}"))?;
             if sha256_file(&prev_target.join(asset))? != *dig {
-                return Err(format!("Previous manifest verification failed for {asset}."));
+                return Err(format!(
+                    "Previous manifest verification failed for {asset}."
+                ));
             }
         }
     }
@@ -809,7 +922,8 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
     let ndu_target = current.join("ndu");
     let managed_ndu = fs::read_link(&ndu_link).ok().as_ref() == Some(&ndu_target);
     if manifest.installer.ndu_command
-        && fs::read_link(prev_target.join("ndu")).ok().as_deref() != Some(Path::new("ndx-dev-utils"))
+        && fs::read_link(prev_target.join("ndu")).ok().as_deref()
+            != Some(Path::new("ndx-dev-utils"))
     {
         return Err("Previous manifest verification failed for ndu command link.".into());
     }
@@ -832,13 +946,11 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
         check_mesh_can_be_removed(&mesh_link)?;
     }
     let linked_ndu = manifest.installer.ndu_command && !managed_ndu;
-    if linked_ndu {
-        if let Err(error) = symlink(&ndu_target, &ndu_link) {
-            if linked_mesh {
-                let _ = fs::remove_file(&mesh_link);
-            }
-            return Err(format!("Cannot restore managed ndu link: {error}"));
+    if linked_ndu && let Err(error) = symlink(&ndu_target, &ndu_link) {
+        if linked_mesh {
+            let _ = fs::remove_file(&mesh_link);
         }
+        return Err(format!("Cannot restore managed ndu link: {error}"));
     }
     if let Err(error) = atomic_symlink(&prev_target, &current, ".next") {
         if linked_ndu {
@@ -850,10 +962,12 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
         return Err(error);
     }
     if current_has_mesh && manifest.meshd.is_none() && managed_mesh_link {
-        fs::remove_file(&mesh_link).map_err(|error| format!("Cannot remove old meshd link: {error}"))?;
+        fs::remove_file(&mesh_link)
+            .map_err(|error| format!("Cannot remove old meshd link: {error}"))?;
     }
     if owns_ndu && !manifest.installer.ndu_command && managed_ndu {
-        fs::remove_file(&ndu_link).map_err(|error| format!("Cannot remove old ndu link: {error}"))?;
+        fs::remove_file(&ndu_link)
+            .map_err(|error| format!("Cannot remove old ndu link: {error}"))?;
     }
     atomic_symlink(&curr_target, &previous, ".previous.next")?;
     if !opts.quiet {
@@ -867,7 +981,10 @@ pub fn uninstall(opts: &Options) -> Result<(), String> {
     let root = home.join(".local/share/ndx-dev-utils");
     let current = root.join("current");
     let bindir = home.join(".local/bin");
-    if !fs::symlink_metadata(&current).map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+    if !fs::symlink_metadata(&current)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false)
+    {
         println!("No managed installation found.");
         return Ok(());
     }
@@ -877,7 +994,10 @@ pub fn uninstall(opts: &Options) -> Result<(), String> {
         io::stdin().read_line(&mut line).ok();
         line.trim().to_ascii_lowercase()
     } else {
-        print!("Remove NDX developer utilities from {} and restore backups? [y/N] ", bindir.display());
+        print!(
+            "Remove NDX developer utilities from {} and restore backups? [y/N] ",
+            bindir.display()
+        );
         io::stdout().flush().ok();
         let mut line = String::new();
         io::stdin().read_line(&mut line).ok();
@@ -892,8 +1012,12 @@ pub fn uninstall(opts: &Options) -> Result<(), String> {
     let mesh_link = bindir.join("meshd");
     let ndu_link = bindir.join("ndu");
     let active = read_active_manifest(&current.join("release.json")).ok();
-    let owns_ndu = active.as_ref().is_some_and(|manifest| manifest.installer.ndu_command);
-    let owns_mesh = active.as_ref().is_some_and(|manifest| manifest.meshd.is_some());
+    let owns_ndu = active
+        .as_ref()
+        .is_some_and(|manifest| manifest.installer.ndu_command);
+    let owns_mesh = active
+        .as_ref()
+        .is_some_and(|manifest| manifest.meshd.is_some());
     if owns_mesh {
         mesh_unit::disable_installed_unit(&mesh_link)
             .map_err(|error| format!("Cannot disable the installed meshd: {error}"))?;
@@ -902,38 +1026,37 @@ pub fn uninstall(opts: &Options) -> Result<(), String> {
 
     let backups_path = root.join("backups.json");
     let saved: BTreeMap<String, String> = if backups_path.exists() {
-        serde_json::from_str(&fs::read_to_string(&backups_path).unwrap_or_default()).unwrap_or_default()
+        serde_json::from_str(&fs::read_to_string(&backups_path).unwrap_or_default())
+            .unwrap_or_default()
     } else {
         BTreeMap::new()
     };
 
-    if bindir.is_dir() {
-        if let Ok(entries) = fs::read_dir(&bindir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path == mesh_link {
-                    if owns_mesh && is_managed_mesh_link(&mesh_link, &current) {
-                        fs::remove_file(&mesh_link)
-                            .map_err(|error| format!("Cannot remove managed meshd link: {error}"))?;
-                    }
-                    continue;
+    if bindir.is_dir()
+        && let Ok(entries) = fs::read_dir(&bindir)
+    {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path == mesh_link {
+                if owns_mesh && is_managed_mesh_link(&mesh_link, &current) {
+                    fs::remove_file(&mesh_link)
+                        .map_err(|error| format!("Cannot remove managed meshd link: {error}"))?;
                 }
-                if path == ndu_link {
-                    if owns_ndu && fs::read_link(&path).ok() == Some(current.join("ndu")) {
-                        fs::remove_file(&path)
-                            .map_err(|error| format!("Cannot remove managed ndu link: {error}"))?;
-                    }
-                    continue;
+                continue;
+            }
+            if path == ndu_link {
+                if owns_ndu && fs::read_link(&path).ok() == Some(current.join("ndu")) {
+                    fs::remove_file(&path)
+                        .map_err(|error| format!("Cannot remove managed ndu link: {error}"))?;
                 }
-                if let Ok(meta) = fs::symlink_metadata(&path) {
-                    if meta.file_type().is_symlink() {
-                        if let Ok(target) = fs::read_link(&path) {
-                            if target.starts_with(&current) {
-                                let _ = fs::remove_file(&path);
-                            }
-                        }
-                    }
-                }
+                continue;
+            }
+            if let Ok(meta) = fs::symlink_metadata(&path)
+                && meta.file_type().is_symlink()
+                && let Ok(target) = fs::read_link(&path)
+                && target.starts_with(&current)
+            {
+                let _ = fs::remove_file(&path);
             }
         }
     }
@@ -947,7 +1070,11 @@ pub fn uninstall(opts: &Options) -> Result<(), String> {
             }
             let dest = bindir.join(name);
             if (dest == mesh_link || dest == ndu_link) && fs::symlink_metadata(&dest).is_ok() {
-                eprintln!("Preserved {}; its backup remains at {}.", dest.display(), src.display());
+                eprintln!(
+                    "Preserved {}; its backup remains at {}.",
+                    dest.display(),
+                    src.display()
+                );
                 continue;
             }
             let _ = fs::rename(&src, &dest);
@@ -984,54 +1111,65 @@ pub fn install(opts: &Options) -> Result<(), String> {
     let current = root.join("current");
     let bindir = home.join(".local/bin");
 
-    let (tag, installer_publisher, files, manifest_opt, resolved_versions) = if let Some(m_src) = &opts.manifest {
-        let raw = if m_src.starts_with("http://") || m_src.starts_with("https://") || m_src.starts_with("file://") {
-            http_get_bytes(m_src)?
-        } else {
-            fs::read(m_src).map_err(|e| format!("Cannot read manifest {m_src}: {e}"))?
-        };
-        let signed: SignedManifest = serde_json::from_slice(&raw)
-            .map_err(|e| format!("Invalid manifest JSON: {e}"))?;
-        validate_manifest_full(&signed, opts.pinned_key.as_deref(), None)?;
+    let (tag, installer_publisher, files, manifest_opt, resolved_versions) =
+        if let Some(m_src) = &opts.manifest {
+            let raw = if m_src.starts_with("http://")
+                || m_src.starts_with("https://")
+                || m_src.starts_with("file://")
+            {
+                http_get_bytes(m_src)?
+            } else {
+                fs::read(m_src).map_err(|e| format!("Cannot read manifest {m_src}: {e}"))?
+            };
+            let signed: SignedManifest =
+                serde_json::from_slice(&raw).map_err(|e| format!("Invalid manifest JSON: {e}"))?;
+            validate_manifest_full(&signed, opts.pinned_key.as_deref(), None)?;
 
-        let mut map = BTreeMap::new();
-        if let Some(targets) = &signed.installer.targets {
-            let art = targets
-                .get(&host)
-                .ok_or_else(|| format!("No installer target for {host}"))?;
-            let src = art.url.clone().unwrap_or_else(|| art.asset.clone());
-            map.insert("ndx-dev-utils".to_string(), (src, art.sha256.clone()));
-        }
-        if let Some(meshd) = &signed.meshd {
-            let artifact = meshd.targets.get(&host)
-                .ok_or_else(|| format!("No meshd target for {host}"))?;
-            let source = artifact.url.clone().unwrap_or_else(|| artifact.asset.clone());
-            map.insert("meshd".into(), (source, artifact.sha256.clone()));
-        }
-        for repo in TOOL_REPOS {
-            let tool = &signed.tools[repo];
-            if let Some(targets) = &tool.targets {
-                let assets = targets
+            let mut map = BTreeMap::new();
+            if let Some(targets) = &signed.installer.targets {
+                let art = targets
                     .get(&host)
-                    .ok_or_else(|| format!("No {repo} target for {host}"))?;
-                for (name, dig) in assets {
-                    map.insert(name.clone(), (name.clone(), dig.clone()));
+                    .ok_or_else(|| format!("No installer target for {host}"))?;
+                let src = art.url.clone().unwrap_or_else(|| art.asset.clone());
+                map.insert("ndx-dev-utils".to_string(), (src, art.sha256.clone()));
+            }
+            if let Some(meshd) = &signed.meshd {
+                let artifact = meshd
+                    .targets
+                    .get(&host)
+                    .ok_or_else(|| format!("No meshd target for {host}"))?;
+                let source = artifact
+                    .url
+                    .clone()
+                    .unwrap_or_else(|| artifact.asset.clone());
+                map.insert("meshd".into(), (source, artifact.sha256.clone()));
+            }
+            for repo in TOOL_REPOS {
+                let tool = &signed.tools[repo];
+                if let Some(targets) = &tool.targets {
+                    let assets = targets
+                        .get(&host)
+                        .ok_or_else(|| format!("No {repo} target for {host}"))?;
+                    for (name, dig) in assets {
+                        map.insert(name.clone(), (name.clone(), dig.clone()));
+                    }
                 }
             }
-        }
-        let tag_str = signed
-            .tag
-            .clone()
-            .unwrap_or_else(|| format!("v{}", signed.installer.version));
-        let pub_str = signed.installer.publisher.clone();
-        if !map.contains_key("sleepi") {
-            return Err(format!("Signed manifest needs a native Sleepi target for {host}"));
-        }
-        (tag_str, pub_str, map, Some(signed), BTreeMap::new())
-    } else {
-        let (tag, files, versions) = resolve_from_gh(&host)?;
-        (tag, INSTALLER_PUBLISHER.to_string(), files, None, versions)
-    };
+            let tag_str = signed
+                .tag
+                .clone()
+                .unwrap_or_else(|| format!("v{}", signed.installer.version));
+            let pub_str = signed.installer.publisher.clone();
+            if !map.contains_key("sleepi") {
+                return Err(format!(
+                    "Signed manifest needs a native Sleepi target for {host}"
+                ));
+            }
+            (tag_str, pub_str, map, Some(signed), BTreeMap::new())
+        } else {
+            let (tag, files, versions) = resolve_from_gh(&host)?;
+            (tag, INSTALLER_PUBLISHER.to_string(), files, None, versions)
+        };
 
     fs::create_dir_all(&root).map_err(|e| format!("Cannot create {}: {e}", root.display()))?;
     let _ = fs::set_permissions(&root, fs::Permissions::from_mode(0o700));
@@ -1044,17 +1182,19 @@ pub fn install(opts: &Options) -> Result<(), String> {
         validate_manifest_full(signed, opts.pinned_key.as_deref(), old_opt.as_ref())?;
     }
     let mesh_link = bindir.join("meshd");
-    let removing_mesh = old_opt.as_ref().is_some_and(|state| state.meshd.is_some())
-        && !files.contains_key("meshd");
+    let removing_mesh =
+        old_opt.as_ref().is_some_and(|state| state.meshd.is_some()) && !files.contains_key("meshd");
     if removing_mesh {
         check_mesh_can_be_removed(&mesh_link)?;
     }
-    if let Some(old) = &old_opt {
-        if let (Some(old_a), Some(new_a)) = (parse_alpha_tag(&old.installer.version), parse_alpha_tag(&tag)) {
-            if old_a > new_a {
-                return Err("Refusing to downgrade the installed alpha".to_string());
-            }
-        }
+    if let Some(old) = &old_opt
+        && let (Some(old_a), Some(new_a)) = (
+            parse_alpha_tag(&old.installer.version),
+            parse_alpha_tag(&tag),
+        )
+        && old_a > new_a
+    {
+        return Err("Refusing to downgrade the installed alpha".to_string());
     }
 
     let inst_digest = files
@@ -1065,18 +1205,23 @@ pub fn install(opts: &Options) -> Result<(), String> {
     let mut active_tools = BTreeMap::new();
     for repo in TOOL_REPOS {
         let mut hashes = BTreeMap::new();
-            let expected_bins: &[&str] = match repo {
-                "resource-cop" => &["rcop", "resource-copd", "resource-cop-ui", "resource-cop-tray"],
-                "ops-mon" => &["ops-mon"],
-                "sleepi" => &["sleepi"],
-                "ops-man" => &["ops-man"],
-                _ => &[],
-            };
-            for bin in expected_bins {
-                if let Some((_, dig)) = files.get(*bin) {
-                    hashes.insert((*bin).to_string(), dig.clone());
-                }
+        let expected_bins: &[&str] = match repo {
+            "resource-cop" => &[
+                "rcop",
+                "resource-copd",
+                "resource-cop-ui",
+                "resource-cop-tray",
+            ],
+            "ops-mon" => &["ops-mon"],
+            "sleepi" => &["sleepi"],
+            "ops-man" => &["ops-man"],
+            _ => &[],
+        };
+        for bin in expected_bins {
+            if let Some((_, dig)) = files.get(*bin) {
+                hashes.insert((*bin).to_string(), dig.clone());
             }
+        }
         let ver = manifest_opt
             .as_ref()
             .and_then(|m| m.tools.get(repo))
@@ -1087,7 +1232,10 @@ pub fn install(opts: &Options) -> Result<(), String> {
             repo.to_string(),
             ActiveTool {
                 version: ver,
-                publisher: if hashes.keys().all(|name| files[name].0.starts_with("repos/ndx-au/ndu/")) {
+                publisher: if hashes
+                    .keys()
+                    .all(|name| files[name].0.starts_with("repos/ndx-au/ndu/"))
+                {
                     INSTALLER_PUBLISHER.to_string()
                 } else {
                     format!("ndx-au/{repo}")
@@ -1097,7 +1245,9 @@ pub fn install(opts: &Options) -> Result<(), String> {
         );
     }
 
-    let ndu_command = manifest_opt.as_ref().is_none_or(|m| m.installer.ndu_command == Some(true));
+    let ndu_command = manifest_opt
+        .as_ref()
+        .is_none_or(|m| m.installer.ndu_command == Some(true));
     let active_state = ActiveManifest {
         schema: 2,
         host: host.clone(),
@@ -1111,16 +1261,19 @@ pub fn install(opts: &Options) -> Result<(), String> {
             digest: inst_digest,
         },
         tools: active_tools,
-        meshd: manifest_opt.as_ref()
+        meshd: manifest_opt
+            .as_ref()
             .and_then(|manifest| manifest.meshd.as_ref())
             .map(|meshd| ActiveMeshDaemon {
                 version: meshd.version.clone(),
                 digest: files["meshd"].1.clone(),
             })
-            .or_else(|| files.get("meshd").map(|(_, digest)| ActiveMeshDaemon {
-                version: tag.clone(),
-                digest: digest.clone(),
-            })),
+            .or_else(|| {
+                files.get("meshd").map(|(_, digest)| ActiveMeshDaemon {
+                    version: tag.clone(),
+                    digest: digest.clone(),
+                })
+            }),
     };
 
     let mut names: Vec<String> = files
@@ -1169,9 +1322,13 @@ pub fn install(opts: &Options) -> Result<(), String> {
     }
 
     for path in &conflicts {
-        let meta = fs::symlink_metadata(path).map_err(|e| format!("Cannot inspect {}: {e}", path.display()))?;
+        let meta = fs::symlink_metadata(path)
+            .map_err(|e| format!("Cannot inspect {}: {e}", path.display()))?;
         if !meta.file_type().is_symlink() && !meta.is_file() {
-            return Err(format!("Cannot replace {}. Move it aside and retry.", path.display()));
+            return Err(format!(
+                "Cannot replace {}. Move it aside and retry.",
+                path.display()
+            ));
         }
     }
     if consent_needed && !confirm_replace(&conflicts, opts)? {
@@ -1187,11 +1344,14 @@ pub fn install(opts: &Options) -> Result<(), String> {
                 .unwrap_or(false)
     });
     let all_hashes = files.iter().all(|(n, (_, dig))| {
-        sha256_file(&current.join(n)).map(|h| h == *dig).unwrap_or(false)
+        sha256_file(&current.join(n))
+            .map(|h| h == *dig)
+            .unwrap_or(false)
     });
     let ndu_target = current.join("ndu");
     let ndu_link = bindir.join("ndu");
-    let alias_intact = !ndu_command || fs::read_link(&ndu_target).ok().as_deref() == Some(Path::new("ndx-dev-utils"));
+    let alias_intact = !ndu_command
+        || fs::read_link(&ndu_target).ok().as_deref() == Some(Path::new("ndx-dev-utils"));
     let refresh = opts.force || !same_manifest || !all_exec || !all_hashes || !alias_intact;
 
     let mut folder: Option<PathBuf> = None;
@@ -1225,12 +1385,18 @@ pub fn install(opts: &Options) -> Result<(), String> {
         if !conflicts.is_empty() {
             let backups_path = root.join("backups.json");
             let saved: BTreeMap<String, String> = if backups_path.exists() {
-                serde_json::from_str(&fs::read_to_string(&backups_path).unwrap_or_default()).unwrap_or_default()
+                serde_json::from_str(&fs::read_to_string(&backups_path).unwrap_or_default())
+                    .unwrap_or_default()
             } else {
                 BTreeMap::new()
             };
-            if conflicts.iter().any(|p| saved.contains_key(&p.file_name().unwrap().to_string_lossy().into_owned())) {
-                return Err("Prior backups exist. Move conflicting commands aside and retry.".to_string());
+            if conflicts
+                .iter()
+                .any(|p| saved.contains_key(&p.file_name().unwrap().to_string_lossy().into_owned()))
+            {
+                return Err(
+                    "Prior backups exist. Move conflicting commands aside and retry.".to_string(),
+                );
             }
             let bdir = create_unique_dir(&bindir, ".ndx-backup-")?;
             backup_dir = Some(bdir.clone());
@@ -1251,10 +1417,11 @@ pub fn install(opts: &Options) -> Result<(), String> {
 
         if let Some(ref fdir) = folder {
             atomic_symlink(fdir, &current, ".next")?;
-            if let Some(ref prev) = prev_target {
-                if prev.is_dir() && fs::canonicalize(fdir).ok().as_ref() != Some(prev) {
-                    atomic_symlink(prev, &root.join("previous"), ".previous.next")?;
-                }
+            if let Some(ref prev) = prev_target
+                && prev.is_dir()
+                && fs::canonicalize(fdir).ok().as_ref() != Some(prev)
+            {
+                atomic_symlink(prev, &root.join("previous"), ".previous.next")?;
             }
         }
 
@@ -1270,10 +1437,10 @@ pub fn install(opts: &Options) -> Result<(), String> {
             for (src, dest) in moved {
                 let _ = fs::rename(src, dest);
             }
-            if let Some(fdir) = folder {
-                if fs::canonicalize(&current).ok() != fs::canonicalize(&fdir).ok() {
-                    let _ = fs::remove_dir_all(fdir);
-                }
+            if let Some(fdir) = folder
+                && fs::canonicalize(&current).ok() != fs::canonicalize(&fdir).ok()
+            {
+                let _ = fs::remove_dir_all(fdir);
             }
             return Err(err);
         }
@@ -1282,7 +1449,8 @@ pub fn install(opts: &Options) -> Result<(), String> {
     if !conflicts.is_empty() {
         let backups_path = root.join("backups.json");
         let mut saved: BTreeMap<String, String> = if backups_path.exists() {
-            serde_json::from_str(&fs::read_to_string(&backups_path).unwrap_or_default()).unwrap_or_default()
+            serde_json::from_str(&fs::read_to_string(&backups_path).unwrap_or_default())
+                .unwrap_or_default()
         } else {
             BTreeMap::new()
         };
@@ -1297,13 +1465,18 @@ pub fn install(opts: &Options) -> Result<(), String> {
         let _ = fs::rename(&tmp, &backups_path);
     }
 
-    if !ndu_command && old_opt.as_ref().is_some_and(|state| state.installer.ndu_command)
+    if !ndu_command
+        && old_opt
+            .as_ref()
+            .is_some_and(|state| state.installer.ndu_command)
         && fs::read_link(&ndu_link).ok().as_ref() == Some(&ndu_target)
     {
-        fs::remove_file(&ndu_link).map_err(|error| format!("Cannot remove old ndu link: {error}"))?;
+        fs::remove_file(&ndu_link)
+            .map_err(|error| format!("Cannot remove old ndu link: {error}"))?;
     }
     if removing_mesh && is_managed_mesh_link(&mesh_link, &current) {
-        fs::remove_file(&mesh_link).map_err(|error| format!("Cannot remove old meshd link: {error}"))?;
+        fs::remove_file(&mesh_link)
+            .map_err(|error| format!("Cannot remove old meshd link: {error}"))?;
     }
 
     if !opts.quiet {
@@ -1342,7 +1515,8 @@ pub fn install(opts: &Options) -> Result<(), String> {
 }
 
 fn read_active_manifest(path: &Path) -> Result<ActiveManifest, String> {
-    let txt = fs::read_to_string(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+    let txt =
+        fs::read_to_string(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
     #[derive(Deserialize)]
     #[serde(untagged)]
     enum StoredManifest {
@@ -1356,11 +1530,17 @@ fn read_active_manifest(path: &Path) -> Result<ActiveManifest, String> {
 
     match serde_json::from_str(&txt).map_err(|e| format!("Invalid active manifest: {e}"))? {
         StoredManifest::Current(manifest) => Ok(manifest),
-        StoredManifest::Alpha3 { tag, host, mut hashes } => {
+        StoredManifest::Alpha3 {
+            tag,
+            host,
+            mut hashes,
+        } => {
             if tag != "v0.1.0-alpha.3" {
                 return Err("Unsupported legacy installation manifest version".into());
             }
-            let digest = hashes.remove("ndx-dev-utils").ok_or("Legacy installer digest is missing")?;
+            let digest = hashes
+                .remove("ndx-dev-utils")
+                .ok_or("Legacy installer digest is missing")?;
             // Rollback verifies the historical release artifacts and reuses the original
             // installation directory, including its virtual environment and launcher link.
             let tools = BTreeMap::from([(

@@ -343,16 +343,15 @@ fn read_first_zram_stat(proc_root: &Path) -> Option<ZramTelemetry> {
     let mut found = false;
     for idx in 0..8 {
         let path = proc_root.join(format!("../sys/block/zram{idx}/mm_stat"));
-        if let Ok(raw) = fs::read_to_string(&path) {
-            if let Ok(stat) = parse_zram_mm_stat(&raw) {
-                found = true;
-                total.orig_data_bytes = total.orig_data_bytes.saturating_add(stat.orig_data_bytes);
-                total.compr_data_bytes =
-                    total.compr_data_bytes.saturating_add(stat.compr_data_bytes);
-                total.mem_used_total_bytes = total
-                    .mem_used_total_bytes
-                    .saturating_add(stat.mem_used_total_bytes);
-            }
+        if let Ok(raw) = fs::read_to_string(&path)
+            && let Ok(stat) = parse_zram_mm_stat(&raw)
+        {
+            found = true;
+            total.orig_data_bytes = total.orig_data_bytes.saturating_add(stat.orig_data_bytes);
+            total.compr_data_bytes = total.compr_data_bytes.saturating_add(stat.compr_data_bytes);
+            total.mem_used_total_bytes = total
+                .mem_used_total_bytes
+                .saturating_add(stat.mem_used_total_bytes);
         }
     }
     if !found {

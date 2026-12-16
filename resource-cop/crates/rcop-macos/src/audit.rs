@@ -341,14 +341,14 @@ fn audit_colima_yaml(
                     continue;
                 }
             }
-        } else if let Some(rest) = trimmed.strip_prefix("memory:") {
-            if let Ok(v) = rest.trim().parse::<u64>() {
-                observed_mem_gib = Some(v);
-                if v > max_mem_gib {
-                    out_lines.push(format!("memory: {max_mem_gib}"));
-                    replaced_mem = true;
-                    continue;
-                }
+        } else if let Some(rest) = trimmed.strip_prefix("memory:")
+            && let Ok(v) = rest.trim().parse::<u64>()
+        {
+            observed_mem_gib = Some(v);
+            if v > max_mem_gib {
+                out_lines.push(format!("memory: {max_mem_gib}"));
+                replaced_mem = true;
+                continue;
             }
         }
         out_lines.push(line.to_string());

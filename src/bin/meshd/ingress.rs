@@ -1,7 +1,7 @@
 //! Private producer contract pinned to Resource Cop 0358205.
-use super::local::{check_dir, same_user, Endpoint};
+use super::local::{Endpoint, check_dir, same_user};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs;
 use std::io::{self, BufRead, BufReader};
 use std::os::fd::AsRawFd;
@@ -249,16 +249,17 @@ impl Ingress {
             if !producer.step(now, &mut self.latest) {
                 self.producer = None;
             }
-        } else if let Ok((stream, _)) = self.listener.accept() {
-            if same_user(&stream) && stream.set_nonblocking(true).is_ok() {
-                self.producer = Some(Producer {
-                    stream: BufReader::with_capacity(4096, stream),
-                    input: Vec::with_capacity(LIMIT),
-                    connected: now,
-                    activity: now,
-                    partial: None,
-                });
-            }
+        } else if let Ok((stream, _)) = self.listener.accept()
+            && same_user(&stream)
+            && stream.set_nonblocking(true).is_ok()
+        {
+            self.producer = Some(Producer {
+                stream: BufReader::with_capacity(4096, stream),
+                input: Vec::with_capacity(LIMIT),
+                connected: now,
+                activity: now,
+                partial: None,
+            });
         }
     }
 

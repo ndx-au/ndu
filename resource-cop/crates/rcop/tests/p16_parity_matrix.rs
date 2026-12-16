@@ -233,10 +233,10 @@ fn run_matrix_cell(net: NetworkMode, trace: WorkloadTrace) -> CellObservation {
                 ])
                 .output()
                 .unwrap();
-            if let Ok(doc) = serde_json::from_slice::<SnapshotDocument>(&snap_out.stdout) {
-                if doc.capacity.as_ref().is_some_and(|c| c.lease_count == 1) {
-                    break;
-                }
+            if let Ok(doc) = serde_json::from_slice::<SnapshotDocument>(&snap_out.stdout)
+                && doc.capacity.as_ref().is_some_and(|c| c.lease_count == 1)
+            {
+                break;
             }
             thread::sleep(Duration::from_millis(25));
         }

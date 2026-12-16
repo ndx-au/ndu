@@ -451,10 +451,9 @@ fn main() -> ExitCode {
         }),
         Commands::Clean { json, .. } => Some(json),
         _ => None,
-    } {
-        if let Err(msg) = rcop_ipc::check_scan(cli.socket.as_ref()) {
-            return print_cli_error(&msg, *json);
-        }
+    } && let Err(msg) = rcop_ipc::check_scan(cli.socket.as_ref())
+    {
+        return print_cli_error(&msg, *json);
     }
 
     match cli.command {

@@ -209,19 +209,18 @@ fn unix_now_ms() -> u64 {
 fn current_process_rss_bytes() -> u64 {
     #[cfg(target_os = "linux")]
     {
-        if let Ok(statm) = fs::read_to_string("/proc/self/statm") {
-            if let Some(rss_pages_str) = statm.split_whitespace().nth(1) {
-                if let Ok(rss_pages) = rss_pages_str.parse::<u64>() {
-                    // SAFETY: `sysconf(_SC_PAGESIZE)` is a standard POSIX query.
-                    let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-                    let page_bytes = if page_size > 0 {
-                        page_size as u64
-                    } else {
-                        4096
-                    };
-                    return rss_pages.saturating_mul(page_bytes);
-                }
-            }
+        if let Ok(statm) = fs::read_to_string("/proc/self/statm")
+            && let Some(rss_pages_str) = statm.split_whitespace().nth(1)
+            && let Ok(rss_pages) = rss_pages_str.parse::<u64>()
+        {
+            // SAFETY: `sysconf(_SC_PAGESIZE)` is a standard POSIX query.
+            let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+            let page_bytes = if page_size > 0 {
+                page_size as u64
+            } else {
+                4096
+            };
+            return rss_pages.saturating_mul(page_bytes);
         }
     }
     0
@@ -444,25 +443,25 @@ impl DaemonState {
     fn apply_l2_containment(&mut self, reason: &str) {
         let mut success = None;
         let mut target_desc = "none".to_string();
-        if let Some(ref cg_dir) = self.watch_cgroup {
-            if !self.cgroup_contains_protected(cg_dir) {
-                let already = self
-                    .throttled_scopes
-                    .iter()
-                    .any(|s| s.cgroup_dir == *cg_dir);
-                if !already {
-                    let high = set_memory_high(cg_dir, 64 * 1024 * 1024);
-                    let high_ok = high.is_ok();
-                    let prev = high.unwrap_or_else(|_| "max".into());
-                    let frozen = freeze_cgroup(cg_dir).is_ok();
-                    success = Some(high_ok && frozen);
-                    self.throttled_scopes.push(ThrottledScope {
-                        cgroup_dir: cg_dir.clone(),
-                        previous_memory_high: prev,
-                        frozen,
-                    });
-                    target_desc = cg_dir.display().to_string();
-                }
+        if let Some(ref cg_dir) = self.watch_cgroup
+            && !self.cgroup_contains_protected(cg_dir)
+        {
+            let already = self
+                .throttled_scopes
+                .iter()
+                .any(|s| s.cgroup_dir == *cg_dir);
+            if !already {
+                let high = set_memory_high(cg_dir, 64 * 1024 * 1024);
+                let high_ok = high.is_ok();
+                let prev = high.unwrap_or_else(|_| "max".into());
+                let frozen = freeze_cgroup(cg_dir).is_ok();
+                success = Some(high_ok && frozen);
+                self.throttled_scopes.push(ThrottledScope {
+                    cgroup_dir: cg_dir.clone(),
+                    previous_memory_high: prev,
+                    frozen,
+                });
+                target_desc = cg_dir.display().to_string();
             }
         }
         self.action_result("L2", success);
@@ -485,16 +484,14 @@ impl DaemonState {
             })
             .collect();
 
-        if let Ok(target) = self.allowlist.select_l3_target(&candidates) {
-            if let Some(ref cg_dir) = self.watch_cgroup {
-                if cgroup_contains_pid(cg_dir, target.pid) {
-                    success = Some(
-                        surgical_terminate_pid(target, &self.allowlist, Duration::from_millis(250))
-                            .is_ok(),
-                    );
-                    target_desc = format!("pid={} ({})", target.pid, target.comm);
-                }
-            }
+        if let Ok(target) = self.allowlist.select_l3_target(&candidates)
+            && let Some(ref cg_dir) = self.watch_cgroup
+            && cgroup_contains_pid(cg_dir, target.pid)
+        {
+            success = Some(
+                surgical_terminate_pid(target, &self.allowlist, Duration::from_millis(250)).is_ok(),
+            );
+            target_desc = format!("pid={} ({})", target.pid, target.comm);
         }
         self.action_result("L3", success);
         self.record_incident("L3", reason, "surgical_terminate_pid", &target_desc);
@@ -520,13 +517,12 @@ impl DaemonState {
             let Ok(pid) = line.trim().parse::<u32>() else {
                 continue;
             };
-            if let Some(entry) = self.scan_pool.entries().iter().find(|e| e.pid == pid) {
-                if self
+            if let Some(entry) = self.scan_pool.entries().iter().find(|e| e.pid == pid)
+                && self
                     .allowlist
                     .is_protected(entry.pid, entry.comm(), entry.cgroup_path())
-                {
-                    return true;
-                }
+            {
+                return true;
             }
         }
         false
@@ -798,10 +794,10 @@ pub fn main() -> ExitCode {
     {
         let _ = state.history.flush(Duration::from_secs(2));
     }
-    if mesh_adapter.is_enabled() {
-        if let Ok(doc) = state.build_passive_snapshot(&config, &backend, unix_now_ms()) {
-            mesh_adapter.publish_snapshot(&doc);
-        }
+    if mesh_adapter.is_enabled()
+        && let Ok(doc) = state.build_passive_snapshot(&config, &backend, unix_now_ms())
+    {
+        mesh_adapter.publish_snapshot(&doc);
     }
 
     let expected_uid = current_uid();
@@ -936,10 +932,10 @@ fn run_accept_loop(
         if SHUTDOWN.load(Ordering::SeqCst) {
             break;
         }
-        if let Some(idx) = wake_idx {
-            if pollfds[idx].revents & libc::POLLIN != 0 {
-                break;
-            }
+        if let Some(idx) = wake_idx
+            && pollfds[idx].revents & libc::POLLIN != 0
+        {
+            break;
         }
 
         let pidfd_triggered = pollfds[pidfd_start..]
@@ -950,35 +946,29 @@ fn run_accept_loop(
         }
 
         #[cfg(target_os = "linux")]
-        if let Some(idx) = psi_idx {
-            if pollfds[idx].revents & libc::POLLIN != 0 {
-                if let Some(ref mut monitor) = psi_monitor {
-                    if let Ok(rcop_linux::psi::PsiWaitResult::Triggered(sources)) = monitor.wait(0)
-                    {
-                        let now = Instant::now();
-                        let memory_event =
-                            sources.iter().any(|s| *s != rcop_linux::psi::PsiSource::Io);
-                        state.sample_and_evaluate(now, memory_event);
-                        if mesh_adapter.is_enabled() {
-                            if let Ok(doc) =
-                                state.build_passive_snapshot(config, backend, unix_now_ms())
-                            {
-                                mesh_adapter.publish_snapshot(&doc);
-                            }
-                        }
-                        last_sample = now;
-                    }
-                }
+        if let Some(idx) = psi_idx
+            && pollfds[idx].revents & libc::POLLIN != 0
+            && let Some(ref mut monitor) = psi_monitor
+            && let Ok(rcop_linux::psi::PsiWaitResult::Triggered(sources)) = monitor.wait(0)
+        {
+            let now = Instant::now();
+            let memory_event = sources.iter().any(|s| *s != rcop_linux::psi::PsiSource::Io);
+            state.sample_and_evaluate(now, memory_event);
+            if mesh_adapter.is_enabled()
+                && let Ok(doc) = state.build_passive_snapshot(config, backend, unix_now_ms())
+            {
+                mesh_adapter.publish_snapshot(&doc);
             }
+            last_sample = now;
         }
 
         let now = Instant::now();
         if now.duration_since(last_sample) >= sample_interval {
             state.sample_and_evaluate(now, false);
-            if mesh_adapter.is_enabled() {
-                if let Ok(doc) = state.build_passive_snapshot(config, backend, unix_now_ms()) {
-                    mesh_adapter.publish_snapshot(&doc);
-                }
+            if mesh_adapter.is_enabled()
+                && let Ok(doc) = state.build_passive_snapshot(config, backend, unix_now_ms())
+            {
+                mesh_adapter.publish_snapshot(&doc);
             }
             last_sample = now;
         }
@@ -1712,13 +1702,14 @@ fn evaluate_budget(
         }
     }
 
-    if let Some(zram) = telemetry.and_then(|t| t.zram) {
-        if zram.orig_data_bytes > 0 && zram.mem_used_total_bytes > 0 {
-            let total_ram = telemetry.map(|t| t.memory.total_bytes).unwrap_or(1).max(1);
-            let zram_pct = (zram.mem_used_total_bytes * 100) / total_ram;
-            if zram_pct >= 25 {
-                reasons.push(format!("zram_ram_share_{zram_pct}pct"));
-            }
+    if let Some(zram) = telemetry.and_then(|t| t.zram)
+        && zram.orig_data_bytes > 0
+        && zram.mem_used_total_bytes > 0
+    {
+        let total_ram = telemetry.map(|t| t.memory.total_bytes).unwrap_or(1).max(1);
+        let zram_pct = (zram.mem_used_total_bytes * 100) / total_ram;
+        if zram_pct >= 25 {
+            reasons.push(format!("zram_ram_share_{zram_pct}pct"));
         }
     }
 

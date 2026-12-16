@@ -33,10 +33,10 @@ fn open_files(device: u64) -> io::Result<HashSet<u64>> {
             continue;
         };
         for fd in fds {
-            if let Ok(meta) = fs::metadata(fd?.path()) {
-                if meta.dev() == device {
-                    open.insert(meta.ino());
-                }
+            if let Ok(meta) = fs::metadata(fd?.path())
+                && meta.dev() == device
+            {
+                open.insert(meta.ino());
             }
         }
     }

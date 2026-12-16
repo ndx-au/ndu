@@ -297,10 +297,10 @@ impl Config {
 
     /// Resolves the default user config path from `XDG_CONFIG_HOME` or `HOME`.
     pub fn default_user_config_path() -> Option<PathBuf> {
-        if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
-            if !xdg.is_empty() {
-                return Some(PathBuf::from(xdg).join(USER_CONFIG_REL_PATH));
-            }
+        if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
+            && !xdg.is_empty()
+        {
+            return Some(PathBuf::from(xdg).join(USER_CONFIG_REL_PATH));
         }
         std::env::var("HOME")
             .ok()
@@ -313,16 +313,16 @@ impl Config {
         partial: &PartialConfig,
         hardware: HostHardware,
     ) -> Result<(), CoreError> {
-        if let Some(ref cargo) = partial.cargo {
-            if let Some(jobs) = cargo.jobs {
-                self.cargo.jobs = jobs;
-            }
+        if let Some(ref cargo) = partial.cargo
+            && let Some(jobs) = cargo.jobs
+        {
+            self.cargo.jobs = jobs;
         }
-        if let Some(ref containers) = partial.containers {
-            if let Some(pct) = containers.memory_max_percent {
-                self.containers.memory_max_percent = pct;
-                self.containers.memory_max_bytes = pct_of(hardware.ram_bytes, pct);
-            }
+        if let Some(ref containers) = partial.containers
+            && let Some(pct) = containers.memory_max_percent
+        {
+            self.containers.memory_max_percent = pct;
+            self.containers.memory_max_bytes = pct_of(hardware.ram_bytes, pct);
         }
         if let Some(ref builds) = partial.builds {
             if let Some(pct) = builds.memory_high_percent {
@@ -353,15 +353,15 @@ impl Config {
                 self.agents.auto_freeze_idle_minutes = Some(mins);
             }
         }
-        if let Some(ref tmpfs) = partial.tmpfs {
-            if let Some(warn_gib) = tmpfs.warn_gib {
-                if !warn_gib.is_finite() || warn_gib <= 0.0 {
-                    return Err(CoreError::Validation(format!(
-                        "tmpfs.warn_gib must be a positive finite number, got {warn_gib}"
-                    )));
-                }
-                self.tmpfs.warn_bytes = (warn_gib * ONE_GIB as f64).round() as u64;
+        if let Some(ref tmpfs) = partial.tmpfs
+            && let Some(warn_gib) = tmpfs.warn_gib
+        {
+            if !warn_gib.is_finite() || warn_gib <= 0.0 {
+                return Err(CoreError::Validation(format!(
+                    "tmpfs.warn_gib must be a positive finite number, got {warn_gib}"
+                )));
             }
+            self.tmpfs.warn_bytes = (warn_gib * ONE_GIB as f64).round() as u64;
         }
         if let Some(ref mesh) = partial.mesh {
             if let Some(enabled) = mesh.enabled {

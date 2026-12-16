@@ -76,12 +76,12 @@ pub fn detect_tmog_with_path_env(
     configured_path: Option<&Path>,
     path_env: Option<&OsStr>,
 ) -> TmogAvailability {
-    if let Some(explicit) = configured_path {
-        if is_executable_file(explicit) {
-            return TmogAvailability::Available {
-                path: explicit.to_path_buf(),
-            };
-        }
+    if let Some(explicit) = configured_path
+        && is_executable_file(explicit)
+    {
+        return TmogAvailability::Available {
+            path: explicit.to_path_buf(),
+        };
     }
 
     if let Some(paths) = path_env {

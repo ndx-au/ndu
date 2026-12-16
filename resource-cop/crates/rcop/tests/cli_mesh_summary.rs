@@ -109,10 +109,10 @@ fn assert_zero_inet_sockets(pid: u32) {
         let entry = entry.expect("fd entry");
         if let Ok(target) = fs::read_link(entry.path()) {
             let s = target.to_string_lossy();
-            if let Some(rest) = s.strip_prefix("socket:[") {
-                if let Some(inode) = rest.strip_suffix(']') {
-                    proc_socket_inodes.insert(inode.to_string());
-                }
+            if let Some(rest) = s.strip_prefix("socket:[")
+                && let Some(inode) = rest.strip_suffix(']')
+            {
+                proc_socket_inodes.insert(inode.to_string());
             }
         }
     }

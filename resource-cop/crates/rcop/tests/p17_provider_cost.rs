@@ -297,12 +297,12 @@ fn p17_s01_status_reports_separate_daemon_and_exporter_telemetry() {
             }
             for client in &mut clients {
                 let mut line = String::new();
-                if let Ok(n) = client.read_line(&mut line) {
-                    if n > 0 {
-                        assert!(line.trim_end().len() <= MESH_MAX_FRAME_BYTES);
-                        validate_mesh_summary_bytes(line.trim_end().as_bytes()).unwrap();
-                        frames_clone.fetch_add(1, Ordering::Relaxed);
-                    }
+                if let Ok(n) = client.read_line(&mut line)
+                    && n > 0
+                {
+                    assert!(line.trim_end().len() <= MESH_MAX_FRAME_BYTES);
+                    validate_mesh_summary_bytes(line.trim_end().as_bytes()).unwrap();
+                    frames_clone.fetch_add(1, Ordering::Relaxed);
                 }
             }
             thread::sleep(Duration::from_millis(10));

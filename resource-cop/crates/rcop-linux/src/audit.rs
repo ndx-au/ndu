@@ -550,10 +550,10 @@ fn audit_cargo_guardrails(roots: &AuditRoots, hw: &HostHardware) -> Option<Audit
     let build_tbl = doc
         .entry("build")
         .or_insert_with(|| toml::Value::Table(toml::Table::new()));
-    if let toml::Value::Table(t) = build_tbl {
-        if !jobs_ok {
-            t.insert("jobs".to_string(), toml::Value::Integer(max_jobs));
-        }
+    if let toml::Value::Table(t) = build_tbl
+        && !jobs_ok
+    {
+        t.insert("jobs".to_string(), toml::Value::Integer(max_jobs));
     }
 
     if !has_fast_linker {

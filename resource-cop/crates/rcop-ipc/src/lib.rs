@@ -656,10 +656,10 @@ pub fn resolve_user_socket_path() -> Result<PathBuf, IpcError> {
 /// Resolves the active socket path, preferring User Mode `$XDG_RUNTIME_DIR` if present,
 /// or falling back to System Guard Mode `/run/resource-cop/daemon.sock` if it exists.
 pub fn resolve_client_socket_path() -> Result<PathBuf, IpcError> {
-    if let Ok(user_sock) = resolve_user_socket_path() {
-        if user_sock.exists() {
-            return Ok(user_sock);
-        }
+    if let Ok(user_sock) = resolve_user_socket_path()
+        && user_sock.exists()
+    {
+        return Ok(user_sock);
     }
     let sys_sock = PathBuf::from(SYSTEM_SOCKET_PATH);
     if sys_sock.exists() {

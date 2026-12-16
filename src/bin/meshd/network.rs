@@ -350,13 +350,16 @@ impl Link {
                 let Ok((stream, SocketAddr::V4(remote))) = listener.accept() else {
                     break;
                 };
-                if self.scope.allows(*remote.ip())
+                if (self.scope.allows(*remote.ip())
                     || (self.tailnet_endpoint.is_some()
-                        && tailnet::allowed(self.scope, *self.selection.address.ip(), *remote.ip()))
+                        && tailnet::allowed(
+                            self.scope,
+                            *self.selection.address.ip(),
+                            *remote.ip(),
+                        )))
+                    && let Ok(reader) = Reader::new(stream, *remote.ip(), now)
                 {
-                    if let Ok(reader) = Reader::new(stream, *remote.ip(), now) {
-                        self.readers.push(reader);
-                    }
+                    self.readers.push(reader);
                 }
             }
         }
@@ -365,11 +368,11 @@ impl Link {
     }
 
     fn discovery(&mut self, now: Instant, registry: &mut Registry) {
-        if let Some(mdns) = self.mdns.as_mut() {
-            if mdns.tick(self.scope, registry, now).is_err() {
-                self.mdns = None;
-                registry.withdraw(Transport::Lan, *self.selection.address.ip());
-            }
+        if let Some(mdns) = self.mdns.as_mut()
+            && mdns.tick(self.scope, registry, now).is_err()
+        {
+            self.mdns = None;
+            registry.withdraw(Transport::Lan, *self.selection.address.ip());
         }
         if let Some(directory) = self.tailnet.as_mut() {
             directory.tick(self.scope, registry, now);

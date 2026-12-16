@@ -1,7 +1,7 @@
 use super::ingress::Ingress;
 use super::management;
 use super::network::{Network, Selection};
-use super::sampler::{Sampler, Snapshot, PROVIDERS};
+use super::sampler::{PROVIDERS, Sampler, Snapshot};
 use ndx_dev_utils::mesh::decode_subscription;
 use std::env;
 use std::fs::{self, DirBuilder, File, OpenOptions};
@@ -54,11 +54,11 @@ pub(super) struct Endpoint {
 
 impl Drop for Endpoint {
     fn drop(&mut self) {
-        if let Ok(metadata) = fs::symlink_metadata(&self.path) {
-            if metadata.file_type().is_socket() && (metadata.dev(), metadata.ino()) == self.identity
-            {
-                let _ = fs::remove_file(&self.path);
-            }
+        if let Ok(metadata) = fs::symlink_metadata(&self.path)
+            && metadata.file_type().is_socket()
+            && (metadata.dev(), metadata.ino()) == self.identity
+        {
+            let _ = fs::remove_file(&self.path);
         }
     }
 }
@@ -406,13 +406,13 @@ impl Client {
         let result: serde_json::Value =
             serde_json::from_str(&response).expect("validated response");
         let id = result["client"].as_str().expect("validated client");
-        if let Some(subscription) = &self.subscription {
-            if subscription.id != id {
-                self.close_after_output = true;
-                self.subscription = None;
-                self.respond(b"reason=malformed\n".to_vec(), now);
-                return;
-            }
+        if let Some(subscription) = &self.subscription
+            && subscription.id != id
+        {
+            self.close_after_output = true;
+            self.subscription = None;
+            self.respond(b"reason=malformed\n".to_vec(), now);
+            return;
         }
         match result["op"].as_str() {
             Some("subscribed") => {
@@ -555,7 +555,7 @@ pub fn serve(options: Options) -> io::Result<()> {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidInput,
                         "Resource Cop fixture and live ingress cannot be combined",
-                    ))
+                    ));
                 }
             }
         }

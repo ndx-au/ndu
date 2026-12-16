@@ -268,10 +268,10 @@ pub fn resolve_meshd_socket_path(override_path: Option<PathBuf>) -> PathBuf {
     if let Some(p) = override_path {
         return p;
     }
-    if let Ok(xdg) = std::env::var("XDG_RUNTIME_DIR") {
-        if !xdg.is_empty() {
-            return PathBuf::from(xdg).join("ndu").join("meshd.sock");
-        }
+    if let Ok(xdg) = std::env::var("XDG_RUNTIME_DIR")
+        && !xdg.is_empty()
+    {
+        return PathBuf::from(xdg).join("ndu").join("meshd.sock");
     }
     PathBuf::from("/run/ndu/meshd.sock")
 }
@@ -375,10 +375,11 @@ fn worker_loop(
             if now < next_connect_at {
                 let wait_dur = next_connect_at.duration_since(now);
                 let (lock, cvar) = &*slot;
-                if let Ok(guard) = lock.lock() {
-                    if !guard.shutdown && guard.enabled {
-                        let _ = cvar.wait_timeout(guard, wait_dur);
-                    }
+                if let Ok(guard) = lock.lock()
+                    && !guard.shutdown
+                    && guard.enabled
+                {
+                    let _ = cvar.wait_timeout(guard, wait_dur);
                 }
                 continue;
             }

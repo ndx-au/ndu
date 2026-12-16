@@ -220,10 +220,10 @@ impl ProcScanPool {
                     item.ppid = ppid;
                 }
             } else if let Some(rest) = line.strip_prefix("Uid:") {
-                if let Some(uid_str) = rest.split_whitespace().next() {
-                    if let Ok(uid) = uid_str.parse::<u32>() {
-                        item.uid = uid;
-                    }
+                if let Some(uid_str) = rest.split_whitespace().next()
+                    && let Ok(uid) = uid_str.parse::<u32>()
+                {
+                    item.uid = uid;
                 }
             } else if let Some(rest) = line.strip_prefix("VmRSS:") {
                 if let Some(kb) = rest
@@ -233,14 +233,13 @@ impl ProcScanPool {
                 {
                     item.rss_bytes = kb.saturating_mul(1024);
                 }
-            } else if let Some(rest) = line.strip_prefix("VmSwap:") {
-                if let Some(kb) = rest
+            } else if let Some(rest) = line.strip_prefix("VmSwap:")
+                && let Some(kb) = rest
                     .split_whitespace()
                     .next()
                     .and_then(|s| s.parse::<u64>().ok())
-                {
-                    item.swap_bytes = kb.saturating_mul(1024);
-                }
+            {
+                item.swap_bytes = kb.saturating_mul(1024);
             }
         }
 

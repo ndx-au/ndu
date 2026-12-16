@@ -75,10 +75,10 @@ fn start_daemon(runtime_dir: &Path, socket: &Path, config_path: &Path) -> Daemon
             let out = Command::new(rcop_bin())
                 .args(["--socket", socket.to_str().unwrap(), "ping", "--json"])
                 .output();
-            if let Ok(o) = out {
-                if o.status.success() {
-                    return guard;
-                }
+            if let Ok(o) = out
+                && o.status.success()
+            {
+                return guard;
             }
         }
         thread::sleep(Duration::from_millis(25));

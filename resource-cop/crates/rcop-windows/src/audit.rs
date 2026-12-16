@@ -206,29 +206,27 @@ pub fn build_wslconfig_remediation(existing: &str, rec: WslCapRecommendation) ->
             continue;
         }
 
-        if in_wsl2 {
-            if let Some((k, _)) = trimmed.split_once('=') {
-                let key = k.trim().to_ascii_lowercase();
-                if key == "memory" && need_mem {
-                    out_lines.push(format!("memory={}GB", rec.memory_gib));
-                    wrote_mem = true;
-                    continue;
-                }
-                if key == "swap" && need_swap {
-                    out_lines.push(format!("swap={}GB", rec.swap_gib));
-                    wrote_swap = true;
-                    continue;
-                }
-                if key == "processors" && need_proc {
-                    out_lines.push(format!("processors={}", rec.processors));
-                    wrote_proc = true;
-                    continue;
-                }
-                if key == "automemoryreclaim" && need_reclaim {
-                    out_lines.push("autoMemoryReclaim=gradual".to_string());
-                    wrote_reclaim = true;
-                    continue;
-                }
+        if in_wsl2 && let Some((k, _)) = trimmed.split_once('=') {
+            let key = k.trim().to_ascii_lowercase();
+            if key == "memory" && need_mem {
+                out_lines.push(format!("memory={}GB", rec.memory_gib));
+                wrote_mem = true;
+                continue;
+            }
+            if key == "swap" && need_swap {
+                out_lines.push(format!("swap={}GB", rec.swap_gib));
+                wrote_swap = true;
+                continue;
+            }
+            if key == "processors" && need_proc {
+                out_lines.push(format!("processors={}", rec.processors));
+                wrote_proc = true;
+                continue;
+            }
+            if key == "automemoryreclaim" && need_reclaim {
+                out_lines.push("autoMemoryReclaim=gradual".to_string());
+                wrote_reclaim = true;
+                continue;
             }
         }
         out_lines.push(raw_line.to_string());

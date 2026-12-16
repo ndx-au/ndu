@@ -34,10 +34,10 @@ pub fn default_macos_allowlist_roots(
             CacheCategory::CargoRegistryCache,
         ),
     ];
-    if let Ok(tmpdir) = std::env::var("TMPDIR") {
-        if !tmpdir.is_empty() {
-            roots.push(AllowlistRoot::cache_root(tmpdir, CacheCategory::Tmp));
-        }
+    if let Ok(tmpdir) = std::env::var("TMPDIR")
+        && !tmpdir.is_empty()
+    {
+        roots.push(AllowlistRoot::cache_root(tmpdir, CacheCategory::Tmp));
     }
     if let Some(ws) = workspace_root {
         roots.push(AllowlistRoot::dev_root(ws));
@@ -127,14 +127,14 @@ pub fn collect_volumes_telemetry() -> Vec<TmpfsTelemetry> {
 pub fn parse_diskutil_apfs_purgeable(output: &str) -> Option<u64> {
     for line in output.lines() {
         let trimmed = line.trim();
-        if trimmed.contains("Purgeable") {
-            if let Some(paren_start) = trimmed.find('(') {
-                let inside = &trimmed[paren_start + 1..];
-                if let Some(num_tok) = inside.split_whitespace().next() {
-                    if let Ok(bytes) = num_tok.parse::<u64>() {
-                        return Some(bytes);
-                    }
-                }
+        if trimmed.contains("Purgeable")
+            && let Some(paren_start) = trimmed.find('(')
+        {
+            let inside = &trimmed[paren_start + 1..];
+            if let Some(num_tok) = inside.split_whitespace().next()
+                && let Ok(bytes) = num_tok.parse::<u64>()
+            {
+                return Some(bytes);
             }
         }
     }
@@ -153,15 +153,15 @@ pub fn parse_lsof_f_output(output: &str) -> Vec<OpenFdHolder> {
             cur_comm = String::from("unknown");
         } else if let Some(comm) = line.strip_prefix('c') {
             cur_comm = comm.trim().to_string();
-        } else if let Some(name) = line.strip_prefix('n') {
-            if let Some(pid) = cur_pid {
-                holders.push(OpenFdHolder {
-                    pid,
-                    comm: cur_comm.clone(),
-                    fd: "vnode".to_string(),
-                    target: name.to_string(),
-                });
-            }
+        } else if let Some(name) = line.strip_prefix('n')
+            && let Some(pid) = cur_pid
+        {
+            holders.push(OpenFdHolder {
+                pid,
+                comm: cur_comm.clone(),
+                fd: "vnode".to_string(),
+                target: name.to_string(),
+            });
         }
     }
     holders

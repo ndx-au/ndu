@@ -1,6 +1,6 @@
 use super::ingress::Ingress;
 use ndx_dev_utils::mesh::decode_summary;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -104,14 +104,12 @@ impl Sampler {
                     ).into_bytes();
                     bytes.extend_from_slice(&raw);
                     bytes.extend_from_slice(b"}}");
-                    if decode_summary(&bytes).is_ok() {
-                        if let Ok(mut value) = serde_json::from_slice::<Value>(&raw) {
-                            if let Some(age) = value["age_ms"].as_u64() {
-                                value["age_ms"] =
-                                    json!(age.saturating_add(age_delta).min(MAX_AGE_MS));
-                                providers.insert((*name).into(), value);
-                            }
-                        }
+                    if decode_summary(&bytes).is_ok()
+                        && let Ok(mut value) = serde_json::from_slice::<Value>(&raw)
+                        && let Some(age) = value["age_ms"].as_u64()
+                    {
+                        value["age_ms"] = json!(age.saturating_add(age_delta).min(MAX_AGE_MS));
+                        providers.insert((*name).into(), value);
                     }
                 }
             }

@@ -98,10 +98,10 @@ impl VmStatMetrics {
             }
             if let Some(idx) = trimmed.find("page size of ") {
                 let rest = &trimmed[idx + "page size of ".len()..];
-                if let Some(num_str) = rest.split_whitespace().next() {
-                    if let Ok(ps) = num_str.parse::<u64>() {
-                        metrics.page_size_bytes = ps;
-                    }
+                if let Some(num_str) = rest.split_whitespace().next()
+                    && let Ok(ps) = num_str.parse::<u64>()
+                {
+                    metrics.page_size_bytes = ps;
                 }
                 continue;
             }

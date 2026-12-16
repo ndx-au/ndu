@@ -1044,16 +1044,17 @@ class P01S03BootstrapAndPackagingTests(unittest.TestCase):
             payload = missing.read_bytes()
             missing.unlink()
             rejected = subprocess.run(
-                [sys.executable, script, artifacts, output], capture_output=True, text=True
+                [sys.executable, "-B", script, artifacts, output], capture_output=True, text=True
             )
             self.assertNotEqual(rejected.returncode, 0)
             self.assertIn(missing.name, rejected.stderr)
             self.assertFalse(output.exists())
             missing.write_bytes(payload)
-            subprocess.run([sys.executable, script, artifacts, output], check=True)
+            subprocess.run([sys.executable, "-B", script, artifacts, output], check=True)
             marker = json.loads((output / "ndu-consolidated-v1.json").read_text())
             self.assertEqual(marker["schema"], 1)
-            self.assertEqual(len(marker["assets"]), 42)
+            self.assertEqual(len(marker["assets"]), 41)
+            self.assertNotIn("ndx-dev-utils", marker["assets"])
             repo = script.parent.parent
             for asset, source in (
                 ("LICENSE", repo / "LICENSE"),
@@ -1065,6 +1066,54 @@ class P01S03BootstrapAndPackagingTests(unittest.TestCase):
                 self.assertEqual((output / asset).read_bytes(), source.read_bytes())
             for name, digest in marker["assets"].items():
                 self.assertEqual(hashlib.sha256((output / name).read_bytes()).hexdigest(), digest)
+
+            key = Path(tmp) / "signing-key.pem"
+            subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", key], check=True)
+            pin = subprocess.check_output(
+                ["openssl", "pkey", "-in", key, "-pubout", "-outform", "DER"]
+            )[-32:].hex()
+            signed = Path(tmp) / "signed"
+            signer = [sys.executable, "-B", script.with_name("sign-release.py")]
+            tag = "v0.1.0-alpha.5"
+            subprocess.run(
+                [*signer, "sign", output, signed, "--tag", tag,
+                 "--signing-key", key, "--public-key", pin], check=True,
+            )
+            verify = [*signer, "verify", signed, "--tag", tag, "--public-key", pin]
+            subprocess.run(verify, check=True)
+            document = json.loads((signed / "ndu-release-v1.json").read_text())
+            catalogue = json.loads((signed / "alpha.json").read_text())
+            self.assertEqual(document["tag"], tag)
+            self.assertEqual(document["channel"], "alpha")
+            self.assertEqual(catalogue["tag"], tag)
+            for host in hosts:
+                self.assertEqual(
+                    document["installer"]["targets"][host]["sha256"],
+                    "sha256:" + catalogue[f"installer_sha256_{host}"],
+                )
+
+            asset = signed / "sleepi-darwin-x86_64"
+            original = asset.read_bytes()
+            asset.unlink()
+            omitted = subprocess.run(verify, capture_output=True, text=True)
+            self.assertNotEqual(omitted.returncode, 0)
+            self.assertIn(asset.name, omitted.stderr)
+            asset.write_bytes(original)
+
+            # Recompute the unsigned checksum inventory after changing the signature.
+            # Signature verification must still fail.
+            manifest = signed / "ndu-release-v1.json"
+            signature = document["signature"]["sig"]
+            document["signature"]["sig"] = ("0" if signature[0] != "0" else "1") + signature[1:]
+            original_digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+            manifest.write_text(json.dumps(document))
+            sums_path = signed / "SHA256SUMS"
+            sums_path.write_text(sums_path.read_text().replace(
+                original_digest, hashlib.sha256(manifest.read_bytes()).hexdigest()
+            ))
+            forged = subprocess.run(verify, capture_output=True, text=True)
+            self.assertNotEqual(forged.returncode, 0)
+            self.assertIn("openssl failed", forged.stderr)
 
     def test_shell_checks_and_packaging_script(self):
         repo_root = Path(__file__).resolve().parent.parent
@@ -1218,12 +1267,31 @@ exit 1
             proc_ver = tmp_path / "proc_version"
             proc_ver.write_text("Linux version 5.15.153.1-microsoft-standard-WSL2")
 
+            selected_tag = "v0.1.0-alpha.5"
+            catalogue = json.dumps({
+                "schema": 1,
+                "tag": selected_tag,
+                f"installer_sha256_{host}": expected_sha,
+            }, indent=2).encode()
+            paths = []
+            replies = {
+                "/ndx-au/ndu/main/distribution/alpha.json": catalogue,
+                f"/download/{selected_tag}/alpha.json": catalogue,
+                f"/download/{selected_tag}/ndx-dev-utils-{host}": payload,
+                f"/ndx-au/ndu/v0.1.0-alpha.4/ndx-dev-utils-{host}": payload,
+            }
+
             class Handler(http.server.BaseHTTPRequestHandler):
                 def do_GET(self):
+                    paths.append(self.path)
+                    if self.path not in replies:
+                        self.send_error(404)
+                        return
+                    body = replies[self.path]
                     self.send_response(200)
-                    self.send_header("Content-Length", str(len(payload)))
+                    self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
-                    self.wfile.write(payload)
+                    self.wfile.write(body)
 
                 def log_message(self, *args):
                     pass
@@ -1237,10 +1305,8 @@ exit 1
                     "PATH": str(restricted_bin),
                     "HOME": str(tmp_path),
                     "TMPDIR": str(tmp_path),
-                    "NDU_CHANNEL": "dev",
-                    "NDU_REPO_VISIBILITY": "public",
                     "NDU_RAW_BASE": f"http://127.0.0.1:{port}/ndx-au/ndu",
-                    "NDU_INSTALLER_SHA256": expected_sha,
+                    "NDU_RELEASE_BASE": f"http://127.0.0.1:{port}/download",
                     "NDU_PROC_VERSION": str(proc_ver),
                 }
                 res_pub = subprocess.run(
@@ -1251,6 +1317,49 @@ exit 1
                 )
                 self.assertEqual(res_pub.returncode, 0, res_pub.stderr)
                 self.assertEqual(marker.read_text(), f"{host}:1:--quiet")
+                self.assertEqual(effective_pin.read_text(), selected_tag)
+                self.assertEqual(paths, [
+                    "/ndx-au/ndu/main/distribution/alpha.json",
+                    f"/download/{selected_tag}/ndx-dev-utils-{host}",
+                ])
+
+                for args, env, expected_path in (
+                    (["--version", selected_tag], pub_env,
+                     f"/download/{selected_tag}/alpha.json"),
+                    ([], {**pub_env, "NDU_CHANNEL": "dev", "NDU_REPO_VISIBILITY": "public",
+                          "NDU_INSTALLER_SHA256": expected_sha},
+                     f"/ndx-au/ndu/v0.1.0-alpha.4/ndx-dev-utils-{host}"),
+                ):
+                    paths.clear()
+                    result = subprocess.run(
+                        [str(restricted_bin / "sh"), str(install_sh), *args],
+                        env=env, capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(paths[0], expected_path)
+
+                marker.unlink()
+                replies[f"/download/{selected_tag}/ndx-dev-utils-{host}"] = bytes(corrupted)
+                bad_public = subprocess.run(
+                    [str(restricted_bin / "sh"), str(install_sh)],
+                    env=pub_env, capture_output=True, text=True,
+                )
+                self.assertNotEqual(bad_public.returncode, 0)
+                self.assertIn("checksum mismatch", bad_public.stderr)
+                self.assertFalse(marker.exists())
+
+                paths.clear()
+                replies["/ndx-au/ndu/main/distribution/alpha.json"] = catalogue.replace(
+                    selected_tag.encode(), b"../invalid"
+                )
+                bad_catalogue = subprocess.run(
+                    [str(restricted_bin / "sh"), str(install_sh)],
+                    env=pub_env, capture_output=True, text=True,
+                )
+                self.assertNotEqual(bad_catalogue.returncode, 0)
+                self.assertIn("Invalid public release tag in catalogue", bad_catalogue.stderr)
+                self.assertEqual(paths, ["/ndx-au/ndu/main/distribution/alpha.json"])
+                self.assertFalse(marker.exists())
             finally:
                 server.shutdown()
                 server.server_close()

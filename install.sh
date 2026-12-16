@@ -5,13 +5,33 @@ ndx_install() (
     umask 077
     fail() { printf 'ndx-dev-utils: %s\n' "$*" >&2; exit 1; }
     cd /
-    export GH_HOST=github.com GH_PROMPT_DISABLED=1
 
-    channel=${NDU_CHANNEL:-dev}
-    visibility=${NDU_REPO_VISIBILITY:-private}
+    visibility=${NDU_REPO_VISIBILITY:-public}
+    channel=${NDU_CHANNEL:-}
+    requested_tag=${NDU_TAG:-${NDU_RELEASE_TAG:-}}
+    value_for=
+    for arg do
+        case "$value_for" in
+            --channel) channel=$arg ;;
+            --visibility) visibility=$arg ;;
+            --version) requested_tag=$arg ;;
+        esac
+        if [ -n "$value_for" ]; then
+            value_for=
+        else
+            case "$arg" in
+                --channel|--visibility|--version|--manifest|--pinned-key|--validate-manifest|--skill-harness)
+                    value_for=$arg ;;
+            esac
+        fi
+    done
+    [ -z "$value_for" ] || fail "$value_for requires a value."
+    if [ -z "$channel" ]; then
+        case "$visibility" in private) channel=dev ;; *) channel=alpha ;; esac
+    fi
     installer_mode=${NDU_INSTALLER_MODE:-rust}
     publisher=${NDU_INSTALLER_REPO:-ndx-au/ndu}
-    tag=${NDU_TAG:-v0.1.0-alpha.4}
+    tag=${requested_tag:-v0.1.0-alpha.4}
 
     uname_s=$(uname -s)
     uname_m=$(uname -m)
@@ -58,22 +78,47 @@ ndx_install() (
     fetch_public() {
         url=$1
         dest=$2
-        if command -v curl >/dev/null 2>&1; then
-            curl -fsSL "$url" -o "$dest" || fail "Failed to download $url"
-        elif command -v wget >/dev/null 2>&1; then
-            wget -qO "$dest" "$url" || fail "Failed to download $url"
-        else
-            fail 'Install curl or wget for public channel downloads.'
-        fi
+        command -v curl >/dev/null 2>&1 || fail 'Install curl for public channel downloads.'
+        case "$url" in
+            https://*) protocols='=https' ;;
+            http://*) protocols='=http,https' ;;
+            *) fail 'Public download URLs must use HTTPS or HTTP.' ;;
+        esac
+        curl -q --proto "$protocols" --proto-redir "$protocols" -fsSL -o "$dest" -- "$url" ||
+            fail "Failed to download $url"
+    }
+
+    valid_tag() {
+        case "$1" in *[!0-9a-z.-]*) return 1 ;; esac
+        printf '%s\n' "$1" |
+            LC_ALL=C grep -qxE 'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta)\.(0|[1-9][0-9]*))?'
+    }
+
+    catalogue_field() {
+        # The publisher emits one field per line. Reject absent or repeated fields.
+        LC_ALL=C awk -F '"' -v key="$1" '
+            $2 == "schema" {
+                if (++schema != 1 || $3 !~ /^[[:space:]]*:[[:space:]]*1,[[:space:]]*$/)
+                    exit 1
+            }
+            $2 == key {
+                if (++count != 1 || NF != 5 || $1 !~ /^[[:space:]]*$/ ||
+                    $3 !~ /^[[:space:]]*:[[:space:]]*$/ || $5 !~ /^,?[[:space:]]*$/)
+                    exit 1
+                value = $4
+            }
+            END { if (schema != 1 || count != 1) exit 1; print value }
+        ' "$work/catalogue"
     }
 
     if [ "$visibility" = private ]; then
+        export GH_HOST=github.com GH_PROMPT_DISABLED=1
         command -v gh >/dev/null 2>&1 || fail 'Install GitHub CLI (gh), then run gh auth login.'
         gh api user >/dev/null 2>&1 || fail 'Sign in with gh auth login --hostname github.com.'
         state=$(gh api user/memberships/orgs/ndx-au --jq .state 2>/dev/null) ||
             fail 'Cannot verify ndx-au membership. Members can try gh auth refresh -h github.com -s read:org.'
         [ "$state" = active ] || fail 'Active ndx-au membership required.'
-        if [ -z "${NDU_TAG:-}" ] && [ "$publisher" = ndx-au/ndu ]; then
+        if [ -z "$requested_tag" ] && [ "$publisher" = ndx-au/ndu ]; then
             consolidated=$(gh api 'repos/ndx-au/ndu/releases?per_page=100' --jq '
                 [.[] | select(.draft == false)
                     | select([.assets[] | select(.state == "uploaded") | .name] | index("ndu-consolidated-v1.json"))
@@ -139,6 +184,47 @@ ndx_install() (
 
     asset="ndx-dev-utils-$host"
     installer_sha=${NDU_INSTALLER_SHA256:-}
+    work=$(mktemp -d "${TMPDIR:-/tmp}/ndx-dev-utils.XXXXXXXX")
+    trap 'rm -f "$work/installer" "$work/catalogue"; rmdir "$work"' EXIT
+    trap 'exit 1' HUP INT TERM
+
+    public_channel=
+    if [ "$visibility" = public ]; then
+        case "$channel" in
+            release|alpha) public_channel=alpha ;;
+            beta|stable) public_channel=$channel ;;
+            dev) ;;
+            *) fail "Unsupported channel: $channel" ;;
+        esac
+    fi
+    if [ -n "$public_channel" ]; then
+        tag=$requested_tag
+        if [ -n "$tag" ]; then
+            valid_tag "$tag" || fail 'Invalid public release tag.'
+        fi
+        if [ -z "$tag" ] || [ -z "$installer_sha" ]; then
+            raw=${NDU_RAW_BASE:-"https://raw.githubusercontent.com/$publisher"}
+            base=${NDU_RELEASE_BASE:-"https://github.com/$publisher/releases/download"}
+            catalogue="${raw%/}/main/distribution/$public_channel.json"
+            if [ -n "$tag" ]; then
+                catalogue="${base%/}/$tag/$public_channel.json"
+            fi
+            fetch_public "${NDU_CATALOGUE_URL:-$catalogue}" "$work/catalogue"
+            selected_tag=$(catalogue_field tag) || fail 'Invalid release catalogue tag.'
+            valid_tag "$selected_tag" || fail 'Invalid public release tag in catalogue.'
+            [ -z "$tag" ] || [ "$tag" = "$selected_tag" ] || fail 'Release catalogue tag mismatch.'
+            tag=$selected_tag
+            if [ -z "$installer_sha" ]; then
+                installer_sha=$(catalogue_field "installer_sha256_$host") ||
+                    fail "Invalid release catalogue digest for $host."
+            fi
+        fi
+        case "$public_channel:$tag" in
+            alpha:*-alpha.*|beta:*-beta.*) ;;
+            stable:*) case "$tag" in *-*) fail 'Release tag does not match the stable channel.' ;; esac ;;
+            *) fail "Release tag does not match the $public_channel channel." ;;
+        esac
+    fi
     if [ -z "$installer_sha" ] && [ "$channel" = dev ] && [ "$visibility" = private ] && [ "$publisher" = ndx-au/ndu ]; then
         installer_sha=$(release_digest "$tag" "$asset") || exit 1
     fi
@@ -148,17 +234,13 @@ ndx_install() (
     esac
     [ "${#installer_sha}" = 64 ] ||
         fail 'NDU_INSTALLER_SHA256 must be a 64-character lowercase hexadecimal digest.'
-    work=$(mktemp -d "${TMPDIR:-/tmp}/ndx-dev-utils.XXXXXXXX")
-    trap 'rm -f "$work/installer"; rmdir "$work"' EXIT
-    trap 'exit 1' HUP INT TERM
-
     if [ "$channel" = dev ] && [ "$visibility" = private ]; then
         gh release download "$tag" -R "$publisher" -p "$asset" -O "$work/installer" ||
             fail "Cannot obtain $asset from $publisher at $tag. Check the release tag, platform and repository access."
     elif [ "$channel" = dev ] && [ "$visibility" = public ]; then
         base=${NDU_RAW_BASE:-"https://raw.githubusercontent.com/$publisher"}
         fetch_public "${base%/}/$tag/$asset" "$work/installer"
-    elif [ "$channel" = release ]; then
+    elif [ -n "$public_channel" ] || [ "$channel" = release ]; then
         base=${NDU_RELEASE_BASE:-"https://github.com/$publisher/releases/download"}
         fetch_public "${base%/}/$tag/$asset" "$work/installer"
     else
@@ -167,7 +249,10 @@ ndx_install() (
 
     verify_sha256 "$work/installer" "$installer_sha"
     chmod 700 "$work/installer"
-    if [ "$channel" = dev ] && [ "$visibility" = private ] && [ "$publisher" = ndx-au/ndu ]; then
+    if [ -n "$public_channel" ]; then
+        export NDU_RELEASE_TAG="$tag" NDU_CHANNEL="$public_channel" NDU_REPO_VISIBILITY=public
+        export NDU_OFFER_SKILLS="${NDU_OFFER_SKILLS:-1}"
+    elif [ "$channel" = dev ] && [ "$visibility" = private ] && [ "$publisher" = ndx-au/ndu ]; then
         export NDU_RELEASE_TAG="$tag"
     fi
     "$work/installer" "$@"

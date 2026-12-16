@@ -7,14 +7,7 @@ import json
 from pathlib import Path
 import shutil
 
-HOSTS = ("linux-x86_64", "linux-aarch64", "darwin-x86_64", "darwin-aarch64")
-BUNDLES = {
-    "ndu": ("ndx-dev-utils", "meshd"),
-    "resource-cop": ("rcop", "resource-copd", "resource-cop-tray", "resource-cop-ui"),
-    "ops-man": ("ops-man",),
-    "ops-mon": ("ops-mon",),
-    "sleepi": ("sleepi",),
-}
+from release_layout import BUNDLES, HOSTS, MARKER, SUPPORT_FILES
 
 
 def assemble(artifacts, output):
@@ -25,14 +18,7 @@ def assemble(artifacts, output):
         for bundle, binaries in BUNDLES.items()
         for binary in binaries
     }
-    sources.update({
-        "install.sh": root / "install.sh",
-        "ndx-dev-utils": root / "scripts/ndx-dev-utils",
-        "LICENSE": root / "LICENSE",
-        "LICENSE-Crossterm": root / "vendor/crossterm/LICENSE",
-        "THIRD-PARTY-NOTICES.md": root / "docs/release-notices.md",
-        "SOURCE-ATTRIBUTION.md": root / "docs/native-workspace-import.md",
-    })
+    sources.update({name: root / relative for name, relative in SUPPORT_FILES.items()})
     for name, source in sources.items():
         if not source.is_file() or source.is_symlink() or source.stat().st_size == 0:
             raise ValueError(f"Missing or invalid staged asset {name}: {source}")
@@ -44,10 +30,9 @@ def assemble(artifacts, output):
         destination.chmod(0o644 if name.startswith(("LICENSE", "THIRD-PARTY-", "SOURCE-")) else 0o755)
         with destination.open("rb") as stream:
             digests[name] = hashlib.file_digest(stream, "sha256").hexdigest()
-    marker_name = "ndu-consolidated-v1.json"
-    marker = output / marker_name
+    marker = output / MARKER
     marker.write_text(json.dumps({"schema": 1, "assets": digests}, indent=2) + "\n")
-    digests[marker_name] = hashlib.sha256(marker.read_bytes()).hexdigest()
+    digests[MARKER] = hashlib.sha256(marker.read_bytes()).hexdigest()
     (output / "SHA256SUMS").write_text(
         "".join(f"{digest}  {name}\n" for name, digest in sorted(digests.items()))
     )

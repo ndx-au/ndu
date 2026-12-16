@@ -760,10 +760,7 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
     if !manifest_path.is_file() {
         return Err("Previous manifest is missing.".to_string());
     }
-    let txt = fs::read_to_string(&manifest_path)
-        .map_err(|e| format!("Cannot read previous manifest: {e}"))?;
-    let manifest: ActiveManifest = serde_json::from_str(&txt)
-        .map_err(|e| format!("Malformed previous manifest: {e}"))?;
+    let manifest = read_active_manifest(&manifest_path)?;
     validate_digest(&manifest.installer.digest, "installer")?;
     if sha256_file(&prev_target.join("ndx-dev-utils"))? != manifest.installer.digest {
         return Err("Previous manifest verification failed for ndx-dev-utils.".to_string());
@@ -1313,5 +1310,46 @@ pub fn install(opts: &Options) -> Result<(), String> {
 
 fn read_active_manifest(path: &Path) -> Result<ActiveManifest, String> {
     let txt = fs::read_to_string(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
-    serde_json::from_str(&txt).map_err(|e| format!("Invalid active manifest: {e}"))
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum StoredManifest {
+        Current(ActiveManifest),
+        Alpha3 {
+            tag: String,
+            host: String,
+            hashes: BTreeMap<String, String>,
+        },
+    }
+
+    match serde_json::from_str(&txt).map_err(|e| format!("Invalid active manifest: {e}"))? {
+        StoredManifest::Current(manifest) => Ok(manifest),
+        StoredManifest::Alpha3 { tag, host, mut hashes } => {
+            if tag != "v0.1.0-alpha.3" {
+                return Err("Unsupported legacy installation manifest version".into());
+            }
+            let digest = hashes.remove("ndx-dev-utils").ok_or("Legacy installer digest is missing")?;
+            // Rollback verifies the historical release artifacts and reuses the original
+            // installation directory, including its virtual environment and launcher link.
+            let tools = BTreeMap::from([(
+                "legacy".to_string(),
+                ActiveTool {
+                    version: tag.clone(),
+                    publisher: "ndx-au/ops-man".to_string(),
+                    hashes,
+                },
+            )]);
+            Ok(ActiveManifest {
+                schema: 1,
+                host,
+                installer: ActiveInstaller {
+                    ndu_command: false,
+                    version: tag,
+                    publisher: "ndx-au/ops-man".to_string(),
+                    digest,
+                },
+                tools,
+                meshd: None,
+            })
+        }
+    }
 }

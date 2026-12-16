@@ -1264,6 +1264,41 @@ class P01S04ParityAndGatesTests(unittest.TestCase):
                         "rb_prefix": rb_target.split("-")[0],
                     }
 
+            with tempfile.TemporaryDirectory() as tmp:
+                h = SubprocessHarness(Path(tmp))
+                h.installer = rust_bin
+                home = h.home
+                root = home / ".local/share/ndx-dev-utils"
+                old = root / "v0.1.0-alpha.3-legacy"
+                (old / "venv/bin").mkdir(parents=True)
+                user_state = home / ".sleepi/state.json"
+                user_state.parent.mkdir()
+                user_state.write_text('{"existing": true}')
+                payload = b"#!/bin/sh\nexit 0\n"
+                wheel = "sleepi-0.1.0-py3-none-any.whl"
+                (old / wheel).write_bytes(payload)
+                (old / "ndx-dev-utils").write_bytes(payload)
+                (old / "venv/bin/sleepi").write_bytes(payload)
+                (old / "sleepi").symlink_to("venv/bin/sleepi")
+                digest = "sha256:" + hashlib.sha256(payload).hexdigest()
+                (old / "release.json").write_text(json.dumps({
+                    "tag": "v0.1.0-alpha.3",
+                    "host": app.target(),
+                    "hashes": {wheel: digest, "ndx-dev-utils": digest},
+                }))
+                (root / "current").symlink_to(old)
+                h.set_gh_state(tag="v0.1.0-alpha.4")
+                installed = h.run("--no-services")
+                self.assertEqual(installed.returncode, 0, installed.stderr)
+                current = root / "current"
+                self.assertFalse((current / "sleepi").is_symlink())
+                self.assertFalse((current / "venv").exists())
+                self.assertEqual(user_state.read_text(), '{"existing": true}')
+                rolled_back = h.run("--rollback", "--quiet")
+                self.assertEqual(rolled_back.returncode, 0, rolled_back.stderr)
+                self.assertEqual(current.resolve(), old)
+                self.assertTrue((current / "sleepi").is_symlink())
+
             self.assertEqual(results["rust"], results["python"])
 
 

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io::IsTerminal;
 #[cfg(unix)]
 use std::path::Path;
 use std::path::PathBuf;
@@ -274,16 +275,35 @@ fn show_report(
         if requested_cpu && !cpu_available {
             println!("CPU unavailable: {cpu_reason}. Showing RSS + swap ranking.");
         }
-        println!(
-            "group_by: {} | processes: {} | groups: {} | total_impact: {:.1} MiB | duplicate_mcp: {} | orphans: {} | rank: {}",
-            report.group_by,
-            report.total_processes,
-            report.total_groups,
-            report.total_impact_bytes as f64 / (1024.0 * 1024.0),
-            report.duplicate_mcp_groups,
-            report.orphan_processes,
-            rank,
-        );
+        let terminal = std::io::stdout().is_terminal();
+        let width = crossterm::terminal::size().map_or(80, |(w, _)| usize::from(w.max(1)));
+        if terminal {
+            for line in [
+                format!(
+                    "Rank: {rank} | {} processes in {} groups ({})",
+                    report.total_processes, report.total_groups, report.group_by
+                ),
+                format!(
+                    "RSS + swap: {:.1} MiB | duplicate MCP: {} | orphans: {}",
+                    report.total_impact_bytes as f64 / 1048576.0,
+                    report.duplicate_mcp_groups,
+                    report.orphan_processes
+                ),
+            ] {
+                println!("{}", fit_row(&line, width));
+            }
+        } else {
+            println!(
+                "group_by: {} | processes: {} | groups: {} | total_impact: {:.1} MiB | duplicate_mcp: {} | orphans: {} | rank: {}",
+                report.group_by,
+                report.total_processes,
+                report.total_groups,
+                report.total_impact_bytes as f64 / (1024.0 * 1024.0),
+                report.duplicate_mcp_groups,
+                report.orphan_processes,
+                rank,
+            );
+        }
         for g in &report.groups {
             let rss_mib = g.total_rss_bytes as f64 / (1024.0 * 1024.0);
             let swap_mib = g.total_swap_bytes as f64 / (1024.0 * 1024.0);
@@ -305,12 +325,42 @@ fn show_report(
             } else {
                 String::new()
             };
+            if terminal {
+                let row = format!(
+                    "{}x {impact_mib:.1} MiB{cpu}{flag}  {}",
+                    g.instance_count, g.key
+                );
+                println!("{}", fit_row(&row, width));
+                continue;
+            }
             println!(
                 "  {:>3}x  {:>7.1} MiB (RSS {:>6.1} + Swap {:>6.1}){}  {}{}",
                 g.instance_count, impact_mib, rss_mib, swap_mib, cpu, g.key, flag
             );
         }
     }
+}
+
+fn fit_row(text: &str, width: usize) -> String {
+    let mut row = String::new();
+    let mut cells = 0;
+    for c in text.chars().filter(|c| !c.is_control()) {
+        let mut buf = [0; 4];
+        let n = ratatui::text::Span::raw(&*c.encode_utf8(&mut buf)).width();
+        if cells + n > width {
+            while cells >= width && !row.is_empty() {
+                row.pop();
+                cells = ratatui::text::Span::raw(row.as_str()).width();
+            }
+            if width > 0 {
+                row.push('…');
+            }
+            break;
+        }
+        cells += n;
+        row.push(c);
+    }
+    row
 }
 
 #[cfg(unix)]

@@ -534,11 +534,29 @@ fn p21_s02_dashboard_boundaries_and_tui_render() {
 
     let dir = temp_dir("dash");
     let svc = sample_service("demo", "127.0.0.1:19101", "http://127.0.0.1:19102");
-    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = probe.local_addr().unwrap().port();
-    drop(probe);
-    let listen = format!("127.0.0.1:{port}");
-    let _dh = spawn_dashboard(&listen, vec![svc], dir.clone()).unwrap();
+    // The dashboard needs a nonzero port for its Host authority. Retry only
+    // the race between releasing a temporary port and binding the dashboard.
+    let dashboard = (0..5)
+        .find_map(|attempt| {
+            let listen = TcpListener::bind("127.0.0.1:0")
+                .unwrap()
+                .local_addr()
+                .unwrap()
+                .to_string();
+            match spawn_dashboard(&listen, vec![svc.clone()], dir.clone()) {
+                Ok(handle) => Some(handle),
+                Err(error)
+                    if attempt < 4
+                        && error.starts_with("bind dashboard ")
+                        && error.contains("Address already in use") =>
+                {
+                    None
+                }
+                Err(error) => panic!("{error}"),
+            }
+        })
+        .expect("dashboard bound");
+    let listen = dashboard.bind_addr().to_owned();
 
     // Cross-site rejected with 403
     let r_csrf = send_raw_http(

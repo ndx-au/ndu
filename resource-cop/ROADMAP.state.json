@@ -1,0 +1,2116 @@
+{
+  "schema_version": "1.0",
+  "repository": "ndx-au/resource-cop",
+  "reconciled_at_utc": "2026-12-16T00:23:44Z",
+  "roadmap_path": "ROADMAP.md",
+  "roadmap_sha256": "b7572bb742370461361aac0948a4dd4929a35efaaaab0dbe45eebdde17b0aaa0",
+  "phases": [
+    {
+      "id": "P00",
+      "milestone": "M0",
+      "title": "Workspace Bootstrap, IPC Protocol & Hardware-Scaled Config",
+      "status": "completed",
+      "earliest_eligible_slice": null,
+      "slices": [
+        {
+          "id": "P00-S01",
+          "issue_number": 2,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/2",
+          "title": "[P00-S01] Rust workspace bootstrap, PlatformBackend trait, and CI",
+          "dependencies": [],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T01:38:25Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/e3ea746c979c97f59f28b7117a983cc2b93cc0e2",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47245122214"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T01:38:25Z"
+        },
+        {
+          "id": "P00-S02",
+          "issue_number": 3,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/3",
+          "title": "[P00-S02] Hardware-proportional TOML config loader and built-in profiles",
+          "dependencies": [
+            "P00-S01"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T01:39:42Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/7f36bb72c1c50eeab8414cf70951b966f4807a0a"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T01:39:42Z"
+        },
+        {
+          "id": "P00-S03",
+          "issue_number": 4,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/4",
+          "title": "[P00-S03] Versioned Unix Domain Socket JSON-RPC IPC and SO_PEERCRED auth",
+          "dependencies": [
+            "P00-S01"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T01:41:06Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/0e9368aafcaf17d9ab7e2772c4954938571a6d9f"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T01:41:06Z"
+        },
+        {
+          "id": "P00-S04",
+          "issue_number": 5,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/5",
+          "title": "[P00-S04] resource-copd User Mode daemon and rcop status --json / ping handshake",
+          "dependencies": [
+            "P00-S01",
+            "P00-S02",
+            "P00-S03"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T01:42:32Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/a34a3b1760202b23672569b011fe170e956764d3",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47245728279"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T01:42:32Z"
+        },
+        {
+          "id": "P00-S05",
+          "issue_number": 6,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/6",
+          "title": "[P00-S05] P00 integrated gate verification and phase exit review",
+          "dependencies": [
+            "P00-S01",
+            "P00-S02",
+            "P00-S03",
+            "P00-S04"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T01:45:22Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/f650bd5b660f5782c27ef9631855b04ba98e66c1",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47245901594",
+            "https://github.com/ndx-au/resource-cop/issues/6#issuecomment-7398190058"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T01:45:22Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P01",
+      "milestone": "M0",
+      "title": "Hardened Linux Watchdog Daemon, Telemetry & 4-Tier Governor",
+      "status": "completed",
+      "earliest_eligible_slice": null,
+      "slices": [
+        {
+          "id": "P01-S01",
+          "issue_number": 7,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/7",
+          "title": "[P01-S01] Linux PSI epoll monitor and meminfo/zram/swap/tmpfs telemetry",
+          "dependencies": [],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T01:51:31Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/8fe1cfd51e6bf66a59cb054f60a80e863f659c51"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T01:51:31Z"
+        },
+        {
+          "id": "P01-S02",
+          "issue_number": 9,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/9",
+          "title": "[P01-S02] Fixed 512 KiB Black-Box ring buffer, incident snapshots, and systemd-oomd journal reader",
+          "dependencies": [
+            "P01-S01"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T01:55:59Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/0edee8d0b3687dc7748b9816b106f2706d2c9b83"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T01:55:59Z"
+        },
+        {
+          "id": "P01-S03",
+          "issue_number": 8,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/8",
+          "title": "[P01-S03] Anti-casualty daemon hardening (mlockall, OOMScoreAdjust, pre-alloc buffers) and systemd units",
+          "dependencies": [],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T01:54:21Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/d13289a104bd23233dbcb26169e5c4580b267926"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T01:54:21Z"
+        },
+        {
+          "id": "P01-S04",
+          "issue_number": 10,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/10",
+          "title": "[P01-S04] Protected desktop allowlist and cgroup v2 enforcement primitives",
+          "dependencies": [
+            "P01-S03"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T01:57:13Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/9c24850a194519df83eb78d5b2787078eff62fe9"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T01:57:13Z"
+        },
+        {
+          "id": "P01-S05",
+          "issue_number": 11,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/11",
+          "title": "[P01-S05] L0-L3 graduated governor integration in resource-copd and live status IPC",
+          "dependencies": [
+            "P01-S01",
+            "P01-S02",
+            "P01-S03",
+            "P01-S04"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T02:10:55Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/fd68cf006a9ddf33314a94d3919cb19cba172201",
+            "https://github.com/ndx-au/resource-cop/commit/c09f0aeb4fb0eb5f62f8b6df2003095ae5aa2406",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47249387534"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T02:10:55Z"
+        },
+        {
+          "id": "P01-S06",
+          "issue_number": 12,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/12",
+          "title": "[P01-S06] Synthetic memory-pressure chaos harness and known-bad controls (Gates 2, 4a, 4b)",
+          "dependencies": [
+            "P01-S05"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T02:02:30Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/cc1d2a3de1cb453d5ca0e2bc059f31b69288a3ff"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T02:02:30Z"
+        },
+        {
+          "id": "P01-S07",
+          "issue_number": 13,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/13",
+          "title": "[P01-S07] P01 integrated gate verification (Gates 1-4) and phase exit review",
+          "dependencies": [
+            "P01-S01",
+            "P01-S02",
+            "P01-S03",
+            "P01-S04",
+            "P01-S05",
+            "P01-S06"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T02:12:59Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/07c1c7f39b821c332d74dadc98380ae264c6cc3d",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47249649404",
+            "https://github.com/ndx-au/resource-cop/issues/13#issuecomment-7398700932"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T02:12:59Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P02",
+      "milestone": "M1",
+      "title": "Agent-First CLI, Concurrency Leases, rcop run & Bundled Agent Skill",
+      "status": "completed",
+      "earliest_eligible_slice": null,
+      "slices": [
+        {
+          "id": "P02-S01",
+          "issue_number": 14,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/14",
+          "title": "[P02-S01] rcop status, rcop budget --json admission control (0/2/3/1), and < 15 ms p99 benchmark (Gate 1)",
+          "dependencies": [],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T02:21:30Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/67cfbc602d3126b32453e90240b2c4bf709b3255"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T02:21:30Z"
+        },
+        {
+          "id": "P02-S02",
+          "issue_number": 15,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/15",
+          "title": "[P02-S02] Daemon-backed rcop lease concurrency semaphores with PIDFD/SO_PEERCRED auto-reap (Gates 3, 5b)",
+          "dependencies": [],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T02:24:05Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/69bf622e90d0b14eefd75e3efa63095c137cf5f3"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T02:24:05Z"
+        },
+        {
+          "id": "P02-S03",
+          "issue_number": 16,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/16",
+          "title": "[P02-S03] rcop freeze/thaw and rcop incidents CLI & IPC commands",
+          "dependencies": [
+            "P02-S01"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T02:25:59Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/c57b67b5cfdf31d3cabfd699c7862c31c23072bb"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T02:25:59Z"
+        },
+        {
+          "id": "P02-S04",
+          "issue_number": 17,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/17",
+          "title": "[P02-S04] rcop run --profile transient cgroup v2 scope wrapper, env injection & telemetry (Gates 2, 5a)",
+          "dependencies": [
+            "P02-S01",
+            "P02-S02"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T02:39:54Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/a74994daf6848f8f05bacab683e607f6bde7ee51"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T02:39:54Z"
+        },
+        {
+          "id": "P02-S05",
+          "issue_number": 18,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/18",
+          "title": "[P02-S05] rcop tui Ratatui emergency TTY UI (< 5 MiB RSS) (Gate 4)",
+          "dependencies": [
+            "P02-S01",
+            "P02-S03"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T02:57:29Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/1ceec8be7fbeec342c838e8b14c3d4f543c678e8"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T02:57:29Z"
+        },
+        {
+          "id": "P02-S06",
+          "issue_number": 19,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/19",
+          "title": "[P02-S06] Bundled product skill skills/resource-cop/SKILL.md and rcop skill install (Gate 4)",
+          "dependencies": [
+            "P02-S01",
+            "P02-S02",
+            "P02-S03",
+            "P02-S04",
+            "P02-S05"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T02:57:31Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/1ceec8be7fbeec342c838e8b14c3d4f543c678e8"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T02:57:31Z"
+        },
+        {
+          "id": "P02-S07",
+          "issue_number": 20,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/20",
+          "title": "[P02-S07] P02 integrated gate verification (Gates 1-5) and phase exit review",
+          "dependencies": [
+            "P02-S01",
+            "P02-S02",
+            "P02-S03",
+            "P02-S04",
+            "P02-S05",
+            "P02-S06"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T03:10:11Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/c1154b41a57afb081b5bdeaf4e4053d73642584c",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47256717513",
+            "https://github.com/ndx-au/resource-cop/issues/20#issuecomment-7399766372"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T03:10:11Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P03",
+      "milestone": "M1",
+      "title": "Process Hygiene, Open-FD Safe Storage Sweeper & Core Drift Audit (Cargo + Docker)",
+      "status": "completed",
+      "earliest_eligible_slice": null,
+      "slices": [
+        {
+          "id": "P03-S01",
+          "issue_number": 21,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/21",
+          "title": "[P03-S01] rcop processes signature aggregation (VmRSS + VmSwap), duplicate MCP/orphan detector, and safe freeze/reap (Gate 2)",
+          "dependencies": [],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T03:35:29Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/2fa35d6cb2be1952a5d7b5d12c515bf4fa12c11e",
+            "https://github.com/ndx-au/resource-cop/commit/8bed5ce21d7bb12167985549ccf5dff380977cd7"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T03:35:29Z"
+        },
+        {
+          "id": "P03-S02",
+          "issue_number": 22,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/22",
+          "title": "[P03-S02] Open-FD (/proc/*/fd) safety gate, strict allowlist taxonomy, and symlink-escape protection (Gates 4a, 4b)",
+          "dependencies": [],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T03:35:33Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/7ae7dc566b54eded34b90d9541eff696dc0766f7",
+            "https://github.com/ndx-au/resource-cop/commit/8bed5ce21d7bb12167985549ccf5dff380977cd7"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T03:35:33Z"
+        },
+        {
+          "id": "P03-S03",
+          "issue_number": 24,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/24",
+          "title": "[P03-S03] rcop disk scan and rcop clean (/tmp, /var/tmp, dev artifacts, caches, Docker, journald) (Gates 4a, 4b)",
+          "dependencies": [
+            "P03-S02"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T03:35:37Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/934a49cd41cdee38bf2f799e6b35ddf730837b53",
+            "https://github.com/ndx-au/resource-cop/commit/8bed5ce21d7bb12167985549ccf5dff380977cd7"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T03:35:37Z"
+        },
+        {
+          "id": "P03-S04",
+          "issue_number": 23,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/23",
+          "title": "[P03-S04] OS drift auditor and --fix/--dry-run remediation (zram, swappiness, /tmp cap, systemd-oomd, scope concentration) (Gate 3)",
+          "dependencies": [],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T03:35:53Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/ab5e87f5587460fce25ef59f11834b5c004c79ef",
+            "https://github.com/ndx-au/resource-cop/commit/8bed5ce21d7bb12167985549ccf5dff380977cd7"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T03:35:53Z"
+        },
+        {
+          "id": "P03-S05",
+          "issue_number": 25,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/25",
+          "title": "[P03-S05] Cargo and Docker (/workstation-containers.slice + daemon.json) guardrails and drift audit integration (Gate 3)",
+          "dependencies": [
+            "P03-S04"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T03:35:58Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/57d67470774608f831447931f530294acba84195",
+            "https://github.com/ndx-au/resource-cop/commit/8bed5ce21d7bb12167985549ccf5dff380977cd7"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T03:35:58Z"
+        },
+        {
+          "id": "P03-S06",
+          "issue_number": 26,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/26",
+          "title": "[P03-S06] Multi-agent + parallel cargo build stress harness (0 systemd-oomd terminal-scope wipes) (Gate 1)",
+          "dependencies": [
+            "P03-S01",
+            "P03-S03",
+            "P03-S05"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T03:36:00Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/49b846178c40b00c12278aafaf6cf8d2e20c20cc",
+            "https://github.com/ndx-au/resource-cop/commit/8bed5ce21d7bb12167985549ccf5dff380977cd7"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T03:36:00Z"
+        },
+        {
+          "id": "P03-S07",
+          "issue_number": 27,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/27",
+          "title": "[P03-S07] P03 integrated gate verification (Gates 1-4) and independent phase exit review",
+          "dependencies": [
+            "P03-S01",
+            "P03-S02",
+            "P03-S03",
+            "P03-S04",
+            "P03-S05",
+            "P03-S06"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T03:51:39Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/9ea5a115763efb07e1fd8213d71fe1f58261945c",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47261694651",
+            "https://github.com/ndx-au/resource-cop/issues/27#issuecomment-7400539550"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T03:51:39Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P04",
+      "milestone": "M2",
+      "title": "Systray (ksni), On-Demand Native UI (egui) & TMOG Companion Bridge",
+      "status": "completed",
+      "earliest_eligible_slice": null,
+      "slices": [
+        {
+          "id": "P04-S01",
+          "issue_number": 28,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/28",
+          "title": "[P04-S01] TMOG companion bridge, Polkit policy definitions, and tray/UI IPC extensions",
+          "dependencies": [],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T04:00:00Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/fac2c4b2b2489aeb62143ad7a8942eba4c215fd6"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T04:00:00Z"
+        },
+        {
+          "id": "P04-S02",
+          "issue_number": 29,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/29",
+          "title": "[P04-S02] resource-cop-tray (ksni D-Bus StatusNotifierItem, < 6 MiB RSS, Daemon Offline state)",
+          "dependencies": [
+            "P04-S01"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T04:04:51Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/9767f9d576e0e47ddd1e16c5af1ac3acd5fe0ae9",
+            "https://github.com/ndx-au/resource-cop/commit/de7ed9d",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47268999382"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T04:04:51Z"
+        },
+        {
+          "id": "P04-S03",
+          "issue_number": 30,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/30",
+          "title": "[P04-S03] resource-cop-ui core egui shell, Overview Cockpit & Processes/Agents views (< 30 MiB RSS, 0 MiB closed)",
+          "dependencies": [
+            "P04-S01"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T04:51:12Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/8b50815d2c86be1935749e4ac29e4ac225ac3ff4",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47268999382"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T04:51:12Z"
+        },
+        {
+          "id": "P04-S04",
+          "issue_number": 31,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/31",
+          "title": "[P04-S04] resource-cop-ui Toolchains, Storage/tmpfs Hygiene & Audit/Incidents views with Polkit remediation",
+          "dependencies": [
+            "P04-S03"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T04:51:18Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/4c38193ffbbf5fa60eceeb442f1ab5e73b8c061b",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47268999382"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T04:51:18Z"
+        },
+        {
+          "id": "P04-S05",
+          "issue_number": 32,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/32",
+          "title": "[P04-S05] Automated D-Bus/Xvfb integration suite & known-bad controls (SIGKILL isolation, Daemon Offline, TMOG missing)",
+          "dependencies": [
+            "P04-S02",
+            "P04-S04"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T04:51:23Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/d8497e7b53e91f510e33572d370b3ea4c92ca29b",
+            "https://github.com/ndx-au/resource-cop/commit/de7ed9d",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47268999382"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T04:51:23Z"
+        },
+        {
+          "id": "P04-S06",
+          "issue_number": 33,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/33",
+          "title": "[P04-S06] P04 integrated gate verification (Gates 1-4), Ubuntu 26.04 GNOME Wayland qualification & phase exit review",
+          "dependencies": [
+            "P04-S01",
+            "P04-S02",
+            "P04-S03",
+            "P04-S04",
+            "P04-S05"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T09:13:16Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/55dbd3ddb943319179cad21c8a77804a2bd40474",
+            "https://github.com/ndx-au/resource-cop/issues/33",
+            "https://github.com/ndx-au/resource-cop/issues/33#issuecomment-7401716319",
+            "https://github.com/ndx-au/resource-cop/issues/33#issuecomment-7401870864",
+            "https://github.com/ndx-au/resource-cop/issues/33#issuecomment-7406297254",
+            "https://github.com/ndx-au/resource-cop/issues/33#issuecomment-7407013704"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T09:13:16Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P05",
+      "milestone": "M2",
+      "title": "Deep Multi-Language Toolchains, rcop mcp & Linux Packaging",
+      "status": "completed",
+      "earliest_eligible_slice": null,
+      "slices": [
+        {
+          "id": "P05-S01",
+          "issue_number": 34,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/34",
+          "title": "[P05-S01] Expanded toolchain auditors & wrappers: Node/JS/TS, Python, Go, and JVM (Gradle/Maven) (Gate 1)",
+          "dependencies": [],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T06:00:46Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/49f5f50bcea5776d769fbe74504d67e9d8375650",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47277761420"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T06:00:46Z"
+        },
+        {
+          "id": "P05-S02",
+          "issue_number": 35,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/35",
+          "title": "[P05-S02] Expanded toolchain auditors & wrappers: C/C++/Bazel/Nix, Podman, and Local LLMs (Ollama/llama.cpp) + idle daemon detection (Gate 1)",
+          "dependencies": [],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T06:00:50Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/f2a4dc8650f7e1551483b6bbc20a52835c34527d",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47277761420"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T06:00:50Z"
+        },
+        {
+          "id": "P05-S03",
+          "issue_number": 36,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/36",
+          "title": "[P05-S03] rcop mcp thin stdio JSON-RPC MCP server (get_budget, acquire_lease, release_lease, scan_disk, audit_system) (Gates 2, 4a)",
+          "dependencies": [],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T06:00:53Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/88923ab932d43b1fb4a89f6b8f86114fcc567481",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47277761420"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T06:00:53Z"
+        },
+        {
+          "id": "P05-S04",
+          "issue_number": 37,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/37",
+          "title": "[P05-S04] sudo rcop install-system / uninstall-system workflow, systemd unit/slice packaging & --dry-run control (Gates 3, 4b)",
+          "dependencies": [],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T06:01:16Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/795208ecbed3bee87a155073dba2fdf7387fb762",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47277761420"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T06:01:16Z"
+        },
+        {
+          "id": "P05-S05",
+          "issue_number": 38,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/38",
+          "title": "[P05-S05] .deb & release tarball packaging pipeline and Ubuntu 26.04 container/VM install round-trip (Gate 3)",
+          "dependencies": [
+            "P05-S01",
+            "P05-S02",
+            "P05-S03",
+            "P05-S04"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T06:00:57Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/d8cfb2c421558e3efe011bd71dc4d1ebe349aae2",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47277761420"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T06:00:57Z"
+        },
+        {
+          "id": "P05-S06",
+          "issue_number": 39,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/39",
+          "title": "[P05-S06] P05 integrated gate verification (Gates 1-4), Ubuntu 26.04 packaging qualification & independent phase exit review",
+          "dependencies": [
+            "P05-S01",
+            "P05-S02",
+            "P05-S03",
+            "P05-S04",
+            "P05-S05"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T08:42:46Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/39",
+            "https://github.com/ndx-au/resource-cop/issues/39#issuecomment-7402981347",
+            "https://github.com/ndx-au/resource-cop/issues/39#issuecomment-7403102185",
+            "https://github.com/ndx-au/resource-cop/issues/39#issuecomment-7406295279"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T08:42:46Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P06",
+      "milestone": "M3",
+      "title": "macOS Backend & Menu Bar Experience (rcop-macos)",
+      "status": "completed",
+      "earliest_eligible_slice": null,
+      "slices": [
+        {
+          "id": "P06-S01",
+          "issue_number": 40,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/40",
+          "title": "[P06-S01] crates/rcop-macos PlatformBackend, dispatch_source/vm_stat telemetry, taskpolicy/SIGSTOP, launchd & Gate 3a",
+          "dependencies": [],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T07:08:00Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/57bfbe6",
+            "https://github.com/ndx-au/resource-cop/commit/043d030",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47286174211"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T07:08:00Z"
+        },
+        {
+          "id": "P06-S02",
+          "issue_number": 41,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/41",
+          "title": "[P06-S02] Docker Desktop/OrbStack/Colima VM cap audits & APFS/dev-cache sweeps with open-FD verification (Gate 3b)",
+          "dependencies": [
+            "P06-S01"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T07:08:07Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/bfea8d9",
+            "https://github.com/ndx-au/resource-cop/commit/043d030",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47286174211"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T07:08:07Z"
+        },
+        {
+          "id": "P06-S03",
+          "issue_number": 42,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/42",
+          "title": "[P06-S03] tray-icon macOS Menu Bar (NSStatusItem) integration & resource-cop-ui capability badges (Gate 2)",
+          "dependencies": [
+            "P06-S01"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T07:08:18Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/fd9dcee",
+            "https://github.com/ndx-au/resource-cop/commit/043d030",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47286174211"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T07:08:18Z"
+        },
+        {
+          "id": "P06-S04",
+          "issue_number": 43,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/43",
+          "title": "[P06-S04] macos-latest GitHub Actions CI job & macOS integration test suite (Gate 1)",
+          "dependencies": [
+            "P06-S01",
+            "P06-S02",
+            "P06-S03"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T07:08:26Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/1fba2ae",
+            "https://github.com/ndx-au/resource-cop/commit/043d030",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47286174211"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T07:08:26Z"
+        },
+        {
+          "id": "P06-S05",
+          "issue_number": 44,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/44",
+          "title": "[P06-S05] P06 integrated gate verification (Gates 1-3) and independent phase exit review",
+          "dependencies": [
+            "P06-S01",
+            "P06-S02",
+            "P06-S03",
+            "P06-S04"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T07:14:52Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/44#issuecomment-7404311057",
+            "https://github.com/ndx-au/resource-cop/issues/44#issuecomment-7404444782",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47286174211",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47286984921"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T07:14:52Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P07",
+      "milestone": "M3",
+      "title": "Windows 11 + WSL2 Backend & Tray (rcop-windows)",
+      "status": "completed",
+      "earliest_eligible_slice": null,
+      "slices": [
+        {
+          "id": "P07-S01",
+          "issue_number": 45,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/45",
+          "title": "[P07-S01] crates/rcop-windows PlatformBackend, Windows Service/IPC, Job Objects, EcoQoS & Gates 2, 4a",
+          "dependencies": [],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T08:19:26Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/1b2afa6",
+            "https://github.com/ndx-au/resource-cop/commit/cfebdad",
+            "https://github.com/ndx-au/resource-cop/commit/62eee81",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47295405802"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T08:19:26Z"
+        },
+        {
+          "id": "P07-S02",
+          "issue_number": 46,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/46",
+          "title": "[P07-S02] .wslconfig & Docker Desktop guardrail audit and Windows handle-locked safe cache sweeping (Gates 3, 4b)",
+          "dependencies": [
+            "P07-S01"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T08:19:30Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/b07a9d4",
+            "https://github.com/ndx-au/resource-cop/commit/62eee81",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47295405802"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T08:19:30Z"
+        },
+        {
+          "id": "P07-S03",
+          "issue_number": 47,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/47",
+          "title": "[P07-S03] Windows Notification Area tray (tray-icon) & resource-cop-ui capability badges",
+          "dependencies": [
+            "P07-S01"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T08:19:36Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/3e860e2",
+            "https://github.com/ndx-au/resource-cop/commit/ae318b5",
+            "https://github.com/ndx-au/resource-cop/commit/62eee81",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47295405802"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T08:19:36Z"
+        },
+        {
+          "id": "P07-S04",
+          "issue_number": 48,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/48",
+          "title": "[P07-S04] windows-latest GitHub Actions CI job & Windows integration test suite (Gate 1)",
+          "dependencies": [
+            "P07-S01",
+            "P07-S02",
+            "P07-S03"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T08:19:41Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/224ade0",
+            "https://github.com/ndx-au/resource-cop/commit/62eee81",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47295405802"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T08:19:41Z"
+        },
+        {
+          "id": "P07-S05",
+          "issue_number": 49,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/49",
+          "title": "[P07-S05] P07 integrated gate verification (Gates 1-4) and independent phase exit review",
+          "dependencies": [
+            "P07-S01",
+            "P07-S02",
+            "P07-S03",
+            "P07-S04"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-04T08:24:53Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/49#issuecomment-7405902490",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47295405802",
+            "https://github.com/ndx-au/resource-cop/actions/runs/47296781045"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-04T08:24:53Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P08",
+      "milestone": "M4",
+      "title": "Recover evidence after a host stall",
+      "status": "completed",
+      "earliest_eligible_slice": null,
+      "slices": [
+        {
+          "id": "P08-S01",
+          "issue_number": 50,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/50",
+          "dependencies": [
+            "P01-S07",
+            "P02-S07",
+            "P03-S07"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/50#issuecomment-7715742140"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P08-S01] Attribute bounded Linux telemetry to concurrent workloads",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-14T22:17:24Z",
+          "updated_at": "2026-12-14T22:17:24Z"
+        },
+        {
+          "id": "P08-S02",
+          "issue_number": 51,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/51",
+          "dependencies": [
+            "P08-S01"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/51#issuecomment-7715742728",
+            "https://github.com/ndx-au/resource-cop/issues/51#issuecomment-7715791334",
+            "https://github.com/ndx-au/resource-cop/issues/51#issuecomment-7715883085",
+            "https://github.com/ndx-au/resource-cop/issues/51#issuecomment-7715901887",
+            "https://github.com/ndx-au/resource-cop/issues/51#issuecomment-7716002635",
+            "https://github.com/ndx-au/resource-cop/issues/51#issuecomment-7716059352"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P08-S02] Persist bounded observation history and pressure onset",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-14T22:29:53Z",
+          "updated_at": "2026-12-14T22:29:53Z"
+        },
+        {
+          "id": "P08-S03",
+          "issue_number": 52,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/52",
+          "dependencies": [
+            "P08-S02"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/52#issuecomment-7715743328"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P08-S03] Read redacted previous-boot evidence from the CLI",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-14T22:17:27Z",
+          "updated_at": "2026-12-14T22:17:27Z"
+        },
+        {
+          "id": "P08-S04",
+          "issue_number": 53,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/53",
+          "dependencies": [
+            "P08-S01",
+            "P08-S02",
+            "P08-S03"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/53#issuecomment-7715744027",
+            "https://github.com/ndx-au/resource-cop/issues/53#issuecomment-7715811960",
+            "https://github.com/ndx-au/resource-cop/issues/53#issuecomment-7715903167",
+            "https://github.com/ndx-au/resource-cop/issues/53#issuecomment-7715952226",
+            "https://github.com/ndx-au/resource-cop/issues/53#issuecomment-7716003191",
+            "https://github.com/ndx-au/resource-cop/issues/53#issuecomment-7716060428",
+            "https://github.com/ndx-au/resource-cop/issues/53#issuecomment-7716118644"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P08-S04] Independently verify installed reset recovery and watchdog continuity",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-14T22:32:21Z",
+          "updated_at": "2026-12-14T22:32:21Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P09",
+      "milestone": "M4",
+      "title": "Defer expensive work during storage stalls",
+      "status": "completed",
+      "earliest_eligible_slice": null,
+      "slices": [
+        {
+          "id": "P09-S01",
+          "issue_number": 59,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/59",
+          "dependencies": [
+            "P08-S01"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/59#issuecomment-7715754912"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P09-S01] Classify sustained I/O stalls independently of RAM pressure",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-14T22:17:40Z",
+          "updated_at": "2026-12-14T22:17:40Z"
+        },
+        {
+          "id": "P09-S02",
+          "issue_number": 60,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/60",
+          "dependencies": [
+            "P09-S01",
+            "P02-S07"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/60#issuecomment-7715756357",
+            "https://github.com/ndx-au/resource-cop/issues/60#issuecomment-7715916960",
+            "https://github.com/ndx-au/resource-cop/issues/60#issuecomment-7715996132",
+            "https://github.com/ndx-au/resource-cop/issues/60#issuecomment-7716082000"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P09-S02] Defer heavy work and drain clients fairly after contention",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-14T22:30:49Z",
+          "updated_at": "2026-12-14T22:30:49Z"
+        },
+        {
+          "id": "P09-S03",
+          "issue_number": 61,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/61",
+          "dependencies": [
+            "P09-S01",
+            "P09-S02"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/61#issuecomment-7715757910",
+            "https://github.com/ndx-au/resource-cop/issues/61#issuecomment-7715936947",
+            "https://github.com/ndx-au/resource-cop/issues/61#issuecomment-7715997259",
+            "https://github.com/ndx-au/resource-cop/issues/61#issuecomment-7716104892"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P09-S03] Independently measure I/O decisions and concurrent recovery",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-14T22:31:47Z",
+          "updated_at": "2026-12-14T22:31:47Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P10",
+      "milestone": "M4",
+      "title": "Reserve space on the actual build volume",
+      "status": "completed",
+      "earliest_eligible_slice": null,
+      "slices": [
+        {
+          "id": "P10-S01",
+          "issue_number": 54,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/54",
+          "dependencies": [
+            "P02-S07",
+            "P03-S07"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/54#issuecomment-7715756305"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P10-S01] Check the requested filesystem at budget and launch",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-14T22:17:43Z",
+          "updated_at": "2026-12-14T22:17:43Z"
+        },
+        {
+          "id": "P10-S02",
+          "issue_number": 55,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/55",
+          "dependencies": [
+            "P10-S01"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/55#issuecomment-7715757848"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P10-S02] Reserve bytes atomically across aliased destinations",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-14T22:17:47Z",
+          "updated_at": "2026-12-14T22:17:47Z"
+        },
+        {
+          "id": "P10-S03",
+          "issue_number": 56,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/56",
+          "dependencies": [
+            "P10-S02"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/56#issuecomment-7715759194"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P10-S03] Route build and test outputs into private job scratch",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-14T22:17:50Z",
+          "updated_at": "2026-12-14T22:17:50Z"
+        },
+        {
+          "id": "P10-S04",
+          "issue_number": 57,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/57",
+          "dependencies": [
+            "P03-S07"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/57#issuecomment-7715760674"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P10-S04] Inventory reclaimable build artifacts without launch cleanup",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-14T22:17:53Z",
+          "updated_at": "2026-12-14T22:17:53Z"
+        },
+        {
+          "id": "P10-S05",
+          "issue_number": 58,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/58",
+          "dependencies": [
+            "P10-S01",
+            "P10-S02",
+            "P10-S03",
+            "P10-S04"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/58#issuecomment-7715762135",
+            "https://github.com/ndx-au/resource-cop/issues/58#issuecomment-7716014842"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P10-S05] Independently verify build volume safety and reservation races",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-14T22:28:04Z",
+          "updated_at": "2026-12-14T22:28:04Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P11",
+      "milestone": "M4",
+      "title": "Qualify a headless Linux developer VM",
+      "status": "completed",
+      "earliest_eligible_slice": null,
+      "slices": [
+        {
+          "id": "P11-S01",
+          "issue_number": 62,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/62",
+          "dependencies": [],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/62#issuecomment-7715860996"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P11-S01] Publish the headless observation protocol and measurement tools",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-14T22:21:49Z",
+          "updated_at": "2026-12-14T22:21:49Z"
+        },
+        {
+          "id": "P11-S02",
+          "issue_number": 63,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/63",
+          "dependencies": [
+            "P11-S01"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/63#issuecomment-7715872510",
+            "https://github.com/ndx-au/resource-cop/issues/63#issuecomment-7716060710",
+            "https://github.com/ndx-au/resource-cop/issues/63#issuecomment-7716125077",
+            "https://github.com/ndx-au/resource-cop/issues/63#issuecomment-7716153594",
+            "https://github.com/ndx-au/resource-cop/issues/63#issuecomment-7716201585"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P11-S02] Automate headless Debian observation and attribution checks",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-14T22:35:43Z",
+          "updated_at": "2026-12-14T22:35:43Z"
+        },
+        {
+          "id": "P11-S03",
+          "issue_number": 64,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/64",
+          "dependencies": [
+            "P11-S02",
+            "P08-S04",
+            "P09-S03",
+            "P10-S05"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/64#issuecomment-7715873958",
+            "https://github.com/ndx-au/resource-cop/issues/64#issuecomment-7715982718",
+            "https://github.com/ndx-au/resource-cop/issues/64#issuecomment-7716133551",
+            "https://github.com/ndx-au/resource-cop/issues/64#issuecomment-7716237507",
+            "https://github.com/ndx-au/resource-cop/issues/64#issuecomment-7751235130",
+            "https://github.com/ndx-au/resource-cop/issues/64#issuecomment-7754028736",
+            "https://github.com/ndx-au/resource-cop/issues/64#issuecomment-7754108836"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P11-S03] Independently qualify the installed revision on disposable Debian",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-16T00:05:57Z",
+          "updated_at": "2026-12-16T00:05:57Z"
+        },
+        {
+          "id": "P11-S04",
+          "issue_number": 65,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/65",
+          "dependencies": [
+            "P11-S01"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/65#issuecomment-7715874623",
+            "https://github.com/ndx-au/resource-cop/issues/65#issuecomment-7716089008",
+            "https://github.com/ndx-au/resource-cop/issues/65#issuecomment-7716202130",
+            "https://github.com/ndx-au/resource-cop/issues/65#issuecomment-7754345711",
+            "https://github.com/ndx-au/resource-cop/issues/65#issuecomment-7754412596"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P11-S04] Qualify matched activity and recovery on an opted-in host",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-16T00:20:09Z",
+          "updated_at": "2026-12-16T00:20:09Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P12",
+      "milestone": "M5",
+      "title": "Offer optional startup capacity to service managers",
+      "status": "completed",
+      "earliest_eligible_slice": null,
+      "slices": [
+        {
+          "id": "P12-S01",
+          "issue_number": 66,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/66",
+          "dependencies": [
+            "P02-S07"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/66#issuecomment-7715922600"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P12-S01] Publish a versioned local startup capacity contract",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-14T22:24:20Z",
+          "updated_at": "2026-12-14T22:24:20Z"
+        },
+        {
+          "id": "P12-S02",
+          "issue_number": 67,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/67",
+          "dependencies": [
+            "P12-S01",
+            "P09-S02",
+            "P10-S02"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/67#issuecomment-7715924028"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P12-S02] Reserve startup capacity through the daemon lease provider",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-14T22:24:23Z",
+          "updated_at": "2026-12-14T22:24:23Z"
+        },
+        {
+          "id": "P12-S03",
+          "issue_number": 68,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/68",
+          "dependencies": [
+            "P12-S01",
+            "P12-S02"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/68#issuecomment-7716024296"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P12-S03] Independently verify provider conformance with simulated consumers",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-14T22:28:26Z",
+          "updated_at": "2026-12-14T22:28:26Z"
+        },
+        {
+          "id": "P12-S04",
+          "issue_number": 69,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/69",
+          "dependencies": [
+            "P12-S03",
+            "P11-S04"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/69#issuecomment-7715907071",
+            "https://github.com/ndx-au/resource-cop/issues/69#issuecomment-7716186720",
+            "https://github.com/ndx-au/resource-cop/issues/69#issuecomment-7754479265"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P12-S04] Track optional Sleepi P11 pairing after M4 qualification",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-16T00:23:20Z",
+          "required": false,
+          "updated_at": "2026-12-16T00:23:20Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P13",
+      "milestone": "M6",
+      "title": "Passive snapshot for local consumers",
+      "status": "completed",
+      "earliest_eligible_slice": null,
+      "slices": [
+        {
+          "id": "P13-S01",
+          "issue_number": 71,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/71",
+          "dependencies": [
+            "P08-S02",
+            "P09-S02",
+            "P10-S02",
+            "P12-S02"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/4767556ac7f7f59eccbbd3089ba0b41e64eca793",
+            "https://github.com/ndx-au/resource-cop/issues/71"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P13-S01] Publish the versioned read-only snapshot contract",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T04:58:54Z",
+          "updated_at": "2026-12-15T04:58:54Z"
+        },
+        {
+          "id": "P13-S02",
+          "issue_number": 72,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/72",
+          "dependencies": [
+            "P13-S01"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/4767556ac7f7f59eccbbd3089ba0b41e64eca793",
+            "https://github.com/ndx-au/resource-cop/issues/72"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P13-S02] Serve rcop snapshot --json without lease housekeeping",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T04:58:57Z",
+          "updated_at": "2026-12-15T04:58:57Z"
+        },
+        {
+          "id": "P13-S03",
+          "issue_number": 73,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/73",
+          "dependencies": [
+            "P13-S02"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/4767556ac7f7f59eccbbd3089ba0b41e64eca793",
+            "https://github.com/ndx-au/resource-cop/issues/73"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P13-S03] Report offline, stale, and expiry boundaries",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T04:58:59Z",
+          "updated_at": "2026-12-15T04:58:59Z"
+        },
+        {
+          "id": "P13-S04",
+          "issue_number": 74,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/74",
+          "dependencies": [
+            "P13-S01",
+            "P13-S02"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/4767556ac7f7f59eccbbd3089ba0b41e64eca793",
+            "https://github.com/ndx-au/resource-cop/issues/74"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P13-S04] Separate the 256-entry journal from the 1000-event fixture",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T04:59:02Z",
+          "updated_at": "2026-12-15T04:59:02Z"
+        },
+        {
+          "id": "P13-S05",
+          "issue_number": 75,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/75",
+          "dependencies": [
+            "P13-S03",
+            "P13-S04"
+          ],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/01cb829adcd493da90fa8993ef8e9086a05504a3",
+            "https://github.com/ndx-au/resource-cop/issues/75#issuecomment-7724233265"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "title": "[P13-S05] Independently verify passive snapshots and Ops Man examples",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T05:07:01Z",
+          "updated_at": "2026-12-15T05:07:01Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P14",
+      "milestone": "M6",
+      "title": "Resource pressure mesh summary",
+      "status": "completed",
+      "earliest_eligible_slice": null,
+      "slices": [
+        {
+          "id": "P14-S01",
+          "issue_number": 76,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/76",
+          "title": "[P14-S01] Pin local mesh summary v1 contract and synthetic fixtures",
+          "dependencies": [
+            "P13-S05"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T05:25:35Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/b59c8899ebf5f337b7dff4af1ae48c158931a01e",
+            "https://github.com/ndx-au/resource-cop/issues/76#issuecomment-7724606111"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T05:25:35Z"
+        },
+        {
+          "id": "P14-S02",
+          "issue_number": 77,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/77",
+          "title": "[P14-S02] Enforce default-off opt-in mesh participation and zero network listener",
+          "dependencies": [
+            "P14-S01"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T05:25:40Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/b59c8899ebf5f337b7dff4af1ae48c158931a01e",
+            "https://github.com/ndx-au/resource-cop/issues/77#issuecomment-7724607520"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T05:25:40Z"
+        },
+        {
+          "id": "P14-S03",
+          "issue_number": 78,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/78",
+          "title": "[P14-S03] Serve passive local meshd IPC adapter with strict field redaction",
+          "dependencies": [
+            "P14-S01",
+            "P14-S02",
+            "P13-S02"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T05:25:45Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/b59c8899ebf5f337b7dff4af1ae48c158931a01e",
+            "https://github.com/ndx-au/resource-cop/issues/78#issuecomment-7724609551"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T05:25:45Z"
+        },
+        {
+          "id": "P14-S04",
+          "issue_number": 79,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/79",
+          "title": "[P14-S04] Guarantee governor independence under meshd absence and overload",
+          "dependencies": [
+            "P14-S02",
+            "P14-S03"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T05:25:50Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/b59c8899ebf5f337b7dff4af1ae48c158931a01e",
+            "https://github.com/ndx-au/resource-cop/issues/79#issuecomment-7724611178"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T05:25:50Z"
+        },
+        {
+          "id": "P14-S05",
+          "issue_number": 80,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/80",
+          "title": "[P14-S05] Independently verify P14 mesh summary gates and known-bad controls",
+          "dependencies": [
+            "P14-S03",
+            "P14-S04"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T05:33:52Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/80#issuecomment-7724612616",
+            "https://github.com/ndx-au/resource-cop/issues/80#issuecomment-7724762804"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T05:33:52Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P15",
+      "milestone": "M6",
+      "title": "Operator guidance and public beta",
+      "status": "partial",
+      "earliest_eligible_slice": null,
+      "slices": [
+        {
+          "id": "P15-S01",
+          "issue_number": 81,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/81",
+          "title": "[P15-S01] Standardize rcop and resource-copd usage diagnostics, CLI help parity, and bare defaults",
+          "dependencies": [
+            "P14-S05"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T05:55:54Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/ddb0e99a0cb18149e6beb44c9c1856fbdc4ed3b8"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T05:55:54Z"
+        },
+        {
+          "id": "P15-S02",
+          "issue_number": 82,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/82",
+          "title": "[P15-S02] Document observation mode, platform boundaries, storage, and incident retention against compiled binaries",
+          "dependencies": [
+            "P15-S01"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T05:57:25Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/00c35e8a812e80da7a3cc5cb2298d2b63221dd63"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T05:57:25Z"
+        },
+        {
+          "id": "P15-S03",
+          "issue_number": 83,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/83",
+          "title": "[P15-S03] Verify standalone .deb, tarball, and systemd packaging against compiled binaries",
+          "dependencies": [
+            "P15-S01"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T06:00:36Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/34808256994dd8bee4ed2f0e628e8804d1213825"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T06:00:36Z"
+        },
+        {
+          "id": "P15-S04",
+          "issue_number": 84,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/84",
+          "title": "[P15-S04] Independently verify P15 CLI help, JSON stability, docs parity, and standalone packages",
+          "dependencies": [
+            "P15-S01",
+            "P15-S02",
+            "P15-S03"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T06:17:43Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/573f14131af97672ed3ad0b671fc22a8e9bff356"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T06:17:43Z"
+        },
+        {
+          "id": "P15-S05",
+          "issue_number": 85,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/85",
+          "title": "[P15-S05] Public-beta readiness audit and external-qualification sign-off",
+          "dependencies": [
+            "P15-S04",
+            "P11-S03",
+            "P11-S04"
+          ],
+          "state": "OPEN",
+          "state_reason": null,
+          "updated_at_utc": "2026-12-15T14:46:30Z",
+          "evidence_links": [],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T14:46:30Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P16",
+      "milestone": "M7",
+      "title": "Pressure accuracy during link failures",
+      "status": "completed",
+      "earliest_eligible_slice": null,
+      "slices": [
+        {
+          "id": "P16-S01",
+          "issue_number": 86,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/86",
+          "title": "[P16-S01] Pin ndx-au/ndu 1a5dc004c vectors and share passive Ops Man P11 conformance fixtures",
+          "dependencies": [
+            "P13-S05",
+            "P14-S05"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T07:51:05Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/6fe331d469b5fbc87bb3cfc83c2a20dadc249fbd",
+            "https://github.com/ndx-au/resource-cop/commit/b8e4561494c94f6eb2d83c8bc222fcdf69777c71"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T07:51:05Z"
+        },
+        {
+          "id": "P16-S02",
+          "issue_number": 87,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/87",
+          "title": "[P16-S02] Separate source age, transport loss, and local pressure across CPU/memory/I/O with controlled clock",
+          "dependencies": [
+            "P16-S01"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T07:03:24Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/2d5d2476346490fca33cd296d3b914be30502bbb"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T07:03:24Z"
+        },
+        {
+          "id": "P16-S03",
+          "issue_number": 88,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/88",
+          "title": "[P16-S03] Eliminate cli_mesh_summary retained-count race with barrier isolation, negative control, and 100 parallel passes",
+          "dependencies": [
+            "P16-S02"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T07:11:13Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/769da6b134ac8fbd41c6bf21cd58182cb4afede4"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T07:11:13Z"
+        },
+        {
+          "id": "P16-S04",
+          "issue_number": 89,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/89",
+          "title": "[P16-S04] Verify healthy/stalled x calm/pressured decision parity and read immutability/redaction",
+          "dependencies": [
+            "P16-S02",
+            "P16-S03"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T07:23:42Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/867bd0c69f3a16bb7af6b0e5a9053e79a49afbb4"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T07:23:42Z"
+        },
+        {
+          "id": "P16-S05",
+          "issue_number": 90,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/90",
+          "title": "[P16-S05] Independently verify P16 constrained-link pressure accuracy gates and known-bad controls",
+          "dependencies": [
+            "P16-S01",
+            "P16-S02",
+            "P16-S03",
+            "P16-S04"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T09:06:14Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/815b90298ddb6ab5dc1b5d1096cd8fde0d374129",
+            "https://github.com/ndx-au/resource-cop/issues/90#issuecomment-7729495872"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T09:06:14Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P17",
+      "milestone": "M7",
+      "title": "Bounded provider cost and live handoff",
+      "status": "in_progress",
+      "earliest_eligible_slice": "P17-S05",
+      "slices": [
+        {
+          "id": "P17-S01",
+          "issue_number": 91,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/91",
+          "title": "[P17-S01] Expose separate daemon/exporter cost telemetry and enforce single-sampler bounded buffering",
+          "dependencies": [
+            "P16-S05"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T09:27:08Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/e7ad43ca6749bd2eafda0e9ee482f4919d289427",
+            "https://github.com/ndx-au/resource-cop/issues/91"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T09:27:08Z"
+        },
+        {
+          "id": "P17-S02",
+          "issue_number": 92,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/92",
+          "title": "[P17-S02] Benchmark disabled, 1-viewer, and 2-viewer slow-reader/disconnect operation in local fixture harness",
+          "dependencies": [
+            "P17-S01"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T09:27:29Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/e7ad43ca6749bd2eafda0e9ee482f4919d289427",
+            "https://github.com/ndx-au/resource-cop/issues/92"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T09:27:29Z"
+        },
+        {
+          "id": "P17-S03",
+          "issue_number": 93,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/93",
+          "title": "[P17-S03] Verify 90 s outage local-read continuity and known-bad controls",
+          "dependencies": [
+            "P17-S01",
+            "P17-S02"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T09:27:33Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/e7ad43ca6749bd2eafda0e9ee482f4919d289427",
+            "https://github.com/ndx-au/resource-cop/issues/93"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T09:27:33Z"
+        },
+        {
+          "id": "P17-S04",
+          "issue_number": 94,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/94",
+          "title": "[P17-S04] Independently verify P17 local bounded provider cost gates and known-bad controls",
+          "dependencies": [
+            "P17-S01",
+            "P17-S02",
+            "P17-S03"
+          ],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T09:38:49Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/commit/754bee2c63d9efe01e0cd4279fba48dff444a910",
+            "https://github.com/ndx-au/resource-cop/issues/94#issuecomment-7730341323"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T09:38:49Z"
+        },
+        {
+          "id": "P17-S05",
+          "issue_number": 95,
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/95",
+          "title": "[P17-S05] External qualification: Pinned meshd and Ops Man live observation handoff",
+          "dependencies": [
+            "P17-S04"
+          ],
+          "state": "OPEN",
+          "state_reason": null,
+          "updated_at_utc": "2026-12-15T23:38:31Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/95",
+            "https://github.com/ndx-au/resource-cop/issues/95#issuecomment-7753537089"
+          ],
+          "blocking_links": [],
+          "flags": [],
+          "updated_at": "2026-12-15T23:38:31Z"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "id": "P18",
+      "milestone": "M8",
+      "title": "Observe recurring service failures and CPU cost",
+      "status": "completed",
+      "earliest_eligible_slice": null,
+      "flags": [],
+      "slices": [
+        {
+          "id": "P18-S01",
+          "issue_number": 96,
+          "dependencies": [],
+          "flags": [],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/96#issuecomment-7751093839"
+          ],
+          "blocking_links": [],
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/96",
+          "title": "[P18-S01] Restore workspace lint and test matrix",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T21:54:17Z",
+          "updated_at": "2026-12-15T21:54:17Z"
+        },
+        {
+          "id": "P18-S02",
+          "issue_number": 97,
+          "dependencies": [
+            "P11-S01"
+          ],
+          "flags": [],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/97#issuecomment-7751037376"
+          ],
+          "blocking_links": [],
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/97",
+          "title": "[P18-S02] Observe recurring service restarts across sample gaps",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T21:53:30Z",
+          "updated_at": "2026-12-15T21:53:30Z"
+        },
+        {
+          "id": "P18-S03",
+          "issue_number": 98,
+          "dependencies": [
+            "P18-S02"
+          ],
+          "flags": [],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/98#issuecomment-7751037989"
+          ],
+          "blocking_links": [],
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/98",
+          "title": "[P18-S03] Report restart storms and CPU cost without changing policy",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T21:53:31Z",
+          "updated_at": "2026-12-15T21:53:31Z"
+        },
+        {
+          "id": "P18-S04",
+          "issue_number": 99,
+          "dependencies": [
+            "P18-S01",
+            "P18-S02",
+            "P18-S03"
+          ],
+          "flags": [],
+          "evidence_links": [
+            "https://github.com/ndx-au/resource-cop/issues/99#issuecomment-7751076225",
+            "https://github.com/ndx-au/resource-cop/issues/99#issuecomment-7751277917"
+          ],
+          "blocking_links": [],
+          "issue_url": "https://github.com/ndx-au/resource-cop/issues/99",
+          "title": "[P18-S04] Independently verify field-like restart observation and cost",
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-15T22:01:36Z",
+          "updated_at": "2026-12-15T22:01:36Z"
+        }
+      ]
+    }
+  ],
+  "reconciled_at": "2026-12-16T00:23:44Z"
+}

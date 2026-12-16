@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "command": "status",
+  "mode": "replay",
+  "host": "local",
+  "collected_ms": 1700000000000,
+  "outcome": "ok",
+  "sources": {
+    "rcop": {
+      "state": "fresh",
+      "observed_ms": 1700000000000,
+      "version": "fixture-1",
+      "reads": [
+        "resources",
+        "workloads",
+        "events"
+      ],
+      "actions": []
+    },
+    "sleepi": {
+      "state": "fresh",
+      "observed_ms": 1700000000000,
+      "version": "fixture-1",
+      "reads": [
+        "services",
+        "events"
+      ],
+      "actions": []
+    }
+  },
+  "data": {
+    "events": [
+      {
+        "entity": "compile",
+        "flags": [
+          "unknown_boot"
+        ],
+        "host": "local",
+        "id": "r1",
+        "observed_ms": 1699999998000,
+        "order_uncertain": true,
+        "reason": "All build slots occupied",
+        "relation": "none",
+        "source": "rcop"
+      },
+      {
+        "entity": "indexer",
+        "flags": [
+          "unknown_boot"
+        ],
+        "host": "local",
+        "id": "s1",
+        "observed_ms": 1699999999000,
+        "order_uncertain": true,
+        "reason": "Waiting for build capacity",
+        "relation": "none",
+        "source": "sleepi"
+      }
+    ],
+    "invocations": [
+      "fixture:rcop:read",
+      "fixture:sleepi:read"
+    ],
+    "resources": {
+      "available_bytes": 3221225472,
+      "build_slots": 0,
+      "cpu_percent": 71,
+      "filesystems": [
+        {
+          "available_bytes": 10737418240,
+          "id": "build",
+          "total_bytes": 42949672960
+        }
+      ],
+      "governor_level": "guarded",
+      "memory_some_avg10": 3.2,
+      "pressure": "elevated",
+      "reason": "All build slots occupied",
+      "swap_total_bytes": 2147483648,
+      "swap_used_bytes": 134217728,
+      "total_bytes": 17179869184
+    },
+    "services": [
+      {
+        "id": "cache",
+        "ready": true,
+        "reason": "Active requests",
+        "state": "awake"
+      },
+      {
+        "id": "indexer",
+        "ready": false,
+        "reason": "Waiting for build capacity",
+        "state": "waiting"
+      },
+      {
+        "id": "preview",
+        "ready": false,
+        "reason": "Idle interval reached",
+        "state": "asleep"
+      }
+    ],
+    "sleepi_history": "fixture",
+    "workloads": [
+      {
+        "build_slots": 1,
+        "id": "compile",
+        "memory_bytes": 4294967296,
+        "owner": "builder"
+      },
+      {
+        "build_slots": 1,
+        "id": "link",
+        "memory_bytes": 1073741824,
+        "owner": "builder"
+      }
+    ]
+  },
+  "errors": []
+}

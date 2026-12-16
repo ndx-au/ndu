@@ -1,0 +1,21 @@
+{
+  "$schema": "../schema/profile-v1.json",
+  "version": 1,
+  "title": "On the go",
+  "mode": "slideshow",
+  "slideSeconds": 8,
+  "refreshSeconds": 10,
+  "timeoutSeconds": 4,
+  "staleSeconds": 35,
+  "parallelism": 2,
+  "metrics": ["memory", "cpu", "ioPressure", "disk", "load", "uptime"],
+  "theme": "mono",
+  "glyphs": "ascii",
+  "borders": false,
+  "footer": true,
+  "hosts": [
+    {"id": "desk", "label": "Workspace", "local": true},
+    {"id": "build-a", "label": "Build A", "ssh": "builder-a"},
+    {"id": "tests", "label": "Tests", "ssh": "test-runner"}
+  ]
+}

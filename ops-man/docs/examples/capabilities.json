@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "command": "capabilities",
+  "mode": "replay",
+  "host": "local",
+  "collected_ms": 1700000000000,
+  "outcome": "ok",
+  "sources": {
+    "rcop": {
+      "state": "fresh",
+      "observed_ms": 1700000000000,
+      "version": "fixture-1",
+      "reads": [
+        "resources",
+        "workloads",
+        "events"
+      ],
+      "actions": []
+    },
+    "sleepi": {
+      "state": "fresh",
+      "observed_ms": 1700000000000,
+      "version": "fixture-1",
+      "reads": [
+        "services",
+        "events"
+      ],
+      "actions": []
+    }
+  },
+  "data": {
+    "action_commands": [
+      "wake",
+      "cancel"
+    ],
+    "commands": [
+      "status",
+      "resources",
+      "workloads",
+      "services",
+      "events",
+      "doctor",
+      "capabilities"
+    ],
+    "controls": "--controls previews. --confirm also required for dispatch.",
+    "exit_codes": {
+      "action_error": 5,
+      "invalid": 2,
+      "ok": 0,
+      "partial": 3,
+      "unavailable": 4
+    },
+    "incident_review": {
+      "export_bytes": 1048576,
+      "filters": [
+        "source",
+        "entity",
+        "since_ms",
+        "until_ms",
+        "limit",
+        "id"
+      ],
+      "incident_version": 1,
+      "max_records": 1128,
+      "replay": true
+    },
+    "invocations": [
+      "fixture:rcop:read",
+      "fixture:sleepi:read"
+    ],
+    "read_only": true,
+    "ssh": {
+      "argument": "--host ALIAS",
+      "max_tui_targets": 8,
+      "read_only": true
+    },
+    "version": "0.1.0"
+  },
+  "errors": []
+}

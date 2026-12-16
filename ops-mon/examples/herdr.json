@@ -1,0 +1,23 @@
+{
+  "$schema": "../schema/profile-v1.json",
+  "version": 1,
+  "title": "Build floor",
+  "mode": "grid",
+  "columns": 2,
+  "refreshSeconds": 5,
+  "staleSeconds": 20,
+  "metrics": ["cpu", "memory", "disk", "ioPressure"],
+  "glyphs": "ascii",
+  "borders": true,
+  "bars": true,
+  "thresholds": {
+    "memory": {"warn": 80, "critical": 95},
+    "disk": {"warn": 85, "critical": 95}
+  },
+  "hosts": [
+    {"id": "desk", "label": "Workspace", "local": true},
+    {"id": "build-a", "ssh": "builder-a", "mount": "/work"},
+    {"id": "build-b", "ssh": "builder-b", "mount": "/work"},
+    {"id": "tests", "ssh": "test-runner", "metrics": ["cpu", "memory", "swap", "memoryPressure"]}
+  ]
+}

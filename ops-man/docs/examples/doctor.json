@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "command": "doctor",
+  "mode": "live",
+  "host": "local",
+  "collected_ms": 1700000000000,
+  "outcome": "ok",
+  "sources": {
+    "rcop": {
+      "state": "unavailable",
+      "observed_ms": null,
+      "version": null,
+      "reads": [],
+      "actions": []
+    },
+    "sleepi": {
+      "state": "unavailable",
+      "observed_ms": null,
+      "version": null,
+      "reads": [],
+      "actions": []
+    }
+  },
+  "data": {
+    "action_commands": [
+      "wake",
+      "cancel"
+    ],
+    "commands": [
+      "status",
+      "resources",
+      "workloads",
+      "services",
+      "events",
+      "doctor",
+      "capabilities"
+    ],
+    "controls": "--controls previews. --confirm also required for dispatch.",
+    "exit_codes": {
+      "action_error": 5,
+      "invalid": 2,
+      "ok": 0,
+      "partial": 3,
+      "unavailable": 4
+    },
+    "limitations": [
+      "Resource Cop daemon reads disabled. No budget or admission.",
+      "Sleepi startup waits may appear as starting. Only explicit wait eligibility permits cancellation."
+    ],
+    "read_only": true,
+    "version": "0.1.0"
+  },
+  "errors": [
+    {
+      "source": "rcop",
+      "code": "unavailable",
+      "message": "Check rcop installation and journal availability"
+    },
+    {
+      "source": "sleepi",
+      "code": "unavailable",
+      "message": "Check Sleepi installation and operator endpoint"
+    }
+  ]
+}

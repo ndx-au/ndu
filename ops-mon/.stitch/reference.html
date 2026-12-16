@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>OPS MON — Terminal Dashboard Reference Sheet</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "background": "#111317",
+            "on-primary-fixed-variant": "#40484d",
+            "surface-variant": "#333538",
+            "surface-bright": "#37393d",
+            "on-tertiary": "#690007",
+            "surface-container-highest": "#333538",
+            "outline-variant": "#44474a",
+            "on-surface-variant": "#c4c7ca",
+            "on-surface": "#e2e2e6",
+            "primary-container": "#dce3e9",
+            "surface-container-low": "#1a1c1f",
+            "secondary-fixed": "#ffdeaa",
+            "secondary-container": "#bd8708",
+            "on-secondary-fixed-variant": "#5f4100",
+            "on-error-container": "#ffdad6",
+            "on-tertiary-container": "#c02826",
+            "surface-dim": "#111317",
+            "surface-container-high": "#282a2d",
+            "on-secondary-fixed": "#271900",
+            "on-error": "#690005",
+            "secondary": "#fabc45",
+            "outline": "#8e9194",
+            "on-secondary": "#422c00",
+            "error": "#ffb4ab",
+            "on-background": "#e2e2e6",
+            "surface-tint": "#c0c7cd",
+            "surface-container-lowest": "#0c0e11",
+            "on-tertiary-fixed": "#410002",
+            "primary-fixed-dim": "#c0c7cd",
+            "tertiary-fixed-dim": "#ffb4ac",
+            "on-primary-fixed": "#151d21",
+            "on-secondary-container": "#392600",
+            "secondary-fixed-dim": "#fabc45",
+            "primary-fixed": "#dce3e9",
+            "on-primary-container": "#5e656a",
+            "tertiary": "#ffffff",
+            "inverse-on-surface": "#2f3034",
+            "inverse-surface": "#e2e2e6",
+            "surface-container": "#1e2023",
+            "tertiary-container": "#ffdad6",
+            "on-tertiary-fixed-variant": "#93000d",
+            "primary": "#ffffff",
+            "surface": "#111317",
+            "tertiary-fixed": "#ffdad6",
+            "inverse-primary": "#585f64",
+            "error-container": "#93000a",
+            "on-primary": "#2a3136"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-lg": "1.5rem",
+            "margin": "1rem",
+            "gutter": "1rem",
+            "space-xl": "2rem",
+            "space-xs": "0.25rem",
+            "space-sm": "0.5rem",
+            "space-md": "1rem"
+          },
+          "fontFamily": {
+            "label-sm": ["JetBrains Mono"],
+            "headline-sm": ["JetBrains Mono"],
+            "label-lg": ["JetBrains Mono"],
+            "title-md": ["JetBrains Mono"],
+            "body-sm": ["JetBrains Mono"],
+            "headline-md": ["JetBrains Mono"],
+            "title-lg": ["JetBrains Mono"],
+            "headline-lg": ["JetBrains Mono"],
+            "body-lg": ["JetBrains Mono"],
+            "body-md": ["JetBrains Mono"],
+            "label-md": ["JetBrains Mono"]
+          },
+          "fontSize": {
+            "label-sm": ["11px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "500" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "700" }],
+            "label-lg": ["13px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "title-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "600" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "headline-md": ["18px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "700" }],
+            "title-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "600" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "0em", "fontWeight": "700" }],
+            "body-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "body-md": ["13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .terminal-grid {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.35;
+      white-space: pre;
+    }
+  </style>
+</head>
+<body class="bg-surface-container-lowest text-on-surface min-h-screen flex flex-col justify-center items-center p-8 antialiased selection:bg-inverse-surface selection:text-inverse-on-surface">
+<main class="w-full max-w-[1440px] flex flex-col gap-6">
+<header class="flex items-baseline justify-between border-b border-outline-variant pb-3">
+<div class="flex items-baseline gap-4">
+<h1 class="font-headline-sm text-headline-sm text-primary">OPS MON</h1>
+<span class="font-label-sm text-label-sm text-on-surface-variant">TERMINAL UI DESIGN REFERENCE SHEET</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">MONOCHROME-FIRST / ASCII BOX-DRAWING / TABULAR-NUMS</span>
+</header>
+<div class="flex flex-col xl:flex-row items-start justify-center gap-8">
+<!-- LEFT FRAME: 80x24 GRID (4 HOSTS) -->
+<section class="flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<h2 class="font-label-md text-label-md text-on-surface-variant">1. 80x24 GRID (4 HOSTS)</h2>
+<span class="font-label-sm text-label-sm text-outline">80 cols × 24 rows</span>
+</div>
+<div class="bg-background border border-outline-variant p-4">
+<pre class="terminal-grid font-body-sm text-body-sm text-on-surface"><span class="text-primary font-bold">OPS MON</span>  [GRID]  4 hosts  p1/1
+
++-------------------------------------+  +-------------------------------------+
+| <span class="bg-inverse-surface text-inverse-on-surface font-bold">desk</span>                        OK   2s |  | <span class="text-primary font-bold">build-a</span>                 <span class="text-error font-bold">!! CRIT</span>  3s |
+| cpu  28%  [|||.......]              |  | cpu  <span class="text-error font-bold">94%</span>  [|||||||||.]              |
+| mem  6.4/16G 40%                    |  | <span class="text-secondary font-bold">! mem 28.4/32G 89%</span>                  |
+| swp  0.2/4.0G  5%                   |  | swp  1.8/4.0G 45%                   |
+| /    118/256G 46%                   |  | /    198/256G 77%                   |
+| io10 0.8%                           |  | <span class="text-error font-bold">!! io10 24.5%</span>                       |
+| load 1.24 1.10 0.98                 |  | load 14.2 12.8 9.40                 |
++-------------------------------------+  +-------------------------------------+
+
++-------------------------------------+  +-------------------------------------+
+| <span class="text-primary font-bold">build-b</span>                 <span class="text-secondary">STALE   ~45s</span> |  | <span class="text-outline">tests</span>                   <span class="text-outline">OFFLINE  --</span> |
+| cpu  41%  [||||......]              |  | <span class="text-outline">cpu  --%  [..........]</span>              |
+| mem  12.1/32G 38%                   |  | <span class="text-outline">mem  --/--G   --%</span>                   |
+| swp  0.0/4.0G  0%                   |  | <span class="text-outline">swp  --/--G   --%</span>                   |
+| /    84/256G  33%                   |  | <span class="text-outline">/    --/--G   --%</span>                   |
+| io10 1.2%                           |  | <span class="text-outline">io10 --%</span>                            |
+| load 2.10 2.05 1.98                 |  | <span class="text-outline">load --   --   --</span>                   |
++-------------------------------------+  +-------------------------------------+
+
+<span class="text-on-surface-variant">h/l host  j/k scroll  g grid  s slides  Space pause  Enter focus  ? help  q quit</span>
+                                                                                </pre>
+</div>
+</section>
+<!-- RIGHT FRAME: 32x16 NARROW SLIDESHOW [PAUSED] -->
+<section class="flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<h2 class="font-label-md text-label-md text-on-surface-variant">2. 32x16 NARROW SLIDESHOW [PAUSED]</h2>
+<span class="font-label-sm text-label-sm text-outline">32 cols × 16 rows</span>
+</div>
+<div class="bg-background border border-outline-variant p-4">
+<pre class="terminal-grid font-body-sm text-body-sm text-on-surface"><span class="text-primary font-bold">OPS MON</span> [SLIDE] 1/4 <span class="text-secondary">[PAUSED]</span>
+
++------------------------------+
+| <span class="bg-inverse-surface text-inverse-on-surface font-bold">desk</span>                 OK   2s |
+| cpu  28%  [|||.......]       |
+| mem  6.4/16G 40%             |
+| swp  0.2/4.0G  5%            |
+| /    118/256G 46%            |
+| io10 0.8%                    |
+| load 1.24 1.10 0.98          |
++------------------------------+
+
+<span class="text-on-surface-variant">h/l host  j/k scroll  g grid    </span>
+<span class="text-on-surface-variant">s slides  Space pause           </span>
+<span class="text-on-surface-variant">Enter focus  ? help  q quit     </span>
+                                </pre>
+</div>
+</section>
+</div>
+</main>
+</body></html>

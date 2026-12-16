@@ -1,0 +1,52 @@
+{
+  "scenario": "stale-matrix",
+  "meshd": "fixture",
+  "sample_interval_ms": 5000,
+  "peers": [
+    {
+      "installation_id": "inst-fresh",
+      "label": "fresh-peer",
+      "transport": "lan",
+      "last_frame_age_ms": 1000,
+      "summary": {
+        "version": 1,
+        "peer": "aaaa0000-1111-2222-3333-444444444444",
+        "session": "sess-fresh",
+        "seq": 50,
+        "providers": {
+          "ops-mon": {"age_ms": 50, "cpu_percent": 3.0}
+        }
+      }
+    },
+    {
+      "installation_id": "inst-stale",
+      "label": "stale-peer",
+      "transport": "lan",
+      "last_frame_age_ms": 20000,
+      "summary": {
+        "version": 1,
+        "peer": "bbbb0000-1111-2222-3333-444444444444",
+        "session": "sess-stale",
+        "seq": 40,
+        "providers": {
+          "ops-mon": {"age_ms": 20000, "cpu_percent": 1.0}
+        }
+      }
+    },
+    {
+      "installation_id": "inst-expired",
+      "label": "expired-peer",
+      "transport": "lan",
+      "last_frame_age_ms": 70000,
+      "summary": {
+        "version": 1,
+        "peer": "cccc0000-1111-2222-3333-444444444444",
+        "session": "sess-expired",
+        "seq": 30,
+        "providers": {
+          "ops-mon": {"age_ms": 70000, "cpu_percent": 2.0}
+        }
+      }
+    }
+  ]
+}

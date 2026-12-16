@@ -1,0 +1,40 @@
+ OPS MAN  local          [REPLAY] [READ-ONLY] Refresh 22:13:20Z #2
+ Resource Cop [FRESH]  Sleepi [FRESH]  [OK]
+ 1 Overview  2 Resources [3 Services] 4 Workloads  5 Events  6 Diagnostics
+┌ SERVICES  3 / 3  SORTED ─────────────────────────┐┌ > SERVICES / INSPECT ────────────────────────────────────────────┐
+│  SERVICE            STATE          REASON        ││ ID          indexer                                              │
+│  preview            [ASLEEP]       Idle interval ││ Reason      Waiting for build capacity                           │
+│  cache              [AWAKE]        Active request││ State       waiting   Ready false                                │
+│> indexer            [WAITING]      Waiting for bu││ Actions     Wake and cancel disabled [READ-ONLY]                 │
+│                                                  ││ Last active N/A   Group N/A                                      │
+│                                                  ││ Min awake   N/A s   Remaining N/A s                              │
+│                                                  ││ Admission   N/A                                                  │
+│                                                  ││ Provider    Sleepi   Host local                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+└──────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────┘
+ Wake and cancel disabled [READ-ONLY]
+ Tab focus  Arrows move  Enter view  / filter  s sort  Esc back  ? help  q quit

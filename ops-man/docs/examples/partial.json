@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "command": "status",
+  "mode": "replay",
+  "host": "local",
+  "collected_ms": 1700000000000,
+  "outcome": "partial",
+  "sources": {
+    "rcop": {
+      "state": "unavailable",
+      "observed_ms": null,
+      "version": null,
+      "reads": [],
+      "actions": []
+    },
+    "sleepi": {
+      "state": "fresh",
+      "observed_ms": 1700000000000,
+      "version": "fixture-1",
+      "reads": [
+        "services",
+        "events"
+      ],
+      "actions": []
+    }
+  },
+  "data": {
+    "events": [
+      {
+        "entity": "indexer",
+        "flags": [
+          "unknown_boot"
+        ],
+        "host": "local",
+        "id": "s1",
+        "observed_ms": 1699999999000,
+        "order_uncertain": true,
+        "reason": "Waiting for build capacity",
+        "relation": "none",
+        "source": "sleepi"
+      }
+    ],
+    "invocations": [
+      "fixture:rcop:read",
+      "fixture:sleepi:read"
+    ],
+    "services": [
+      {
+        "id": "cache",
+        "ready": true,
+        "reason": "Active requests",
+        "state": "awake"
+      },
+      {
+        "id": "indexer",
+        "ready": false,
+        "reason": "Waiting for build capacity",
+        "state": "waiting"
+      },
+      {
+        "id": "preview",
+        "ready": false,
+        "reason": "Idle interval reached",
+        "state": "asleep"
+      }
+    ],
+    "sleepi_history": "fixture"
+  },
+  "errors": [
+    {
+      "source": "rcop",
+      "code": "unavailable",
+      "message": "Check rcop installation and journal availability"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "scenario": "spoof",
+  "meshd": "fixture",
+  "sample_interval_ms": 5000,
+  "peers": [
+    {
+      "installation_id": "inst-real",
+      "label": "trusted-name",
+      "transport": "lan",
+      "summary": {
+        "version": 1,
+        "peer": "dddd4444-5555-6666-7777-888888888888",
+        "session": "sess-real",
+        "seq": 1,
+        "providers": {
+          "ops-mon": {"age_ms": 100, "cpu_percent": 5.0}
+        }
+      }
+    },
+    {
+      "installation_id": "inst-spoof",
+      "label": "trusted-name",
+      "transport": "lan",
+      "spoofed": true,
+      "summary": {
+        "version": 1,
+        "peer": "eeee5555-6666-7777-8888-999999999999",
+        "session": "sess-spoof",
+        "seq": 1,
+        "providers": {
+          "ops-mon": {"age_ms": 100, "cpu_percent": 99.0}
+        }
+      }
+    }
+  ]
+}

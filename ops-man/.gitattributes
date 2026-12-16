@@ -1,0 +1,3 @@
+# Preserve original whitespace in the vendored Crossterm source.
+vendor/crossterm/** -whitespace
+vendor/crossterm/PATCH.md whitespace=blank-at-eol

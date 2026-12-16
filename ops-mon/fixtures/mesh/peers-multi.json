@@ -1,0 +1,49 @@
+{
+  "scenario": "multi",
+  "meshd": "fixture",
+  "sample_interval_ms": 5000,
+  "peers": [
+    {
+      "installation_id": "inst-a",
+      "label": "mesh-a",
+      "transport": "lan",
+      "summary": {
+        "version": 1,
+        "peer": "7c2a9cb6-8b39-4e58-a69e-b2cb3648d799",
+        "session": "e40a491c-ade4-4410-b2c6-244dd561e208",
+        "seq": 42,
+        "providers": {
+          "ops-mon": {"age_ms": 100, "cpu_percent": 18.5, "memory_available_bytes": 4294967296},
+          "resource-cop": {"age_ms": 200, "pressure": "normal"},
+          "sleepi": {"age_ms": 250, "awake": 2, "asleep": 3}
+        }
+      }
+    },
+    {
+      "installation_id": "inst-b",
+      "label": "mesh-b",
+      "transport": "lan",
+      "summary": {
+        "version": 1,
+        "peer": "ffff6666-7777-8888-9999-aaaaaaaaaaaa",
+        "session": "sess-b",
+        "seq": 7,
+        "providers": {
+          "ops-mon": {"age_ms": 400}
+        }
+      }
+    },
+    {
+      "installation_id": "inst-c",
+      "label": "mesh-c",
+      "transport": "tailnet",
+      "summary": {
+        "version": 1,
+        "peer": "11112222-3333-4444-5555-666677778888",
+        "session": "sess-c",
+        "seq": 2,
+        "providers": {}
+      }
+    }
+  ]
+}

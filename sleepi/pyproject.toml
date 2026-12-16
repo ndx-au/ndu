@@ -1,0 +1,65 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sleepi"
+version = "0.1.0"
+description = "Serve and wake occasionally used HTTP services"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["aiohttp>=3.13.5,<4", "httpx>=0.28.1,<1"]
+license = "MIT"
+
+[project.scripts]
+sleepi = "sleepi.cli:main"
+
+[tool.setuptools.data-files]
+"share/sleepi/decisions" = [
+    "docs/decisions/0011-startup-capacity.md",
+    "docs/decisions/0012-local-status-and-cancel.md",
+    "docs/decisions/0013-first-run-init-without-workload.md",
+    "docs/decisions/0014-mesh-aggregate-summary.md",
+]
+"share/sleepi/mesh/summary-v1" = [
+    "docs/mesh/summary-v1/README.md",
+    "docs/mesh/summary-v1/manifest.json",
+    "docs/mesh/summary-v1/pinned-ndu-summary.json",
+    "docs/mesh/summary-v1/live-mixed.json",
+    "docs/mesh/summary-v1/empty-services.json",
+    "docs/mesh/summary-v1/absent-provider.json",
+    "docs/mesh/summary-v1/stale-provider.json",
+    "docs/mesh/summary-v1/expired-provider.json",
+    "docs/mesh/summary-v1/privacy-forbidden.json",
+]
+"share/sleepi" = [
+    "docs/startup-v1.json",
+    "docs/configuration.md",
+    "docs/systemd/operations.md",
+    "docs/systemd/sleepi.service",
+    "scripts/sleepi-system",
+]
+"share/sleepi/ops-man/local-status-v1" = [
+    "docs/ops-man/local-status-v1/README.md",
+    "docs/ops-man/local-status-v1/manifest.json",
+    "docs/ops-man/local-status-v1/supported-nonwaiting.json",
+    "docs/ops-man/local-status-v1/supported-waiting.json",
+    "docs/ops-man/local-status-v1/unsupported-schema.json",
+    "docs/ops-man/local-status-v1/unreachable.json",
+    "docs/ops-man/local-status-v1/stale-missing-eligibility.json",
+    "docs/ops-man/local-status-v1/stale-cancel-identity.json",
+    "docs/ops-man/local-status-v1/stale-cancel-generation.json",
+    "docs/ops-man/local-status-v1/stale-cancel-expired.json",
+]
+"share/sleepi/user-kit" = [
+    "share/user-kit/AGENTS.md",
+    "share/user-kit/COMPOSE.md",
+]
+"share/sleepi/user-kit/svc/test" = [
+    "share/user-kit/svc/test/AGENTS.md",
+    "share/user-kit/svc/test/absent.sh",
+    "share/user-kit/svc/test/idle.sh",
+    "share/user-kit/svc/test/server.py",
+    "share/user-kit/svc/test/start.sh",
+    "share/user-kit/svc/test/stop.sh",
+]

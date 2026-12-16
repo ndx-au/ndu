@@ -1,0 +1,6 @@
+{
+  "$schema": "../schema/profile-v1.json",
+  "version": 1,
+  "title": "This machine",
+  "hosts": [{"id": "local", "local": true}]
+}

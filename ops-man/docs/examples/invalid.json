@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "command": "invalid",
+  "mode": "live",
+  "host": "local",
+  "collected_ms": 1700000000000,
+  "outcome": "invalid",
+  "sources": {},
+  "data": {},
+  "errors": [
+    {
+      "source": "ops-man",
+      "code": "invalid_request",
+      "message": "Invalid invocation. Try ops-man --help"
+    }
+  ]
+}

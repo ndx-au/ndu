@@ -1,0 +1,15 @@
+{
+  "$schema": "../schema/profile-v1.json",
+  "version": 1,
+  "title": "Local views",
+  "columns": 2,
+  "refreshSeconds": 2,
+  "slideSeconds": 6,
+  "glyphs": "ascii",
+  "theme": "mono",
+  "metrics": ["cpu", "memory", "memoryPressure", "load"],
+  "hosts": [
+    {"id": "compute", "label": "Compute", "local": true},
+    {"id": "traffic", "label": "Traffic", "local": true, "metrics": ["networkRx", "networkTx", "ioPressure", "uptime"]}
+  ]
+}

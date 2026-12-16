@@ -1,0 +1,9 @@
+# Prefer offline Resource Cop observations and Sleepi snapshots
+
+Accepted for P01 on Linux.
+
+Resource Cop's [status handler](https://github.com/ndx-au/resource-cop/blob/5b6b34cb1c9522c06599aeb0aae36d9882e986a8/crates/resource-copd/src/unix_daemon.rs#L855) requests [lease summaries](https://github.com/ndx-au/resource-cop/blob/5b6b34cb1c9522c06599aeb0aae36d9882e986a8/crates/resource-copd/src/leases.rs#L229), which can reap expired or dead leases. Regular housekeeping can do so too. A status request cannot guarantee zero mutation across expiration boundaries. Therefore Ops Man only runs the offline incident-history client. It may consume an explicitly configured status file from an existing collector. No application component requests that file be generated. Require an upstream side-effect-free snapshot and disposable qualification before enabling daemon reads.
+
+Sleepi's [operator snapshot](https://github.com/ndx-au/sleepi/blob/4ad68a3244da6ed8166d295cb6328a076e5dd56b/src/sleepi/operator.py) queries private daemon sockets. The check path can instead invoke probes. Use only the status client. A pending wait may appear as starting, so do not derive eligibility or group membership from reason text.
+
+Each local command has a two-second deadline, a 1 MiB stdout cap, discarded stderr and a private child process group. On every exit, including timeout, terminate remaining members of the provider command group before reaping the direct child. Observe normal exits with waitid and WNOWAIT so the group ID stays reserved during cleanup. Collect concurrently for status and diagnostics. A persistent process serializes each local provider and backs off after failures for 5, 10, 20 then 40 seconds. This state never crosses CLI invocations. Filtered reads skip unrelated commands. Replay runs neither client.

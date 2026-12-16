@@ -1,0 +1,27 @@
+[package]
+name = "resource-copd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+clap.workspace = true
+rcop-core = { path = "../rcop-core" }
+rcop-ipc = { path = "../rcop-ipc" }
+serde_json.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+rcop-linux = { path = "../rcop-linux" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rcop-macos = { path = "../rcop-macos" }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+rcop-windows = { path = "../rcop-windows" }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

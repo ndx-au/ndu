@@ -1,0 +1,32 @@
+{
+  "projectId": "1334756782396010758",
+  "designSystem": {
+    "id": "assets/68015e975f1d4dc8a23123e0f6d29319",
+    "source": "generate_screen_from_text / outputComponents[0].designSystem.designSystem.theme.designMd",
+    "document": "DESIGN.md"
+  },
+  "screens": {
+    "overview": {
+      "name": "projects/1334756782396010758/screens/0446929a5855445d843e7ebcf4a417ef",
+      "screenId": "0446929a5855445d843e7ebcf4a417ef",
+      "title": "Ops Man — 1 Overview",
+      "html": "designs/overview.html",
+      "screenshot": "designs/overview.png"
+    },
+    "service": {
+      "name": "projects/1334756782396010758/screens/32f63559dd8240198d82a4790b016cae",
+      "screenId": "32f63559dd8240198d82a4790b016cae",
+      "title": "Ops Man — 3 Services",
+      "html": "designs/service.html",
+      "screenshot": "designs/service.png"
+    }
+  },
+  "missing": [],
+  "sha256": {
+    "DESIGN.md": "00283ec2b9eb735c20d110a1ff8350903a1b20e3d957e348fbc965e31471f093",
+    "designs/overview.html": "0154a7811c4f7789445d8a690353f5b97190c10aa322ab02a4e4e15a14bb123d",
+    "designs/overview.png": "cd6a8343f063b9a0378de894ebbbfa7f2934b2b14ff4fcbe6f6f5214feba2075",
+    "designs/service.html": "8545f197b3aa6000296084194a815cc27dbffa046b8e976a6133a2e42b0cbc9e",
+    "designs/service.png": "99ec53a35a0f7b9497ae02c72192a0dad3e6c587628964964262822b8f0fd05f"
+  }
+}

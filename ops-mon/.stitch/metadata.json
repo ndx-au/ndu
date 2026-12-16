@@ -1,0 +1,22 @@
+{
+  "projectId": "4110464450690801778",
+  "designSystem": "assets/6b1259dfe3bc44b7a1b81d7396bb0c67",
+  "screens": [
+    {
+      "id": "a68528a7911d45eb96a40dedf70f9fe7",
+      "title": "DESIGN.md",
+      "source": "projects/4110464450690801778/files/22a4f1ae56134654b413a9c43dcd4d9c"
+    },
+    {
+      "id": "713f02f9add94e5987dbb7641ddae7e4",
+      "title": "Ops Mon — 80x24 Grid & 32x16 Slideshow Reference",
+      "source": "projects/4110464450690801778/files/06f33d0cb98547ed8671d6182e01e901",
+      "screenshot": "projects/4110464450690801778/files/4c03a8b3ad1e425cb3a15b5ec93a5609"
+    }
+  ],
+  "exports": [
+    "DESIGN.md",
+    "reference.html",
+    "reference.png"
+  ]
+}

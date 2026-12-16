@@ -1,0 +1,21 @@
+{
+  "scenario": "tailnet-only",
+  "meshd": "fixture",
+  "sample_interval_ms": 5000,
+  "peers": [
+    {
+      "installation_id": "inst-tn-a",
+      "label": "tail-lab",
+      "transport": "tailnet",
+      "summary": {
+        "version": 1,
+        "peer": "bbbb2222-3333-4444-5555-666666666666",
+        "session": "sess-tn-a",
+        "seq": 3,
+        "providers": {
+          "ops-mon": {"age_ms": 150, "cpu_percent": 8.25, "memory_available_bytes": 1073741824}
+        }
+      }
+    }
+  ]
+}

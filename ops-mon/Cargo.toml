@@ -1,0 +1,18 @@
+[package]
+name = "ops-mon"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Read-only Linux telemetry for terminal panes"
+
+[dependencies]
+crossterm = "0.28"
+ratatui = { version = "0.29", default-features = false, features = ["crossterm"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+unicode-width = "0.2"
+libc = "0.2"
+signal-hook = "0.3"
+
+[patch.crates-io]
+crossterm = { path = "vendor/crossterm" }

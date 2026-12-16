@@ -1,0 +1,7 @@
+# Read explicitly named hosts in independent sessions
+
+Use the local OpenSSH client with the operator's existing configuration. An explicit `--host` names a trusted alias. Run exactly one remote `ops-man READ --json` command. The executable and read verb come from a closed set. All identifiers and filters stay on the client. Keep normal host verification, disable host key updates, forwarding and connection sharing, and require noninteractive authentication. There is no discovery, remote setup, local fallback or automatic resubmission within a read.
+
+Use the same 1 MiB stdout bound and private process group cleanup as the [local adapters](0001-passive-local-reads.md). Allow five seconds for SSH including two seconds for collection. Validate the major, mode, host, command and exit status before accepting a response. Treat a nonzero SSH transport failure as unavailable because the client does not provide reliable structured reasons for distinguishing authentication failures from disconnects. Never display SSH stderr or forward remote action capabilities.
+
+Scope each view, including its query, history, selected entity, last good times and backoff, to one target. Launch reads only for the selected target. Independent workers keep a slow read from blocking other tabs. Display the remote clock without inferring chronological order across hosts. Read-only mode also applies to the local tab of this session. Use a separate local console for explicit service controls.

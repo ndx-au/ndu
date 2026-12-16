@@ -1,0 +1,7 @@
+{
+  "scenario": "unavailable",
+  "meshd": "unavailable",
+  "reason": "meshd not running",
+  "sample_interval_ms": 5000,
+  "peers": []
+}

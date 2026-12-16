@@ -1,0 +1,35 @@
+{
+  "scenario": "lan-only",
+  "meshd": "fixture",
+  "sample_interval_ms": 5000,
+  "peers": [
+    {
+      "installation_id": "inst-lan-a",
+      "label": "lan-desk",
+      "transport": "lan",
+      "summary": {
+        "version": 1,
+        "peer": "7c2a9cb6-8b39-4e58-a69e-b2cb3648d799",
+        "session": "sess-lan-a",
+        "seq": 10,
+        "providers": {
+          "ops-mon": {"age_ms": 100, "cpu_percent": 12.0, "memory_available_bytes": 2147483648}
+        }
+      }
+    },
+    {
+      "installation_id": "inst-lan-b",
+      "label": "lan-build",
+      "transport": "lan",
+      "summary": {
+        "version": 1,
+        "peer": "aaaa1111-2222-3333-4444-555555555555",
+        "session": "sess-lan-b",
+        "seq": 11,
+        "providers": {
+          "ops-mon": {"age_ms": 200, "cpu_percent": 44.5}
+        }
+      }
+    }
+  ]
+}

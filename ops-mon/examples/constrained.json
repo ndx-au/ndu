@@ -1,0 +1,24 @@
+{
+  "$schema": "../schema/profile-v1.json",
+  "version": 1,
+  "title": "Constrained Link Fleet",
+  "mode": "grid",
+  "refreshSeconds": 15,
+  "timeoutSeconds": 10,
+  "staleSeconds": 60,
+  "parallelism": 2,
+  "collection": {
+    "profile": "constrained",
+    "retryBaseSeconds": 15,
+    "retryMaxSeconds": 120,
+    "retryMaxAttempts": 5,
+    "sshReuse": true,
+    "controlPersistSeconds": 60,
+    "compact": true,
+    "compression": true
+  },
+  "hosts": [
+    {"id": "edge-a", "ssh": "edge-a"},
+    {"id": "edge-b", "ssh": "edge-b", "mount": "/var"}
+  ]
+}

@@ -1,0 +1,40 @@
+ OPS MAN  local          [REPLAY] [READ-ONLY] Refresh 22:13:20Z #1
+ Resource Cop [FRESH]  Sleepi [FRESH]  [OK]
+[1 Overview] 2 Resources  3 Services  4 Workloads  5 Events  6 Diagnostics
+┌ HOST PRESSURE ─────────────────────────────────────────────────┐┌ BUILD ADMISSION ───────────────────────────────────┐
+│ Pressure  [ELEVATED]                                           ││ Free slots  [0]                                    │
+│ Available [██..........]                                       ││ All build slots occupied                           │
+│ 3.0 GiB free / 16.0 GiB                                        ││ Governor   guarded                                 │
+└────────────────────────────────────────────────────────────────┘└────────────────────────────────────────────────────┘
+┌ 3 SERVICES ──────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ASLEEP [1]   AWAKE [1]   WAITING [1]                                                                                 │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ > WAITING SERVICES / ENTER ──────────────────────────────────────────────────────────────────────────────────────────┐
+│> indexer            [WAIT] Waiting for build capacity                                                                │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ 4 WORKLOADS ─────────────────────────────────────────────┐┌ 5 RECENT EVENTS ─────────────────────────────────────────┐
+│ compile            4.0 GiB                               ││ 2s ago  All build slots occupied                         │
+│ link               1.0 GiB                               ││ 1s ago  Waiting for build capacity                       │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+└──────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
+ Enter  Inspect service     w  Inspect workload     5  Recent events
+ Tab focus  Arrows move  Enter view  / filter  s sort  Esc back  ? help  q quit

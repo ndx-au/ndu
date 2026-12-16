@@ -90,6 +90,7 @@ pub struct Options {
     pub replace: bool,
     pub force: bool,
     pub no_services: bool,
+    pub standalone: bool,
     pub no_skills: bool,
     pub rollback: bool,
     pub uninstall: bool,
@@ -109,6 +110,7 @@ impl Default for Options {
             replace: false,
             force: false,
             no_services: false,
+            standalone: false,
             no_skills: false,
             rollback: false,
             uninstall: false,
@@ -1155,6 +1157,10 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
         .is_ok_and(|release| release.meshd.is_some());
     let managed_mesh_link = is_managed_mesh_link(&mesh_link, &current);
     let mut linked_mesh = false;
+    let owns_automatic_mesh = mesh_unit::automatic_state(&mesh_link)
+        .map_err(|error| format!("Cannot inspect managed mesh service. {error}"))?
+        == "managed";
+    let mut previous_automatic_mesh = false;
     if let Some(meshd) = &manifest.meshd {
         validate_digest(&meshd.digest, "meshd")?;
         if progress.activity("Verifying previous meshd SHA-256", || {
@@ -1163,12 +1169,13 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
         {
             return Err("Previous manifest verification failed for meshd.".into());
         }
+        previous_automatic_mesh = mesh_unit::supports_automatic(&prev_target.join("meshd"));
         if !managed_mesh_link {
             symlink(current.join("meshd"), &mesh_link)
                 .map_err(|error| format!("Cannot restore managed meshd link: {error}"))?;
             linked_mesh = true;
         }
-    } else if current_has_mesh {
+    } else if current_has_mesh && !owns_automatic_mesh {
         check_mesh_can_be_removed(&mesh_link)?;
     }
     let linked_ndu = manifest.installer.ndu_command && !managed_ndu;
@@ -1182,7 +1189,18 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
         "Activating previous release at {}",
         prev_target.display()
     ));
-    if let Err(error) = swap_release(&root, &prev_target, Some(&curr_target)) {
+    let suspend_mesh = owns_automatic_mesh && !previous_automatic_mesh;
+    let activated = (|| {
+        if suspend_mesh {
+            mesh_unit::suspend_automatic(&mesh_link)
+                .map_err(|error| format!("Cannot suspend the managed mesh service. {error}"))?;
+        }
+        swap_release(&root, &prev_target, Some(&curr_target))
+    })();
+    if let Err(error) = activated {
+        if suspend_mesh && mesh_unit::disabled_reason().is_none() {
+            let _ = mesh_unit::enable_automatic(&mesh_link, false);
+        }
         if linked_ndu {
             let _ = fs::remove_file(&ndu_link);
         }
@@ -1199,7 +1217,15 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
         fs::remove_file(&ndu_link)
             .map_err(|error| format!("Cannot remove old ndu link: {error}"))?;
     }
+    if owns_automatic_mesh && previous_automatic_mesh && mesh_unit::disabled_reason().is_none() {
+        configure_mesh(&mesh_link, true, opts.quiet);
+    }
     if !opts.quiet {
+        if !previous_automatic_mesh && (current_has_mesh || manifest.meshd.is_some()) {
+            println!(
+                "The restored release uses legacy mesh behavior. Automatic participation is unavailable."
+            );
+        }
         println!("Rolled back to {}", prev_target.display());
     }
     Ok(())
@@ -1250,7 +1276,7 @@ pub fn uninstall(opts: &Options) -> Result<(), String> {
     let owns_mesh = active
         .as_ref()
         .is_some_and(|manifest| manifest.meshd.is_some());
-    if owns_mesh {
+    if owns_mesh || mesh_unit::automatic_state(&mesh_link).is_ok_and(|state| state == "managed") {
         progress
             .activity("Checking for an installed meshd service to remove", || {
                 mesh_unit::disable_installed_unit(&mesh_link)
@@ -1363,6 +1389,27 @@ pub fn check(opts: &Options) -> Result<(String, Option<String>), String> {
         None
     };
     Ok((release.tag, installed))
+}
+
+fn configure_mesh(executable: &Path, changed: bool, quiet: bool) {
+    if !mesh_unit::supports_automatic(executable) {
+        if let Err(error) = mesh_unit::suspend_automatic(executable) {
+            eprintln!("ndu: Could not suspend the managed mesh service. {error}");
+        }
+        if !quiet {
+            println!("This release uses legacy mesh behavior. Run ndu mesh status for details.");
+        }
+        return;
+    }
+    match mesh_unit::enable_automatic(executable, changed) {
+        Ok(()) if !quiet => {
+            println!("Mesh user service is active. Run ndu mesh status for readiness.")
+        }
+        Ok(()) => {}
+        Err(error) => eprintln!(
+            "ndu: Mesh service unavailable. {error}. Ops Mon can start an ephemeral broker when no compatible service is running."
+        ),
+    }
 }
 
 pub fn install(opts: &Options) -> Result<(), String> {
@@ -1810,7 +1857,18 @@ pub fn install(opts: &Options) -> Result<(), String> {
         println!("Uninstall with ~/.local/bin/ndx-dev-utils -rm");
     }
 
+    if opts.standalone {
+        mesh_unit::set_user_disabled(true)
+            .map_err(|error| format!("Cannot save standalone mesh preference. {error}"))?;
+        if !opts.no_services {
+            mesh_unit::disable_automatic(&mesh_link)
+                .map_err(|error| format!("Cannot disable the managed mesh broker. {error}"))?;
+        }
+    }
     if !opts.no_services {
+        if files.contains_key("meshd") && mesh_unit::disabled_reason().is_none() {
+            configure_mesh(&mesh_link, refresh, opts.quiet);
+        }
         let changed_services = ["resource-copd", "sleepi"]
             .into_iter()
             .filter(|name| files.contains_key(*name) && (opts.force || !reusable.contains(name)))
@@ -1818,6 +1876,11 @@ pub fn install(opts: &Options) -> Result<(), String> {
         services(opts, &progress, &root, &changed_services, false)?;
     } else if !opts.quiet {
         println!("Service setup skipped");
+        if opts.no_skills {
+            println!("Inspect installation   ~/.local/bin/ndu doctor");
+            println!("Explore the demo       ~/.local/bin/ops-man tui --fixture demo");
+            println!("Set up user services   ~/.local/bin/ndu update");
+        }
     }
 
     if !opts.no_skills {

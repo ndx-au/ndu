@@ -1,6 +1,7 @@
 """Exercise the package bootstrap with piped stdin and a controlling terminal."""
 
 import errno
+import json
 import os
 import pty
 import select
@@ -24,6 +25,7 @@ def run(home, flags, answers):
         )
     expected = list(answers)
     transcript = b""
+    lan_answered = False
     deadline = time.monotonic() + 25
     try:
         while select.select([terminal], [], [], max(0, deadline - time.monotonic()))[0]:
@@ -36,7 +38,10 @@ def run(home, flags, answers):
             if not chunk:
                 break
             transcript += chunk
-            if expected and expected[0][0] in transcript:
+            if not lan_answered and b"Share read-only CPU, memory, resource pressure and service counts" in transcript:
+                os.write(terminal, b"no\n")
+                lan_answered = True
+            elif expected and expected[0][0] in transcript:
                 _, answer = expected.pop(0)
                 os.write(terminal, answer + b"\n")
         else:
@@ -53,15 +58,16 @@ home = Path(os.environ["HOME"])
 bootstrap = sys.argv[1]
 prompt_path = (b"to PATH in", b"no")
 prompt_skills = (b"Install optional NDU agent skills", b"yes")
-prompt_mesh = (b"Enable and start meshd", b"yes")
-for flag in ("--quiet", "--binaries-only"):
+for flag, unit_expected in (("--quiet", True), ("--binaries-only", False)):
     other = home.parent / flag.removeprefix("--")
     transcript = run(other, [bootstrap, flag], [])
     assert b"[y/N]" not in transcript, transcript
     assert not (other / ".claude/skills/ndu").exists()
-    assert not (other / ".config/systemd/user/ndu-meshd.service").exists()
-transcript = run(home, [bootstrap], [prompt_path, prompt_skills, prompt_mesh])
-assert b"enabled and active" in transcript, transcript
-assert b"Mesh degraded" in transcript, transcript  # The fake manager never starts a process.
+    assert (other / ".config/systemd/user/ndu-meshd.service").exists() == unit_expected
+transcript = run(home, [bootstrap], [prompt_path, prompt_skills])
+assert b"Mesh user service is active" in transcript, transcript
+if b"Share read-only CPU" in transcript:
+    decisions = json.loads((home / ".config/ndu/mesh-lan.json").read_text())
+    assert list(decisions.values()) == ["deny"], decisions
 repeat = run(home, [bootstrap], [prompt_path])
-assert b"already active" in repeat and b"Install optional" not in repeat, repeat
+assert b"Mesh user service is active" in repeat and b"Install optional" not in repeat, repeat

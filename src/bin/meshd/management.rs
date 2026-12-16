@@ -1,6 +1,6 @@
 use super::local;
 use ndx_dev_utils::mesh_unit::{
-    MARKER, UNIT, executable_for_unit, manager, unit_content, unit_path,
+    self, MARKER, UNIT, executable_for_unit, manager, unit_content, unit_path,
 };
 use ndx_dev_utils::updater::Progress;
 use serde_json::{Value, json};
@@ -19,10 +19,8 @@ pub fn inspect(operation: &str, json: bool) -> io::Result<()> {
     })? {
         Some(result) => result,
         None => {
-            let configured = match unit_path() {
-                Ok(path) => read_unit(&path)?.is_some(),
-                Err(_) => false,
-            };
+            let executable = executable_for_unit(env::current_exe()?);
+            let configured = mesh_unit::installed_unit_exists(&executable)?;
             report(
                 operation,
                 if configured { "degraded" } else { "disabled" },
@@ -79,10 +77,7 @@ pub fn stop() -> io::Result<()> {
 fn request(operation: &str) -> io::Result<Option<Value>> {
     let path = match local::directory() {
         Ok(directory) => directory.join("meshd-control.sock"),
-        Err(error)
-            if env::var_os("XDG_RUNTIME_DIR").is_none_or(|value| value.is_empty())
-                || error.kind() == io::ErrorKind::NotFound =>
-        {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
             return Ok(None);
         }
         Err(error) => return Err(error),
@@ -118,7 +113,14 @@ fn request(operation: &str) -> io::Result<Option<Value>> {
     writeln!(stream, "{operation}")?;
     let mut response = String::new();
     use std::io::Read;
-    BufReader::new(stream).take(4096).read_line(&mut response)?;
+    BufReader::new(stream)
+        .take(1_048_577)
+        .read_line(&mut response)?;
+    if response.len() > 1_048_576 {
+        return Err(io::Error::other(
+            "meshd control response exceeds the size limit",
+        ));
+    }
     serde_json::from_str(&response)
         .map(Some)
         .map_err(io::Error::other)
@@ -132,6 +134,13 @@ fn is_private_socket(metadata: &fs::Metadata) -> bool {
 }
 
 pub fn enable() -> io::Result<()> {
+    if let Some(reason) = mesh_unit::disabled_reason() {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, reason));
+    }
+    let executable = executable_for_unit(env::current_exe()?);
+    if cfg!(target_os = "macos") || mesh_unit::automatic_state(&executable)? == "managed" {
+        return mesh_unit::enable_automatic(&executable, false);
+    }
     require_manager()?;
     let path = unit_path()?;
     let content = unit_content(&executable_for_unit(env::current_exe()?))?;
@@ -182,9 +191,16 @@ pub fn enable() -> io::Result<()> {
 }
 
 pub fn disable() -> io::Result<()> {
+    let executable = executable_for_unit(env::current_exe()?);
+    if cfg!(target_os = "macos") || mesh_unit::automatic_state(&executable)? == "managed" {
+        mesh_unit::set_user_disabled(true)?;
+        return mesh_unit::disable_automatic(&executable);
+    }
     require_manager()?;
     let path = unit_path()?;
-    if read_unit(&path)?.is_some() {
+    if read_unit(&path)?
+        .is_some_and(|text| unit_content(&executable).is_ok_and(|expected| text == expected))
+    {
         let progress = Progress::new(false, false);
         progress.activity(
             format_args!("Running systemctl --user disable --now {UNIT}"),

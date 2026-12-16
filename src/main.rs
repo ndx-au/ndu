@@ -11,14 +11,16 @@ use std::process;
 fn print_usage(out: &mut dyn std::io::Write) {
     let _ = writeln!(
         out,
-        "usage: ndx-dev-utils [-h] [--quiet] [--plain] [--replace] [--force] [--no-services] [--binaries-only] [--rollback] [-rm] [--validate-manifest PATH] [--pinned-key HEX] [--manifest SRC] [--channel alpha|beta|stable|dev|release] [--version TAG] [--visibility private|public]\n       ndx-dev-utils <--install-skills|--update-skills|--remove-skills|--list-skills> [--skill-harness NAME]..."
+        "usage: ndx-dev-utils [-h] [--quiet] [--plain] [--replace] [--force] [--no-services] [--binaries-only] [--standalone] [--rollback] [-rm] [--validate-manifest PATH] [--pinned-key HEX] [--manifest SRC] [--channel alpha|beta|stable|dev|release] [--version TAG] [--visibility private|public]\n       ndx-dev-utils <--install-skills|--update-skills|--remove-skills|--list-skills> [--skill-harness NAME]..."
     );
 }
 
 fn print_help() {
     print_usage(&mut std::io::stdout());
     println!("\nInstall or refresh the coordinated NDX utilities.\n");
-    println!("  --plain  omit terminal artwork\n");
+    println!(
+        "  --plain       omit terminal artwork\n  --standalone  persistently opt out of mesh participation\n"
+    );
     println!("  --install-skills  install skills and opt in to suite refresh");
     println!("  --update-skills   refresh skills on opted-in harnesses");
     println!("  --remove-skills   remove unmodified managed skills and opt out");
@@ -81,6 +83,7 @@ fn main() {
             "--replace" => opts.replace = true,
             "--force" => opts.force = true,
             "--no-services" => opts.no_services = true,
+            "--standalone" => opts.standalone = true,
             "--binaries-only" => {
                 opts.no_services = true;
                 opts.no_skills = true;
@@ -144,6 +147,7 @@ fn main() {
             || opts.manifest.is_some()
             || opts.version.is_some()
             || opts.no_skills
+            || opts.standalone
         {
             exit_usage_err(
                 "skills actions cannot be combined with suite installation or removal options",
@@ -169,6 +173,7 @@ fn main() {
         rollback(&opts)
     } else {
         install(&opts).and_then(|()| {
+            cli::offer_mesh(&opts);
             if env::var_os("NDU_OFFER_SKILLS").is_some_and(|value| value == "1") {
                 cli::offer_setup(&opts)?;
             }

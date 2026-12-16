@@ -1,5 +1,27 @@
 # Can two fresh installations see one another?
 
+## Automatic participation controls
+
+Normal installation starts or reuses a suite-managed systemd user service on
+Linux or LaunchAgent on macOS when the user service manager is available.
+A compatible tailnet can provide discovery automatically. On an identifiable
+LAN, the installer asks whether to share the suite's read-only measurements
+with compatible peers. The answer applies only to that LAN. An installer
+without a foreground terminal leaves the decision undecided. An unavailable
+manager leaves broker acquisition to the viewer.
+
+- `ndu mesh status` shows broker ownership, listening scopes and any saved LAN decisions.
+- `ndu mesh peers` shows discovery and telemetry state. Both commands accept `--json`.
+- `ndu mesh lan allow`, `deny` and `forget` act on the current identifiable LAN.
+  Append a saved scope from status to act on it while on another network.
+- `ndu mesh disable` and installer `--standalone` persistently opt out.
+  `ndu mesh enable` restores automatic policy and keeps existing LAN decisions.
+  `NDU_MESH_DISABLED=1` blocks participation while set.
+- `--binaries-only` skips service changes and optional skills.
+- `ndu doctor` includes mesh readiness alongside the suite installation checks.
+
+## Alpha.6 baseline
+
 **Blocked on alpha.6.** Accepting the optional Linux user service starts a local broker. It does not configure network discovery or supply a live Ops Mon sample. Two people can follow the installer successfully and still have no fleet view.
 
 ## What the operator gets

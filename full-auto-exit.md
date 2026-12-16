@@ -28,6 +28,18 @@ This report covers the integrated NDU candidate in [draft PR #84](https://github
 | P10 | M2 | PHASE_CLEAN | 2/2 | [Independent workspace rehearsal #79](https://github.com/ndx-au/ndu/issues/79) |
 | P11 | M3 | PHASE_CLEAN | 3/3 | [Independent live ingress review #83](https://github.com/ndx-au/ndu/issues/83#issuecomment-7753747552) |
 
+## Post-review test maintenance
+
+Revision `ced5f4c` fixed the inherited parallel IPC fixture race observed in
+the independent P11 review. The oversized request test now reads and checks
+the daemon's explicit limit response before sending any delimiter. Ordinary
+requests submit one complete NDJSON frame. The daemon code and its acceptance
+assertions are unchanged.
+
+Strict all-targets Clippy, the full Rust suite with parallel test execution and
+five additional eight-thread IPC runs passed on Linux. The two native
+network-namespace IPC tests retain their existing opt-in instructions.
+
 ## Outstanding qualification
 
 - P04 #50–52 require approved LAN and tailnet sessions with pinned native packages, systemd and launchd lifecycle and uninstall evidence, then independent review. The two local live dashboards and packaged fixture trials provide separate evidence.

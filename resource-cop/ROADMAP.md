@@ -2,7 +2,7 @@
 
 [Issue migration](docs/issue-migration.md) records the active NDU workslices and their original issue URLs.
 
-**Next suite work.** Enter P16 for constrained links. Reconcile earlier gates independently. See M7 below.
+**Resume M7.** Finish P19 attribution checks and P20 [live provider qualification](../docs/ux/rcop-handoff.md). Verify normal, elevated, missing and stale observations across mixed versions. Exercise managed startup, exporter saturation, broker recovery and local incident availability with [independent controls](../docs/ux/provider-controls.md). Keep raw incidents local and track #155 and #156 separately.
 
 - **Authoritative PRD:** [PRD.md](PRD.md) (Finalized v1.0, grounded in [insight.md](insight.md))
 - **Plan Revision:** `1.6` (2026-12-15)

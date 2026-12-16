@@ -2,7 +2,7 @@
 
 [Issue migration](docs/issue-migration.md) records the active NDU workslices and their original issue URLs.
 
-**Next suite work.** Enter P19 for the approved [Rust migration](docs/decisions/0015-rust-runtime.md). Existing field gates remain open for cutover.
+**Resume M7.** P25 passed the [runtime comparison](../docs/ux/sleepi-parity.md). Finish P26 #160 with installed native providers. Repeat [consent withdrawal](../docs/ux/provider-consent.md), stale sample and unavailable broker controls through restart and transport changes. Confirm passive collection never wakes a service and standalone emits no remote samples.
 
 The [product requirements](PRD.md) define the service contract and operator workflows.
 

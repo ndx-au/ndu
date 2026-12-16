@@ -159,6 +159,11 @@ fn gateway() -> Result<(String, Ipv4Addr, String), &'static str> {
         .map_err(|_| "lan-route-command-failed")?;
     let (interface, gateway) =
         mac_route(std::str::from_utf8(&route).map_err(|_| "lan-route-encoding")?)?;
+    match native_neighbor(interface, gateway) {
+        Ok(mac) => return Ok((interface.to_owned(), gateway, mac)),
+        Err("lan-neighbor-sysctl-unavailable") => (),
+        Err(reason) => return Err(reason),
+    }
     let address = gateway.to_string();
     let lookup = |args: &[&str]| {
         let arp =
@@ -177,6 +182,139 @@ fn gateway() -> Result<(String, Ipv4Addr, String), &'static str> {
         other => other?,
     };
     Ok((interface.to_owned(), gateway, mac))
+}
+
+#[cfg(target_os = "macos")]
+fn native_neighbor(interface: &str, gateway: Ipv4Addr) -> Result<String, &'static str> {
+    let name = std::ffi::CString::new(interface).map_err(|_| "lan-interface-invalid")?;
+    // SAFETY: name is a live, NUL-terminated interface name.
+    let index = unsafe { libc::if_nametoindex(name.as_ptr()) };
+    let index = u16::try_from(index)
+        .ok()
+        .filter(|i| *i != 0)
+        .ok_or("lan-interface-invalid")?;
+    let mut mib = [
+        libc::CTL_NET,
+        libc::PF_ROUTE,
+        0,
+        libc::AF_INET,
+        libc::NET_RT_FLAGS,
+        libc::RTF_LLINFO,
+    ];
+    // A growing table fails the bounded read and falls back to the system utility.
+    let mut data = vec![0u8; 256 * 1024];
+    let mut len = data.len();
+    // SAFETY: mib and data are live for this synchronous call, len bounds the
+    // output buffer, and the null newp/zero newlen request a read only.
+    let rc = unsafe {
+        libc::sysctl(
+            mib.as_mut_ptr(),
+            6,
+            data.as_mut_ptr().cast(),
+            &mut len,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if rc != 0 || len > data.len() {
+        return Err("lan-neighbor-sysctl-unavailable");
+    }
+    parse_neighbors(
+        &data[..len],
+        std::mem::size_of::<libc::rt_msghdr>(),
+        index,
+        gateway,
+    )
+}
+
+// Darwin rt_msghdr v5 followed by the destination and link-layer sockaddrs.
+// Decode native-endian fields from bytes because rows need not be aligned.
+#[cfg(any(test, target_os = "macos"))]
+fn parse_neighbors(
+    mut rows: &[u8],
+    header: usize,
+    index: u16,
+    gateway: Ipv4Addr,
+) -> Result<String, &'static str> {
+    const INVALID: &str = "lan-neighbor-malformed";
+    let mut found = None;
+    let mut missing = "lan-neighbor-empty";
+    while !rows.is_empty() {
+        if header < 16 || rows.len() < header {
+            return Err(INVALID);
+        }
+        let len = u16::from_ne_bytes([rows[0], rows[1]]) as usize;
+        if len < header || len > rows.len() {
+            return Err(INVALID);
+        }
+        let (row, rest) = rows.split_at(len);
+        rows = rest;
+        if row[2] != 5 {
+            return Err("lan-neighbor-version");
+        }
+        missing = "lan-gateway-not-in-table";
+        let flags = u32::from_ne_bytes(row[8..12].try_into().map_err(|_| INVALID)?);
+        let addrs = u32::from_ne_bytes(row[12..16].try_into().map_err(|_| INVALID)?);
+        if flags & 0x400 == 0 || addrs & 3 != 3 {
+            continue;
+        }
+        let dst = &row[header..];
+        if dst.len() < 8 || dst[0] < 8 {
+            return Err(INVALID);
+        }
+        if dst[1] != 2 || dst[4..8] != gateway.octets() {
+            continue;
+        }
+        if u16::from_ne_bytes([row[4], row[5]]) != index {
+            continue;
+        }
+        let link = dst
+            .get(usize::from(dst[0]).next_multiple_of(4)..)
+            .ok_or(INVALID)?;
+        if link.len() < 8 || link[1] != 18 || u16::from_ne_bytes([link[2], link[3]]) != index {
+            return Err("lan-neighbor-interface-mismatch");
+        }
+        if link[6] != 6 {
+            return Err("lan-neighbor-unresolved");
+        }
+        let start = 8 + usize::from(link[5]);
+        let link = link.get(..usize::from(link[0])).ok_or(INVALID)?;
+        let mac = link.get(start..start + 6).ok_or(INVALID)?;
+        if mac[0] & 1 != 0 || mac == [0; 6] {
+            return Err("lan-neighbor-unresolved");
+        }
+        if found.replace(hex::encode(mac)).is_some() {
+            return Err("lan-neighbor-ambiguous");
+        }
+    }
+    found.ok_or(missing)
+}
+
+#[test]
+fn darwin_gateway_checks_interface_version_and_record_bounds() {
+    let gateway = Ipv4Addr::new(192, 0, 2, 1);
+    let mut row = vec![0u8; 144];
+    row[..2].copy_from_slice(&144u16.to_ne_bytes());
+    row[2] = 5;
+    row[4..6].copy_from_slice(&7u16.to_ne_bytes());
+    row[8..12].copy_from_slice(&0x400u32.to_ne_bytes());
+    row[12..16].copy_from_slice(&3u32.to_ne_bytes());
+    row[92..100].copy_from_slice(&[16, 2, 0, 0, 192, 0, 2, 1]);
+    row[108..116].copy_from_slice(&[20, 18, 7, 0, 6, 0, 6, 0]);
+    row[110..112].copy_from_slice(&7u16.to_ne_bytes());
+    row[116..122].copy_from_slice(&[2, 0, 0, 0, 0, 42]);
+    let parse = |bytes: &[u8]| parse_neighbors(bytes, 92, 7, gateway);
+    assert_eq!(parse(&row).unwrap(), "02000000002a");
+    for end in 0..row.len() {
+        assert!(parse(&row[..end]).is_err());
+    }
+    assert_eq!(parse(&row.repeat(2)), Err("lan-neighbor-ambiguous"));
+    assert!(parse_neighbors(&row, 92, 8, gateway).is_err());
+    row[2] = 6;
+    assert_eq!(parse(&row), Err("lan-neighbor-version"));
+    row[2] = 5;
+    row[113] = 255;
+    assert!(parse(&row).is_err());
 }
 
 #[cfg(any(test, target_os = "macos"))]

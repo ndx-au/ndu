@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0",
   "repository": "ndx-au/ndu",
-  "reconciled_at_utc": "2026-12-16T14:08:15Z",
+  "reconciled_at_utc": "2026-12-16T17:17:08Z",
   "roadmap_path": "ROADMAP.md",
-  "roadmap_sha256": "cb7bec340318ad895cd3caf2085093141c7012b829407f00d4ee0960fe5d9bff",
+  "roadmap_sha256": "06125399146d08a13ef159ff6f51736206492e073a1310e96a21dd782b995276",
   "phases": [
     {
       "id": "P00",
@@ -2220,7 +2220,7 @@
       ]
     }
   ],
-  "reconciled_at": "2026-12-16T14:08:15Z",
+  "reconciled_at": "2026-12-16T17:17:08Z",
   "issue_migration": {
     "original_repository": "ndx-au/resource-cop",
     "ledger": "docs/issue-migration.md",

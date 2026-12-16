@@ -1,6 +1,6 @@
 # Ops Mon roadmap
 
-**Next product work.** P13 trend and navigation qualification and P14 automatic fleet fixtures can proceed after the verified P12 local diagnostics gate. Keep external qualifications tracked independently.
+**Resume M7.** P12 and P13 passed. Complete P14 #178 by repeating the [physical LAN trial](../docs/ux/physical-lan.md) with changing CPU and memory in both directions, separate transport runs, expiry and recovery. Extend the [WSL 2 standalone check](../docs/ux/wsl-trial.md) to guest connectivity. P15 requires live readings, responsive navigation and isolation across the fleet. Count only fresh reporting peers.
 
 Plan 1.3 · [Requirements](PRD.md) · [Workflow](AGENTS.md)
 

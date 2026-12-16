@@ -1,6 +1,6 @@
 # Ops Man roadmap
 
-**Next suite work.** Enter P11 for constrained links. Reconcile earlier gates independently. See M5 below.
+**Resume M7.** Complete P16 and P17 using the [viewer acceptance results](../docs/ux/viewer-acceptance.md) and [broker ownership trial](../docs/ux/viewer-ownership.md). Distinguish discovery from fresh data and verify read-only fleet isolation, pressure severity and recovery across constrained links. Retain the [historical executable comparison](full-auto-exit.md) gates for #98 and #99.
 
 Plan 1.2 · 15 December 2026 · [Authoritative PRD](PRD.md) · [Delivery workflow](AGENTS.md)
 

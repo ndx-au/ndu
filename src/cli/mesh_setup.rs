@@ -201,6 +201,13 @@ pub fn report() -> Result<Value, String> {
     } else {
         json!({"state": if disabled.is_some() { "disabled" } else { "unavailable" }})
     };
+    let eligible_scope = scope.as_ref().filter(|_| {
+        !result["scopes"].as_array().is_some_and(|scopes| {
+            scopes
+                .iter()
+                .any(|s| s["kind"] == "lan" && s["reason"] == "excluded-by-mode")
+        })
+    });
     let reason = if disabled.is_some() && result["state"] == "running" {
         "Automatic participation is disabled. A broker is still running. Check meshd status and its owner."
     } else if ownership == "conflict" {
@@ -215,8 +222,22 @@ pub fn report() -> Result<Value, String> {
         "Install a suite release with meshd using ndu install."
     } else if result["readiness_error"].is_string() {
         "Run ndu mesh enable after resolving the broker error."
-    } else if scope
-        .as_ref()
+    } else if result["scopes"]
+        .as_array()
+        .is_some_and(|scopes| scopes.iter().any(|s| s["reason"] == "lan-unidentified"))
+        && result["peers"].as_array().is_some_and(Vec::is_empty)
+    {
+        "LAN unavailable. Run meshd lan-scope to check the default route and gateway identification."
+    } else if result["scopes"].as_array().is_some_and(|scopes| {
+        scopes
+            .iter()
+            .any(|s| s["kind"] == "lan" && s["reason"] == "excluded-by-mode")
+            && !scopes
+                .iter()
+                .any(|s| s["kind"] == "tailnet" && s["listening"] == "active")
+    }) {
+        "Tailnet-only mode has no active listener. Check Tailscale connectivity and the tailnet reason in ndu mesh status --json."
+    } else if eligible_scope
         .and_then(|key| saved.get(key))
         .is_some_and(|v| v == "deny")
         && !result["scopes"].as_array().is_some_and(|scopes| {
@@ -228,10 +249,7 @@ pub fn report() -> Result<Value, String> {
         "LAN sharing is off by choice and no tailnet listener is active. Keep local monitoring or use ndu mesh lan allow on this network."
     } else if result["state"] != "running" {
         "Start Ops Mon to acquire a broker or run ndu mesh enable for persistence."
-    } else if scope
-        .as_ref()
-        .is_some_and(|scope| !saved.contains_key(scope))
-    {
+    } else if eligible_scope.is_some_and(|scope| !saved.contains_key(scope)) {
         "Run ndu mesh lan allow to share metrics on this LAN."
     } else if result["peers"].as_array().is_some_and(|peers| {
         peers
@@ -239,12 +257,6 @@ pub fn report() -> Result<Value, String> {
             .any(|p| p["discovery"] == "candidate" && p["telemetry"]["state"] == "unavailable")
     }) {
         "Peer discovered without usable readings. Check the peer's provider and TCP 43111 reachability. A firewall may need to allow meshd."
-    } else if result["scopes"]
-        .as_array()
-        .is_some_and(|scopes| scopes.iter().any(|s| s["reason"] == "lan-unidentified"))
-        && result["peers"].as_array().is_some_and(Vec::is_empty)
-    {
-        "LAN unavailable. Run meshd lan-scope to check the default route and gateway identification."
     } else if result["peers"].as_array().is_some_and(Vec::is_empty) {
         "Open Ops Mon on another NDU machine in an eligible discovery scope."
     } else {

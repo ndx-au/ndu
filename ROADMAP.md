@@ -1,6 +1,6 @@
 # NDU roadmap
 
-**Resume M7.** Start with the [Resource Cop handoff](docs/ux/rcop-handoff.md) and [P29 ledger](phase-fix-P29.md). Verify the elevated-pressure projection before closing [#155](https://github.com/ndx-au/ndu/issues/155), #171 and #173. Continue independent discovery and installer qualification in P30 and P31. See the [run report](full-auto-exit.md) for physical fleet and platform dependencies. The public installer remains at alpha.6.
+**Resume M7.** Recheck [provider handoff](docs/ux/rcop-handoff.md) and the [P29 gates](phase-fix-P29.md) for #155, #171 and #173. Continue [physical discovery](docs/ux/physical-lan.md) and [installation](phase-fix-P31.md) independently. Resolve LAN identification and asymmetric delivery. Verify firewall guidance and transport isolation. For P32, require ten consecutive four-participant cycles covering all twelve directions, separate LAN and tailnet evidence, service recovery and verified restoration of temporary settings. Record unsupported paths explicitly. Keep release and website promotion gated by the [run report](full-auto-exit.md).
 
 Plan 1.1 · [Requirements](PRD.md) · [Delivery](AGENTS.md) · [Mesh draft](protocol/README.md)
 

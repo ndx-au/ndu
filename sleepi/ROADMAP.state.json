@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repository": "ndx-au/ndu",
-  "reconciledAt": "2026-12-16T14:34:59Z",
-  "roadmapSha256": "271ed7e3849c6ca65b64ffc8948e3ffb3a064a5e27dd2e0b4fc38ca548f82247",
+  "reconciledAt": "2026-12-16T17:17:08Z",
+  "roadmapSha256": "f74cf2a7b147f2e8d4f9b15ef9b4c31711c0dc67f4a8f53865baebb10f6966d1",
   "phases": {
     "P00": {
       "complete": true,
@@ -2150,8 +2150,8 @@
       ]
     }
   },
-  "reconciledAtUtc": "2026-12-16T14:28:24Z",
-  "reconciled_at_utc": "2026-12-16T14:28:24Z",
+  "reconciledAtUtc": "2026-12-16T17:17:08Z",
+  "reconciled_at_utc": "2026-12-16T17:17:08Z",
   "issueMigration": {
     "original_repository": "ndx-au/sleepi",
     "ledger": "docs/issue-migration.md",

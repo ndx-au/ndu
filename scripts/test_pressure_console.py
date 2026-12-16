@@ -145,7 +145,7 @@ fi""")
         self.assertEqual(fleet["states"]["zero"], "live_zero")
         self.assertFalse(result["next_actions"][0]["mutates"])
 
-    def terminal(self, cmd, width, height, keys):
+    def terminal(self, cmd, width, height, keys, expected=0):
         master, slave = pty.openpty()
         self.addCleanup(os.close, master)
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
@@ -165,7 +165,7 @@ fi""")
                     if child.poll() is None:
                         os.write(master, key)
                 child.wait(timeout=3)
-                self.assertEqual(child.returncode, 0, bytes(buf[-400:]))
+                self.assertEqual(child.returncode, expected, bytes(buf[-400:]))
             finally:
                 if child.poll() is None:
                     child.kill()
@@ -174,7 +174,7 @@ fi""")
     def test_terminals_never_start_mesh(self):
         self.stub("meshd", "touch invoked")
         for cmd in [["ops-mon"], ["ops-man", "tui"], ["rcop", "tui"]]:
-            for w, h in [(24, 8), (80, 24), (120, 36)]:
+            for w, h in [(24, 8), (40, 12), (80, 24), (120, 36)]:
                 with self.subTest(cmd=cmd, width=w):
                     out = self.terminal(cmd, w, h, [b"h", b"H", b"2", b"q"])
                     self.assertNotIn(b"Resize", out)
@@ -183,6 +183,14 @@ fi""")
                     if w == 24:
                         self.assertIn({"ops-man": b"ops-man", "ops-mon": b"--agent", "rcop": b"snapshot"}[cmd[0]], out)
                     self.assertFalse((self.root / "invoked").exists())
+
+    def test_config_failure_hint(self):
+        path = "bad file.json"
+        (self.root / path).write_text("{}")
+        cmd = ["sleepi", "--config", path, "status"]
+        self.assertNotIn(b"Next:", self.invoke(*cmd).stdout)
+        output = self.terminal(cmd, 80, 24, [b""], expected=1)
+        self.assertIn(b"sleepi --validate-config 'bad file.json'", output)
 
     def test_footer(self):
         self.assertIn(b"Next:", self.terminal(["meshd", "status"], 80, 24, [b""]))

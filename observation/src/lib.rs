@@ -638,7 +638,32 @@ pub fn finish(tool: &str, code: ExitCode) -> ExitCode {
         && !has("--")
         && !(tool == "sleepi" && (has("status") || has("summary")) && code == ExitCode::SUCCESS)
     {
-        let next = if tool == "rcop" && has("budget") {
+        // Retain explicit scope without copying control characters into a terminal.
+        let values = |flag: &str| {
+            argv.windows(2)
+                .filter(|pair| pair[0] == flag)
+                .filter_map(|pair| pair[1].to_str())
+                .filter(|v| !v.starts_with('-') && !v.chars().any(char::is_control))
+                .map(|v| format!("'{0}'", v.replace('\'', "'\\''")))
+                .collect::<Vec<_>>()
+        };
+        let scoped;
+        let next = if tool == "sleepi" && has("--config") {
+            if let [path] = values("--config").as_slice() {
+                scoped = format!("sleepi --validate-config {path}");
+                &scoped
+            } else {
+                "sleepi --help"
+            }
+        } else if tool == "ops-man" && has("--host") {
+            let hosts = values("--host");
+            if hosts.is_empty() {
+                "ops-man --help"
+            } else {
+                scoped = format!("ops-man doctor --host {} --json", hosts.join(" --host "));
+                &scoped
+            }
+        } else if tool == "rcop" && has("budget") {
             if code == ExitCode::SUCCESS {
                 "rcop snapshot --json"
             } else {

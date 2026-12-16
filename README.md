@@ -7,6 +7,12 @@ Find out why a workstation is slowing down, decide where to run a build and moni
 - [Ops Man](ops-man/) brings service status and incident investigation into one console.
 - [Ops Mon](ops-mon/) displays local and remote telemetry in a grid or slideshow.
 
+## Preview the next release
+
+The M7 candidate opens local diagnostics in `ops-mon` and switches to a grid when another machine reports live telemetry. Press **Enter** to inspect a host, **d** for local diagnostics or **a** to resume automatic layout. In Ops Man, press **f** for the fleet.
+
+**Network default in the candidate.** The broker shares aggregate metrics with eligible tailnet peers automatically. LAN sharing requires a separate decision for each identifiable network. Use `ops-mon --standalone` for one local session or `ndu mesh disable` to opt out persistently. Review [what gets shared](docs/meshd.md) before using the candidate.
+
 ## Install the public alpha
 
 Run from any directory as your normal user on Linux, WSL 2 or macOS (x86-64 or ARM64). You need curl, a POSIX shell and a SHA-256 utility. No GitHub login, Python, compiler or root access is required.
@@ -17,7 +23,7 @@ curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh
 
 The bootstrap verifies the native installer. The installer checks the signed release manifest and executable hashes before activation. To inspect the script first, read [install.sh](https://github.com/ndx-au/ndu/blob/main/install.sh). For binaries only, replace `| sh` with `| sh -s -- --binaries-only`. Add `$HOME/.local/bin` to PATH if necessary.
 
-Watch the terminal for the selected version, transfer progress, verification results and service paths. After installation, choose whether to install agent skills and, on Linux with a user service manager, whether to start the persistent local mesh daemon. You can decline either and enable it later.
+Watch the terminal for the selected version, transfer progress, verification results and service paths. In alpha.6, choose whether to install agent skills and, on Linux with a user service manager, whether to start the persistent local mesh daemon. You can decline either and enable it later.
 
 ## First run and maintenance
 
@@ -41,7 +47,7 @@ Save a profile as `~/.config/ndu/hosts.json` (or under `$XDG_CONFIG_HOME/ndu`). 
 {"version":1,"hosts":[{"id":"local","local":true},{"id":"worker","ssh":"worker"}]}
 ```
 
-Run `ops-mon --sample-all` to collect one report. Local collection works without a profile. SSH targets need noninteractive authentication. Mesh stays off unless explicitly enabled.
+Run `ops-mon --sample-all` to collect one report. Local collection works without a profile. SSH targets need noninteractive authentication. This one-shot command does not participate in Mesh.
 
 ## Ask your agent
 

@@ -10,7 +10,11 @@ curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh
 
 The bootstrap verifies the native installer. The installer checks the signed release manifest and executable hashes before activation. To inspect the script first, read [install.sh](https://github.com/ndx-au/ndu/blob/main/install.sh). For binaries only, replace `| sh` with `| sh -s -- --binaries-only`. Add `$HOME/.local/bin` to PATH if necessary.
 
-## What the installer is doing
+## M7 candidate setup
+
+For the upcoming release, normal installation configures automatic participation on eligible tailnets. Interactive users can install skills and decide separately whether to share metrics on the current LAN. To opt out at installation, pass `--standalone` to the installer. A binaries-only install skips persistent service changes. See [mesh controls](meshd.md) for the participation policy.
+
+## What the alpha.6 installer is doing
 
 The shell reports platform and catalogue selection before downloading the native installer. The installer verifies the signed release, checks local files and reports which executables it downloads or reuses. A moving bar indicates activity when the total is unknown. It does not estimate time remaining. Redirect output for plain logs or use `ndu update --quiet` for unattended refresh.
 
@@ -43,7 +47,7 @@ Save a profile as `~/.config/ndu/hosts.json` (or under `$XDG_CONFIG_HOME/ndu`). 
 {"version":1,"hosts":[{"id":"local","local":true},{"id":"worker","ssh":"worker"}]}
 ```
 
-Run `ops-mon --sample-all` to collect one report. Local collection works without a profile. SSH targets need noninteractive authentication. Mesh stays off unless explicitly enabled.
+Run `ops-mon --sample-all` to collect one report. Local collection works without a profile. SSH targets need noninteractive authentication. The one-shot report does not start Mesh.
 
 ## Ask your agent
 

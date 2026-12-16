@@ -799,24 +799,22 @@ mod macos_tray {
                         );
                     }
                 } else if event.id == freeze_item.id() {
-                    if let Ok(g) = state.lock() {
-                        if let Some(target) = g
+                    if let Ok(g) = state.lock()
+                        && let Some(target) = g
                             .status
                             .as_ref()
                             .and_then(|s| s.top_memory_groups.first())
                             .map(|grp| grp.name.clone())
-                        {
-                            if let Ok(req) = IpcRequest::with_params(
-                                3,
-                                RpcMethod::Freeze,
-                                &FreezeThawRequest { target },
-                            ) {
-                                let _ = send_ipc_request::<FreezeThawResult>(
-                                    cfg.socket_override.as_deref(),
-                                    &req,
-                                );
-                            }
-                        }
+                        && let Ok(req) = IpcRequest::with_params(
+                            3,
+                            RpcMethod::Freeze,
+                            &FreezeThawRequest { target },
+                        )
+                    {
+                        let _ = send_ipc_request::<FreezeThawResult>(
+                            cfg.socket_override.as_deref(),
+                            &req,
+                        );
                     }
                 } else {
                     let selected_profile = if event.id == prof_balanced.id() {
@@ -830,17 +828,17 @@ mod macos_tray {
                     } else {
                         None
                     };
-                    if let Some(p) = selected_profile {
-                        if let Ok(req) = IpcRequest::with_params(
+                    if let Some(p) = selected_profile
+                        && let Ok(req) = IpcRequest::with_params(
                             4,
                             RpcMethod::SetProfile,
                             &SetProfileRequest { profile: p },
-                        ) {
-                            let _ = send_ipc_request::<SetProfileResult>(
-                                cfg.socket_override.as_deref(),
-                                &req,
-                            );
-                        }
+                        )
+                    {
+                        let _ = send_ipc_request::<SetProfileResult>(
+                            cfg.socket_override.as_deref(),
+                            &req,
+                        );
                     }
                 }
             }

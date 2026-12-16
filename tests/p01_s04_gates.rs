@@ -52,15 +52,6 @@ fn setup_stub_env(root: &Path) -> (PathBuf, PathBuf, PathBuf) {
     .unwrap();
     fs::set_permissions(&systemctl, fs::Permissions::from_mode(0o755)).unwrap();
 
-    // Stub uv (simulates isolated venv + sleepi binary without network)
-    let uv = stub_bin.join("uv");
-    fs::write(
-        &uv,
-        "#!/bin/sh\nif [ \"$1\" = \"venv\" ]; then\n  eval \"last=\\${$#}\"\n  mkdir -p \"$last/bin\"\n  printf '#!/bin/sh\\nexit 0\\n' > \"$last/bin/python\"\n  printf '#!/bin/sh\\nexit 0\\n' > \"$last/bin/sleepi\"\n  chmod 755 \"$last/bin/python\" \"$last/bin/sleepi\"\nfi\nexit 0\n",
-    )
-    .unwrap();
-    fs::set_permissions(&uv, fs::Permissions::from_mode(0o755)).unwrap();
-
     // Stub pgrep (isolates from host processes)
     let pgrep = stub_bin.join("pgrep");
     fs::write(&pgrep, "#!/bin/sh\nexit 1\n").unwrap();
@@ -78,7 +69,6 @@ fn write_manifest_with_payload(
 ) -> PathBuf {
     let host = host_target();
     let dig = sha256_hex(payload);
-    let whl_name = format!("sleepi-{version}-py3-none-any.whl");
 
     let mut inst_targets = BTreeMap::new();
     inst_targets.insert(
@@ -92,12 +82,12 @@ fn write_manifest_with_payload(
 
     let payload_path = dir.join("payload.bin");
     fs::write(&payload_path, payload).unwrap();
-    let payload_url = format!("file://{}", payload_path.display());
 
     let mut tools = serde_json::Map::new();
     for (repo, bins) in [
         ("resource-cop", vec!["rcop", "resource-copd", "resource-cop-ui", "resource-cop-tray"]),
         ("ops-mon", vec!["ops-mon"]),
+        ("sleepi", vec!["sleepi"]),
         ("ops-man", vec!["ops-man"]),
     ] {
         let mut t_map = serde_json::Map::new();
@@ -118,17 +108,6 @@ fn write_manifest_with_payload(
             }),
         );
     }
-    tools.insert(
-        "sleepi".to_string(),
-        serde_json::json!({
-            "version": version,
-            "publisher": "ndx-au/sleepi",
-            "asset": whl_name,
-            "sha256": dig,
-            "url": payload_url
-        }),
-    );
-
     let manifest = serde_json::json!({
         "schema": 3,
         "tag": format!("v{version}"),

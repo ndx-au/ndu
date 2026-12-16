@@ -249,14 +249,12 @@ if path.startswith("repos/ndx-au/") and "/releases?per_page=100" in path:
     if repo in state.get("deny_repos", []):
         sys.stderr.write(f"denied {{repo}}\\n")
         sys.exit(1)
-    if repo == "ndu":
-        print("[]")  # Historical fixtures use the Ops Man installer asset.
-        sys.exit(0)
     tag = state["tag"]
     host = state["host"]
     tools = {{
         "resource-cop": [f"rcop-{{host}}", f"resource-copd-{{host}}", f"resource-cop-ui-{{host}}", f"resource-cop-tray-{{host}}"],
-        "sleepi": ["sleepi-0.1.0-py3-none-any.whl"],
+        "sleepi": [f"sleepi-{{host}}"],
+        "ndu": ["ndx-dev-utils", f"ndx-dev-utils-{{host}}"],
         "ops-mon": [f"ops-mon-{{host}}"],
         "ops-man": [f"ops-man-{{host}}", "ndx-dev-utils"],
     }}
@@ -998,20 +996,24 @@ class P01S01ChannelAndFixtureTests(unittest.TestCase):
                 return json.dumps({"state": "active"})
             repo = path.split("/")[2]
             if repo == "ndu":
-                assets = [{"name": f"ndx-dev-utils-{host}", "id": 99, "state": "uploaded", "digest": digest}]
+                assets = [{"name": "ndx-dev-utils", "id": 99, "state": "uploaded", "digest": digest}]
             elif repo == "sleepi":
-                assets = [{"name": "sleepi-0.2.0-py3-none-any.whl", "id": 1, "state": "uploaded", "digest": digest}]
+                assets = [{"name": f"sleepi-{host}", "id": 1, "state": "uploaded", "digest": digest}]
             else:
                 assets = [
                     {"name": f"{n}-{host}", "id": i + 1, "state": "uploaded", "digest": digest}
                     for i, n in enumerate(app.TOOLS[repo])
                 ]
-            return json.dumps([{"tag_name": "v0.2.0-alpha.1", "draft": False, "assets": assets}])
+            tag = "v0.2.0-alpha.1" if repo in {"ndu", "sleepi"} else "v0.1.0-alpha.3"
+            return json.dumps([{"tag_name": tag, "draft": False, "assets": assets}])
 
         with patch.object(app, "api", fake_api):
-            tag, files = app.resolve(host)
+            tag, files, versions = app.resolve(host)
         self.assertEqual(tag, "v0.2.0-alpha.1")
         self.assertEqual(files["ndx-dev-utils"][0], "repos/ndx-au/ndu/releases/assets/99")
+        self.assertIn("sleepi", files)
+        self.assertFalse(any(name.endswith(".whl") for name in files))
+        self.assertEqual(versions["resource-cop"], "v0.1.0-alpha.3")
         manifest = app.build_manifest(tag, host, files)
         self.assertEqual(manifest["installer"]["publisher"], "ndx-au/ndu")
 
@@ -1143,7 +1145,7 @@ exit 1
                 text=True,
             )
             self.assertNotEqual(res_missing.returncode, 0)
-            self.assertIn("published digest for this tag and platform", res_missing.stderr)
+            self.assertIn("GitHub release digest", res_missing.stderr)
             self.assertFalse(marker.exists())
 
             # 3. Public mode without gh, python3, or uv in PATH via local HTTP server + stubbed /proc/version WSL 2

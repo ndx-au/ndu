@@ -6,20 +6,22 @@ This repository follows the NDX delivery workflow: phased roadmap, issue-backed 
 
 ## Development
 
-Use the installer source from GitHub. While NDU is private, GitHub CLI supplies authentication. Run as a normal user with Python 3.11+ and venv/pip or uv.
+Use the installer source from GitHub. While NDU is private, GitHub CLI supplies authentication. Run as a normal user with GitHub CLI and a supported Linux, WSL 2 or macOS target.
 
 ```sh
-gh api --hostname github.com -H 'Accept: application/vnd.github.raw+json' 'repos/ndx-au/ndu/contents/scripts/ndx-dev-utils?ref=main' | python3 -I -
+gh api --hostname github.com -H 'Accept: application/vnd.github.raw+json' 'repos/ndx-au/ndu/contents/install.sh?ref=main' | sh
 ```
 
-This runs development installer logic against published component releases. It checks active ndx-au membership. It may enable observation and configured Sleepi services. Append `--no-services` to the Python command for binaries only. The installed updater follows the release channel. Never put access tokens in raw URLs.
+The installer checks active ndx-au membership and verifies GitHub’s SHA-256 digest for each downloaded executable. Pass `--no-services` with `sh -s -- --no-services` to install binaries alone. On supported systems the default installer and Sleepi are both native Rust executables. The optional Python installer fallback requires Python 3.11+ but also installs the same Rust Sleepi executable. No Sleepi wheel, virtual environment or pip dependency is needed.
+
+An upgrade keeps the preceding suite files for `ndx-dev-utils --rollback`. Sleepi’s configuration and application state remain in their existing locations. Review Sleepi’s native migration and rollback notes before restarting a configured service.
 
 ## Distribution
 
 [Released installer](docs/ndx-dev-utils.md) · [Suite manuals](docs/operator-manuals.md) · [Product requirements](PRD.md) · [Suite contract](protocol/README.md) · [Neon wiki assignment](docs/neon.md) · [Agent handoff](docs/full-auto.md)
 [Remote Rust builds in NDU candidates](docs/build-client.md)
 
-The website publishes a reviewed copy of `install.sh` at release time. Alpha.3 remains available from the original publishers. NDU now owns future installer work. The mesh daemon and native Rust installer are planned. Applications keep working independently.
+The website publishes a reviewed copy of `install.sh` at release time. Alpha.3 remains available from the original publishers. NDU now owns future installer work. The native Rust installer and mesh daemon ship from this repository. Applications keep working independently.
 
 ## Contributor entry points
 

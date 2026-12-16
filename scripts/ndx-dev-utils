@@ -76,7 +76,7 @@ MARKS = (
 )
 TOOLS = {
     "resource-cop": ["rcop", "resource-copd", "resource-cop-ui", "resource-cop-tray"],
-    "sleepi": [],
+    "sleepi": ["sleepi"],
     "ops-mon": ["ops-mon"],
     "ops-man": ["ops-man"],
 }
@@ -234,49 +234,42 @@ def resolve(host):
         releases[repo] = {
             r["tag_name"]: r["assets"] for r in rows if not r["draft"] and TAG.fullmatch(r["tag_name"])
         }
-    common = set.intersection(*(set(r) for r in releases.values()))
-    if not common:
-        raise RuntimeError("No shared NDX alpha release visible across all four repos")
-    tag = max(common, key=version)
     files = {}
+    versions = {}
     for repo, names in TOOLS.items():
-        assets = {a["name"]: a for a in releases[repo][tag] if a["state"] == "uploaded"}
-        required = {n: f"{n}-{host}" for n in names}
-        if repo == "sleepi":
-            wheels = [n for n in assets if re.fullmatch(r"sleepi-[\w.]+-py3-none-any\.whl", n)]
-            if len(wheels) != 1:
-                raise RuntimeError("Expected one Sleepi wheel")
-            required[wheels[0]] = wheels[0]
-        for name, filename in required.items():
-            asset = assets.get(filename, {})
+        candidates = {
+            tag: {asset["name"]: asset for asset in assets if asset["state"] == "uploaded"}
+            for tag, assets in releases[repo].items()
+        }
+        matching = [
+            tag for tag, assets in candidates.items()
+            if all(f"{name}-{host}" in assets for name in names)
+        ]
+        if not matching:
+            raise RuntimeError(f"No native release of {repo} for {host}")
+        tag = versions[repo] = max(matching, key=version)
+        for name in names:
+            filename = f"{name}-{host}"
+            asset = candidates[tag][filename]
             digest = asset.get("digest") or ""
-            if not re.fullmatch("sha256:[a-f0-9]{64}", digest):
+            if not DIGEST_RE.fullmatch(digest):
                 raise RuntimeError(f"Missing asset or SHA-256 for {repo}/{filename}")
             files[name] = (f"repos/ndx-au/{repo}/releases/assets/{asset['id']}", digest)
-    # Prefer ndx-au/ndu as the installer publisher; fall back to ops-man only for legacy alpha.3 fixtures.
-    installer_resolved = False
-    try:
-        ndu_rows = json.loads(api("repos/ndx-au/ndu/releases?per_page=100"))
-        ndu_releases = {
-            r["tag_name"]: r["assets"] for r in ndu_rows if not r["draft"] and TAG.fullmatch(r["tag_name"])
-        }
-        if tag in ndu_releases:
-            ndu_assets = {a["name"]: a for a in ndu_releases[tag] if a["state"] == "uploaded"}
-            inst_asset = ndu_assets.get(f"ndx-dev-utils-{host}") or ndu_assets.get("ndx-dev-utils") or {}
-            inst_dig = inst_asset.get("digest") or ""
-            if re.fullmatch("sha256:[a-f0-9]{64}", inst_dig):
-                files["ndx-dev-utils"] = (f"repos/ndx-au/ndu/releases/assets/{inst_asset['id']}", inst_dig)
-                installer_resolved = True
-    except (subprocess.CalledProcessError, KeyError):
-        pass
-    if not installer_resolved:
-        ops_man_assets = {a["name"]: a for a in releases["ops-man"][tag] if a["state"] == "uploaded"}
-        inst_asset = ops_man_assets.get("ndx-dev-utils") or {}
-        inst_dig = inst_asset.get("digest") or ""
-        if not re.fullmatch("sha256:[a-f0-9]{64}", inst_dig):
-            raise RuntimeError("Missing asset or SHA-256 for ndu/ndx-dev-utils")
-        files["ndx-dev-utils"] = (f"repos/ndx-au/ops-man/releases/assets/{inst_asset['id']}", inst_dig)
-    return tag, files
+    rows = json.loads(api("repos/ndx-au/ndu/releases?per_page=100"))
+    candidates = {
+        row["tag_name"]: asset
+        for row in rows if not row["draft"] and TAG.fullmatch(row["tag_name"])
+        for asset in row["assets"]
+        if asset["state"] == "uploaded" and asset["name"] == "ndx-dev-utils"
+    }
+    if not candidates:
+        raise RuntimeError("No NDU Python fallback release; retry after publication")
+    tag = max(candidates, key=version)
+    installer = candidates[tag]
+    digest = installer.get("digest") or ""
+    _validate_digest(digest, "ndu/ndx-dev-utils")
+    files["ndx-dev-utils"] = (f"repos/ndx-au/ndu/releases/assets/{installer['id']}", digest)
+    return tag, files, versions
 
 
 def version(tag):
@@ -302,14 +295,9 @@ def build_manifest(
     tools = {}
     for repo, names in TOOLS.items():
         repo_hashes = {}
-        if repo == "sleepi":
-            for name, (_, digest) in files.items():
-                if name.endswith(".whl"):
-                    repo_hashes[name] = digest
-        else:
-            for name in names:
-                if name in files and name != "ndx-dev-utils":
-                    repo_hashes[name] = files[name][1]
+        for name in names:
+            if name in files and name != "ndx-dev-utils":
+                repo_hashes[name] = files[name][1]
         tools[repo] = {
             "version": (tool_versions or {}).get(repo, tag),
             "publisher": f"ndx-au/{repo}",
@@ -419,30 +407,7 @@ def stage(folder, files):
             api(url, stream)
         if not matches(path, digest):
             raise RuntimeError(f"SHA-256 mismatch for {name}")
-        if not name.endswith(".whl"):
-            path.chmod(0o755)
-    wheel = next(folder.glob("*.whl"))
-    env = folder / "venv"
-    python = env / "bin/python"
-    if shutil.which("uv"):
-        commands = [
-            ["uv", "venv", "-q", "--python", sys.executable, env],
-            ["uv", "pip", "install", "-q", "--python", python, wheel],
-        ]
-    else:
-        commands = [
-            [sys.executable, "-m", "venv", env],
-            [python, "-m", "pip", "install", "--disable-pip-version-check", "-q", wheel],
-        ]
-    for cmd in commands:
-        result = subprocess.run(
-            cmd, check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
-        )
-        if result.returncode:
-            raise RuntimeError(
-                f"Sleepi environment setup failed. Check Python venv and pip or uv.\n{result.stdout.strip()}"
-            )
-    (folder / "sleepi").symlink_to("venv/bin/sleepi")
+        path.chmod(0o755)
     (folder / "resource-cop").symlink_to("rcop")
     for name in ("ops-man", "ops-mon", "rcop", "resource-copd", "sleepi", "ndx-dev-utils"):
         subprocess.run([folder / name, "--help"], check=True, stdout=subprocess.DEVNULL, timeout=20)
@@ -551,16 +516,8 @@ def services(args, root, refresh=False, remove=False):
                 report(args, f"Sleepi deferred. Review {config} and rerun ndx-dev-utils.")
                 continue
             subprocess.run(
-                [
-                    root / "current/venv/bin/python",
-                    "-I",
-                    "-c",
-                    (
-                        "from pathlib import Path; from sleepi.config import load_config; "
-                        "import sys; load_config(Path(sys.argv[1]))"
-                    ),
-                    config,
-                ],
+                [root / "current/sleepi", "--validate-config", config],
+                stdout=subprocess.DEVNULL,
                 check=True,
             )
         else:
@@ -635,7 +592,7 @@ def uninstall(args):
         services(args, root, remove=True)
         backups = root / "backups.json"
         saved = json.loads(backups.read_text()) if backups.exists() else {}
-        for name in [n for names in TOOLS.values() for n in names] + ["resource-cop", "sleepi"]:
+        for name in [n for names in TOOLS.values() for n in names] + ["resource-cop"]:
             link = bindir / name
             if link.is_symlink() and link.readlink() == current / name:
                 link.unlink()
@@ -752,11 +709,11 @@ def rollback(args):
 
 def install(args):
     host = target()
-    tag, files = resolve(host)
+    tag, files, tool_versions = resolve(host)
     root = Path.home() / ".local/share/ndx-dev-utils"
     current = root / "current"
     bindir = Path.home() / ".local/bin"
-    names = [n for n in files if not n.endswith(".whl")] + ["resource-cop", "sleepi"]
+    names = [n for n in files if not n.endswith(".whl")] + ["resource-cop"]
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     bindir.mkdir(parents=True, exist_ok=True)
     with (root / ".lock").open("a") as lock:
@@ -765,7 +722,7 @@ def install(args):
         old = read_manifest(manifest) if manifest.exists() else {}
         if old and TAG.fullmatch(old["tag"]) and TAG.fullmatch(tag) and version(old["tag"]) > version(tag):
             raise RuntimeError("Refusing to downgrade the installed alpha")
-        state_raw = build_manifest(tag, host, files)
+        state_raw = build_manifest(tag, host, files, tool_versions=tool_versions)
         state = read_manifest(state_raw)
         missing, conflicts = [], []
         for name in names:
@@ -855,7 +812,7 @@ def install(args):
             print(
                 f"{tag} {host} — "
                 + (
-                    "downloaded and verified SHA-256, installed isolated Sleepi dependencies"
+                    "downloaded and verified native binaries with SHA-256"
                     if refresh
                     else "already current"
                 )

@@ -345,7 +345,7 @@ fn parse_alpha_tag(tag: &str) -> Option<AlphaVer> {
 
 type ReleaseAssets = BTreeMap<String, (String, String)>;
 
-fn resolve_from_gh(host: &str) -> Result<(String, String, ReleaseAssets), String> {
+fn resolve_from_gh(host: &str) -> Result<(String, ReleaseAssets, BTreeMap<String, String>), String> {
     let membership_bytes = gh_api_bytes("user/memberships/orgs/ndx-au", false)
         .map_err(|_| "Cannot verify ndx-au membership. Check gh auth status and read:org access.".to_string())?;
     let membership: serde_json::Value = serde_json::from_slice(&membership_bytes)
@@ -369,142 +369,54 @@ fn resolve_from_gh(host: &str) -> Result<(String, String, ReleaseAssets), String
         releases_by_repo.insert(repo, map);
     }
 
-    let first = releases_by_repo.get("resource-cop").unwrap();
-    let best_tag = first
-        .keys()
-        .filter(|t| TOOL_REPOS.iter().all(|r| releases_by_repo[*r].contains_key(*t)))
-        .max_by_key(|t| parse_alpha_tag(t).unwrap())
-        .cloned()
-        .ok_or_else(|| "No shared NDX alpha release visible across all four repos".to_string())?;
-
-    let tool_bins: BTreeMap<&str, &[&str]> = BTreeMap::from([
-        ("resource-cop", &["rcop", "resource-copd", "resource-cop-ui", "resource-cop-tray"][..]),
-        ("sleepi", &[][..]),
-        ("ops-mon", &["ops-mon"][..]),
-        ("ops-man", &["ops-man"][..]),
-    ]);
-
-    let mut files: ReleaseAssets = BTreeMap::new();
-    for repo in TOOL_REPOS {
-        let assets = &releases_by_repo[repo][&best_tag];
-        if repo == "sleepi" {
-            let wheels: Vec<&GhAsset> = assets
-                .iter()
-                .filter(|a| a.state == "uploaded" && a.name.starts_with("sleepi-") && a.name.ends_with("-py3-none-any.whl"))
-                .collect();
-            if wheels.len() != 1 {
-                return Err("Expected one Sleepi wheel".to_string());
-            }
-            let w = wheels[0];
-            let dig = w.digest.as_deref().unwrap_or("");
-            validate_digest(dig, &format!("sleepi/{}", w.name))?;
-            files.insert(
-                w.name.clone(),
-                (format!("repos/ndx-au/sleepi/releases/assets/{}", w.id), dig.to_string()),
-            );
-        } else {
-            for bin in tool_bins[repo] {
-                let expected_name = format!("{bin}-{host}");
-                let asset = assets
-                    .iter()
-                    .find(|a| a.state == "uploaded" && a.name == expected_name)
-                    .ok_or_else(|| format!("Missing asset or SHA-256 for {repo}/{expected_name}"))?;
-                let dig = asset.digest.as_deref().unwrap_or("");
-                validate_digest(dig, &format!("{repo}/{expected_name}"))?;
-                files.insert(
-                    (*bin).to_string(),
-                    (format!("repos/ndx-au/{repo}/releases/assets/{}", asset.id), dig.to_string()),
-                );
-            }
+    let bins: [(&str, &[&str]); 4] = [
+        ("resource-cop", &["rcop", "resource-copd", "resource-cop-ui", "resource-cop-tray"]),
+        ("sleepi", &["sleepi"]),
+        ("ops-mon", &["ops-mon"]),
+        ("ops-man", &["ops-man"]),
+    ];
+    let mut files = ReleaseAssets::new();
+    let mut versions = BTreeMap::new();
+    for (repo, names) in bins {
+        let (tag, assets) = releases_by_repo[repo].iter()
+            .filter(|(_, assets)| names.iter().all(|name| assets.iter()
+                .any(|asset| asset.state == "uploaded" && asset.name == format!("{name}-{host}"))))
+            .max_by_key(|(tag, _)| parse_alpha_tag(tag))
+            .ok_or_else(|| format!("No native release of {repo} for {host}"))?;
+        versions.insert(repo.to_string(), tag.clone());
+        for name in names {
+            record_release_asset(&mut files, repo, assets, name, &format!("{name}-{host}"))?;
         }
     }
-
-    let mut installer_publisher = INSTALLER_PUBLISHER.to_string();
-    let mut inst_resolved = false;
-    if let Ok(ndu_bytes) = gh_api_bytes("repos/ndx-au/ndu/releases?per_page=100", false) {
-        if let Ok(rows) = serde_json::from_slice::<Vec<GhRelease>>(&ndu_bytes) {
-            if let Some(rel) = rows.into_iter().find(|r| !r.draft && r.tag_name == best_tag) {
-                let target_name = format!("ndx-dev-utils-{host}");
-                if let Some(asset) = rel.assets.into_iter().find(|a| a.state == "uploaded" && (a.name == target_name || a.name == "ndx-dev-utils")) {
-                    let dig = asset.digest.unwrap_or_default();
-                    if validate_digest(&dig, "ndu/ndx-dev-utils").is_ok() {
-                        files.insert(
-                            "ndx-dev-utils".to_string(),
-                            (format!("repos/ndx-au/ndu/releases/assets/{}", asset.id), dig),
-                        );
-                        inst_resolved = true;
-                    }
-                }
-            }
-        }
+    let rows: Vec<GhRelease> = serde_json::from_slice(
+        &gh_api_bytes("repos/ndx-au/ndu/releases?per_page=100", false)?,
+    ).map_err(|_| "Invalid NDU release JSON".to_string())?;
+    let installer_name = format!("ndx-dev-utils-{host}");
+    let release = rows.iter()
+        .filter(|release| !release.draft && parse_alpha_tag(&release.tag_name).is_some()
+            && release.assets.iter().any(|asset| asset.state == "uploaded" && asset.name == installer_name))
+        .max_by_key(|release| parse_alpha_tag(&release.tag_name))
+        .ok_or_else(|| format!("No native NDU installer release for {host}; retry after publication"))?;
+    record_release_asset(&mut files, "ndu", &release.assets, "ndx-dev-utils", &installer_name)?;
+    if release.assets.iter().any(|asset| asset.state == "uploaded" && asset.name == format!("meshd-{host}")) {
+        record_release_asset(&mut files, "ndu", &release.assets, "meshd", &format!("meshd-{host}"))?;
     }
-    if !inst_resolved {
-        let ops_man_assets = &releases_by_repo["ops-man"][&best_tag];
-        let asset = ops_man_assets
-            .iter()
-            .find(|a| a.state == "uploaded" && a.name == "ndx-dev-utils")
-            .ok_or_else(|| "Missing asset or SHA-256 for ndu/ndx-dev-utils".to_string())?;
-        let dig = asset.digest.as_deref().unwrap_or("");
-        validate_digest(dig, "ops-man/ndx-dev-utils")?;
-        files.insert(
-            "ndx-dev-utils".to_string(),
-            (format!("repos/ndx-au/ops-man/releases/assets/{}", asset.id), dig.to_string()),
-        );
-        installer_publisher = "ndx-au/ops-man".to_string();
-    }
-
-    Ok((best_tag, installer_publisher, files))
+    Ok((release.tag_name.clone(), files, versions))
 }
 
-fn setup_sleepi_venv(folder: &Path, wheel_path: &Path) -> Result<(), String> {
-    let env_dir = folder.join("venv");
-    let venv_python = env_dir.join("bin/python");
-    let ok = if which_in_path("uv") {
-        let host_py = if which_in_path("python3") { "python3" } else { "python" };
-        let s1 = Command::new("uv")
-            .args(["venv", "-q", "--python", host_py])
-            .arg(&env_dir)
-            .output()
-            .map_err(|e| format!("Failed to run uv venv: {e}"))?;
-        if !s1.status.success() {
-            return Err(format!(
-                "Sleepi environment setup failed. Check Python venv and pip or uv.\n{}",
-                String::from_utf8_lossy(&s1.stdout).trim()
-            ));
-        }
-        let s2 = Command::new("uv")
-            .args(["pip", "install", "-q", "--python"])
-            .arg(&venv_python)
-            .arg(wheel_path)
-            .output()
-            .map_err(|e| format!("Failed to run uv pip: {e}"))?;
-        s2.status.success()
-    } else if which_in_path("python3") {
-        let s1 = Command::new("python3")
-            .args(["-m", "venv"])
-            .arg(&env_dir)
-            .output()
-            .map_err(|e| format!("Failed to run python3 -m venv: {e}"))?;
-        if !s1.status.success() {
-            return Err(format!(
-                "Sleepi environment setup failed. Check Python venv and pip or uv.\n{}",
-                String::from_utf8_lossy(&s1.stdout).trim()
-            ));
-        }
-        let s2 = Command::new(&venv_python)
-            .args(["-m", "pip", "install", "--disable-pip-version-check", "-q"])
-            .arg(wheel_path)
-            .output()
-            .map_err(|e| format!("Failed to run pip install: {e}"))?;
-        s2.status.success()
-    } else {
-        return Err("Sleepi environment setup failed. Check Python venv and pip or uv.".to_string());
-    };
-    if !ok {
-        return Err("Sleepi environment setup failed. Check Python venv and pip or uv.".to_string());
-    }
-    symlink("venv/bin/sleepi", folder.join("sleepi"))
-        .map_err(|e| format!("Failed to symlink sleepi: {e}"))?;
+fn record_release_asset(
+    files: &mut ReleaseAssets,
+    repo: &str,
+    assets: &[GhAsset],
+    name: &str,
+    expected_name: &str,
+) -> Result<(), String> {
+    let asset = assets.iter()
+        .find(|asset| asset.state == "uploaded" && asset.name == expected_name)
+        .ok_or_else(|| format!("Missing asset for {repo}/{expected_name}"))?;
+    let digest = asset.digest.as_deref().unwrap_or_default();
+    validate_digest(digest, &format!("{repo}/{expected_name}"))?;
+    files.insert(name.to_string(), (format!("repos/ndx-au/{repo}/releases/assets/{}", asset.id), digest.to_string()));
     Ok(())
 }
 
@@ -720,20 +632,13 @@ fn services(opts: &Options, root: &Path, refresh: bool, remove: bool) -> Result<
                 }
                 continue;
             }
-            let venv_py = root.join("current/venv/bin/python");
-            if venv_py.exists() {
-                let status = Command::new(&venv_py)
-                    .args([
-                        "-I",
-                        "-c",
-                        "from pathlib import Path; from sleepi.config import load_config; import sys; load_config(Path(sys.argv[1]))",
-                    ])
-                    .arg(&cfg)
-                    .status()
-                    .map_err(|e| format!("Sleepi config check failed: {e}"))?;
-                if !status.success() {
-                    return Err(format!("Sleepi configuration check failed for {}", cfg.display()));
-                }
+            let status = Command::new(root.join("current/sleepi"))
+                .arg("--validate-config")
+                .arg(&cfg)
+                .output()
+                .map_err(|e| format!("Sleepi configuration check failed: {e}"))?;
+            if !status.status.success() {
+                return Err(format!("Sleepi configuration check failed for {}: {}", cfg.display(), String::from_utf8_lossy(&status.stderr)));
             }
         } else if !is_owned && runtime.join("resource-cop/daemon.sock").exists() {
             if !opts.quiet {
@@ -1053,7 +958,7 @@ pub fn install(opts: &Options) -> Result<(), String> {
     let current = root.join("current");
     let bindir = home.join(".local/bin");
 
-    let (tag, installer_publisher, files, manifest_opt) = if let Some(m_src) = &opts.manifest {
+    let (tag, installer_publisher, files, manifest_opt, resolved_versions) = if let Some(m_src) = &opts.manifest {
         let raw = if m_src.starts_with("http://") || m_src.starts_with("https://") || m_src.starts_with("file://") {
             http_get_bytes(m_src)?
         } else {
@@ -1079,12 +984,7 @@ pub fn install(opts: &Options) -> Result<(), String> {
         }
         for repo in TOOL_REPOS {
             let tool = &signed.tools[repo];
-            if repo == "sleepi" {
-                if let (Some(asset), Some(dig)) = (&tool.asset, &tool.sha256) {
-                    let src = tool.url.clone().unwrap_or_else(|| asset.clone());
-                    map.insert(asset.clone(), (src, dig.clone()));
-                }
-            } else if let Some(targets) = &tool.targets {
+            if let Some(targets) = &tool.targets {
                 let assets = targets
                     .get(&host)
                     .ok_or_else(|| format!("No {repo} target for {host}"))?;
@@ -1098,10 +998,13 @@ pub fn install(opts: &Options) -> Result<(), String> {
             .clone()
             .unwrap_or_else(|| format!("v{}", signed.installer.version));
         let pub_str = signed.installer.publisher.clone();
-        (tag_str, pub_str, map, Some(signed))
+        if !map.contains_key("sleepi") {
+            return Err(format!("Signed manifest needs a native Sleepi target for {host}"));
+        }
+        (tag_str, pub_str, map, Some(signed), BTreeMap::new())
     } else {
-        let (t, p, f) = resolve_from_gh(&host)?;
-        (t, p, f, None)
+        let (tag, files, versions) = resolve_from_gh(&host)?;
+        (tag, INSTALLER_PUBLISHER.to_string(), files, None, versions)
     };
 
     fs::create_dir_all(&root).map_err(|e| format!("Cannot create {}: {e}", root.display()))?;
@@ -1136,16 +1039,10 @@ pub fn install(opts: &Options) -> Result<(), String> {
     let mut active_tools = BTreeMap::new();
     for repo in TOOL_REPOS {
         let mut hashes = BTreeMap::new();
-        if repo == "sleepi" {
-            for (name, (_, dig)) in &files {
-                if name.ends_with(".whl") {
-                    hashes.insert(name.clone(), dig.clone());
-                }
-            }
-        } else {
             let expected_bins: &[&str] = match repo {
                 "resource-cop" => &["rcop", "resource-copd", "resource-cop-ui", "resource-cop-tray"],
                 "ops-mon" => &["ops-mon"],
+                "sleepi" => &["sleepi"],
                 "ops-man" => &["ops-man"],
                 _ => &[],
             };
@@ -1154,11 +1051,11 @@ pub fn install(opts: &Options) -> Result<(), String> {
                     hashes.insert((*bin).to_string(), dig.clone());
                 }
             }
-        }
         let ver = manifest_opt
             .as_ref()
             .and_then(|m| m.tools.get(repo))
             .map(|t| t.version.clone())
+            .or_else(|| resolved_versions.get(repo).cloned())
             .unwrap_or_else(|| tag.clone());
         active_tools.insert(
             repo.to_string(),
@@ -1170,7 +1067,7 @@ pub fn install(opts: &Options) -> Result<(), String> {
         );
     }
 
-    let ndu_command = manifest_opt.as_ref().is_some_and(|m| m.installer.ndu_command == Some(true));
+    let ndu_command = manifest_opt.as_ref().is_none_or(|m| m.installer.ndu_command == Some(true));
     let active_state = ActiveManifest {
         schema: 2,
         host: host.clone(),
@@ -1189,7 +1086,11 @@ pub fn install(opts: &Options) -> Result<(), String> {
             .map(|meshd| ActiveMeshDaemon {
                 version: meshd.version.clone(),
                 digest: files["meshd"].1.clone(),
-            }),
+            })
+            .or_else(|| files.get("meshd").map(|(_, digest)| ActiveMeshDaemon {
+                version: tag.clone(),
+                digest: digest.clone(),
+            })),
     };
 
     let mut names: Vec<String> = files
@@ -1274,9 +1175,6 @@ pub fn install(opts: &Options) -> Result<(), String> {
             folder = Some(stage_dir.clone());
             for (name, (src, dig)) in &files {
                 fetch_asset(src, &stage_dir, name, dig)?;
-            }
-            if let Some((whl_name, _)) = files.iter().find(|(n, _)| n.ends_with(".whl")) {
-                setup_sleepi_venv(&stage_dir, &stage_dir.join(whl_name))?;
             }
             if files.contains_key("rcop") {
                 symlink("rcop", stage_dir.join("resource-cop"))
@@ -1395,7 +1293,7 @@ pub fn install(opts: &Options) -> Result<(), String> {
         println!(
             "{tag} {host} — {}",
             if refresh {
-                "downloaded and verified SHA-256, installed isolated Sleepi dependencies"
+                "downloaded and verified native binaries with SHA-256"
             } else {
                 "already current"
             }

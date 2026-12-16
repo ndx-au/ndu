@@ -8,15 +8,15 @@ The installer, providers and consoles repeatedly reconcile independently evolvin
 
 ## Decision
 
-Use ndx-au/ndu as the canonical Cargo workspace after Sleepi P22 passes. Keep the suite roadmap at the root. Give each product a literal top-level directory (sleepi, resource-cop, ops-man, ops-mon) with its own roadmap, PRD, progress, decisions, tests and package manifests. Use `map:sleepi` or an exact nested path via ndx-dev-template. Keep independently installable binaries, independent daemon lifetimes, local operation and opt-in mesh. Do not require a resident suite process.
+Use ndx-au/ndu as the canonical Cargo workspace after validating the integrated Rust Sleepi release. Keep the suite roadmap at the root. Give each product a literal top-level directory (sleepi, resource-cop, ops-man, ops-mon) with its own roadmap, PRD, progress, decisions, tests and package manifests. Use `map:sleepi` or an exact nested path via ndx-dev-template. Keep independently installable binaries, independent daemon lifetimes, local operation and opt-in mesh. Do not require a resident suite process.
 
-All first-party code entering the workspace must be MIT, without exceptions. Use a root MIT license and inherited MIT package metadata. Inventory provenance, contributor permissions and notices before import, particularly Resource Cop's Apache-2.0 declarations. Obtain permission for MIT distribution or replace ineligible material before import. Block unresolved imports. Preserve historical attribution and required third-party notices. Audit dependencies and bundled assets separately.
+All first-party code entering the workspace must be MIT, without exceptions. Use a root MIT license and inherited MIT package metadata. Inventory provenance and retain contributor permissions and notices before import. The owner approved MIT for Resource Cop on 16 December 2026 and signed commit `63156fb` applies that decision. Preserve historical attribution and required third-party notices. Audit dependencies and bundled assets separately.
 
 Unify on a single exact stable Rust release, edition 2024 and Cargo resolver 3. Use 1.97.1 as the initial candidate, validate all supported targets before adoption, then commit one rust-toolchain.toml including rustfmt and Clippy, one Cargo.lock and workspace.package settings. CI, release builds and workers must use the same pin and locked resolution. Test any lower claimed minimum separately. Upgrade the pin across the suite in one reviewed change.
 
 ## Migration sequence and acceptance
 
-1. Record signed source tips, release checksums, licenses and a rollback point. Confirm Rust Sleepi parity, field evidence and reversible alpha. No early runtime cutover.
+1. Record signed source tips, release checksums, licenses and a rollback point. Record the Rust Sleepi alpha cutover and rollback evidence. Keep field qualification scoped to its actual platforms and environments.
 2. Rehearse imports under product prefixes with recoverable Git history. Preserve original signed history and tags in source archives. Map source issues, comments, wiki links and evidence by full repository URL. Never reinterpret old issue numbers against NDU.
 3. Flatten nested workspaces and reconcile feature flags and platform targets. Prove individual package builds, isolated installs and uninstall, fixture compatibility, then the full workspace and mixed-version fleet. Keep the existing installer paths and user state intact.
 4. Extract shared crates only where two consumers demonstrate matching behavior. Start with protocol vectors, telemetry, IPC, CLI conventions, terminal components and test fixtures. Keep service policies and lifecycle effects product-owned.

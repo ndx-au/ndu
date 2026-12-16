@@ -1,0 +1,37 @@
+name: Native alpha artifacts
+on: [workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  artifacts:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, host: linux-x86_64 }
+          - { runner: ubuntu-24.04-arm, host: linux-aarch64 }
+          - { runner: macos-15-intel, host: darwin-x86_64 }
+          - { runner: macos-15, host: darwin-aarch64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.97.1 --profile minimal
+      - name: Build and smoke-test the release binaries
+        env:
+          NDU_HOST: ${{ matrix.host }}
+        run: |
+          cargo +1.97.1 build --locked --release --bin ndx-dev-utils --bin meshd
+          mkdir -p artifacts
+          install -m 0755 target/release/ndx-dev-utils "artifacts/ndx-dev-utils-$NDU_HOST"
+          install -m 0755 target/release/meshd "artifacts/meshd-$NDU_HOST"
+          "artifacts/ndx-dev-utils-$NDU_HOST" --help
+          "artifacts/meshd-$NDU_HOST" --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ndu-${{ matrix.host }}
+          path: artifacts/
+          if-no-files-found: error

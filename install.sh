@@ -11,7 +11,7 @@ ndx_install() (
     visibility=${NDU_REPO_VISIBILITY:-private}
     installer_mode=${NDU_INSTALLER_MODE:-rust}
     publisher=${NDU_INSTALLER_REPO:-ndx-au/ndu}
-    tag=${NDU_TAG:-v0.2.0-dev.1}
+    tag=${NDU_TAG:-v0.1.0-alpha.4}
 
     uname_s=$(uname -s)
     uname_m=$(uname -m)
@@ -81,6 +81,15 @@ ndx_install() (
         fail "Unsupported repository visibility: $visibility"
     fi
 
+    release_digest() {
+        reported=$(gh api "repos/ndx-au/ndu/releases/tags/$1"             --jq ".assets[] | select(.name == \"$2\") | .digest") ||
+            fail "No GitHub release digest for $2 at $1."
+        case "$reported" in
+            sha256:*) printf '%s\n' "${reported#sha256:}" ;;
+            *) fail "No SHA-256 digest for $2 at $1." ;;
+        esac
+    }
+
     if [ "$installer_mode" = python ]; then
         python=
         for candidate in python3 python3.14 python3.13 python3.12 python3.11; do
@@ -92,17 +101,21 @@ ndx_install() (
         if [ -z "$python" ] && command -v uv >/dev/null 2>&1; then
             python=$(uv python find '>=3.11' 2>/dev/null || true)
         fi
-        [ -n "$python" ] || fail 'Install Python 3.11 or newer with venv and pip, then retry.'
+        [ -n "$python" ] || fail 'Install Python 3.11 or newer, then retry.'
         work=$(mktemp -d "${TMPDIR:-/tmp}/ndx-dev-utils.XXXXXXXX")
         trap 'rm -f "$work/installer"; rmdir "$work"' EXIT
         trap 'exit 1' HUP INT TERM
-        py_repo=${NDU_PYTHON_REPO:-ndx-au/ops-man}
-        py_tag=${NDU_PYTHON_TAG:-v0.1.0-alpha.3}
-        py_sha=${NDU_PYTHON_SHA256:-f46cc7855689996a322039de7cca695aaca3be40548df81afce0000012e98c60}
+        py_repo=${NDU_PYTHON_REPO:-ndx-au/ndu}
+        py_tag=${NDU_PYTHON_TAG:-$tag}
+        py_sha=${NDU_PYTHON_SHA256:-}
         if [ "$visibility" = private ] && [ "$py_tag" = v0.1.0-alpha.3 ] && [ "$py_repo" = ndx-au/ops-man ]; then
             gh release download v0.1.0-alpha.3 -R ndx-au/ops-man -p ndx-dev-utils -O "$work/installer"
             verify_sha256 "$work/installer" f46cc7855689996a322039de7cca695aaca3be40548df81afce0000012e98c60
         elif [ "$visibility" = private ]; then
+            if [ -z "$py_sha" ] && [ "$py_repo" = ndx-au/ndu ]; then
+                py_sha=$(release_digest "$py_tag" ndx-dev-utils) || exit 1
+            fi
+            [ -n "$py_sha" ] || fail 'Set NDU_PYTHON_SHA256 for a custom fallback publisher.'
             gh release download "$py_tag" -R "$py_repo" -p ndx-dev-utils -O "$work/installer"
             verify_sha256 "$work/installer" "$py_sha"
         else
@@ -114,14 +127,17 @@ ndx_install() (
         exit $?
     fi
 
-    [ -n "${NDU_INSTALLER_SHA256:-}" ] ||
-        fail 'NDU_INSTALLER_SHA256 is required. Set it to the published digest for this tag and platform. For development source or the Python alpha fallback, see https://github.com/ndx-au/ndu/blob/main/README.md.'
-    case "$NDU_INSTALLER_SHA256" in
+    asset="ndx-dev-utils-$host"
+    installer_sha=${NDU_INSTALLER_SHA256:-}
+    if [ -z "$installer_sha" ] && [ "$channel" = dev ] && [ "$visibility" = private ] && [ "$publisher" = ndx-au/ndu ]; then
+        installer_sha=$(release_digest "$tag" "$asset") || exit 1
+    fi
+    [ -n "$installer_sha" ] || fail 'NDU_INSTALLER_SHA256 is required for custom or public downloads.'
+    case "$installer_sha" in
         *[!0-9a-f]*) fail 'NDU_INSTALLER_SHA256 must be a 64-character lowercase hexadecimal digest.' ;;
     esac
-    [ "${#NDU_INSTALLER_SHA256}" = 64 ] ||
+    [ "${#installer_sha}" = 64 ] ||
         fail 'NDU_INSTALLER_SHA256 must be a 64-character lowercase hexadecimal digest.'
-    asset="ndx-dev-utils-$host"
     work=$(mktemp -d "${TMPDIR:-/tmp}/ndx-dev-utils.XXXXXXXX")
     trap 'rm -f "$work/installer"; rmdir "$work"' EXIT
     trap 'exit 1' HUP INT TERM
@@ -139,7 +155,7 @@ ndx_install() (
         fail "Unsupported channel: $channel"
     fi
 
-    verify_sha256 "$work/installer" "$NDU_INSTALLER_SHA256"
+    verify_sha256 "$work/installer" "$installer_sha"
     chmod 700 "$work/installer"
     "$work/installer" "$@"
 )

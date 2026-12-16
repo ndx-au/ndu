@@ -133,22 +133,18 @@ chmod 700 "$executable""#,
         for (tool, files) in [
             ("resource-cop", &["rcop", "resource-copd"][..]),
             ("ops-mon", &["ops-mon"][..]),
+            ("sleepi", &["sleepi"][..]),
             ("ops-man", &["ops-man"][..]),
         ] {
             let mut hashes = BTreeMap::new();
             for file in files {
                 let path = release.join(file);
-                fs::write(&path, b"stub sibling artifact").unwrap();
+                fs::write(&path, b"#!/bin/sh\nexit 0\n").unwrap();
                 hashes.insert((*file).into(), sha256_file(&path).unwrap());
             }
             manifest.tools.get_mut(tool).unwrap().targets =
                 Some(BTreeMap::from([(host.clone(), hashes)]));
         }
-        let wheel = release.join("sleepi-0.2.3-py3-none-any.whl");
-        fs::write(&wheel, b"stub wheel handled by fixture uv").unwrap();
-        let sleepi = manifest.tools.get_mut("sleepi").unwrap();
-        sleepi.sha256 = Some(sha256_file(&wheel).unwrap());
-
         if !matches!(bundle, Bundle::Absent) {
             let target = if matches!(bundle, Bundle::ForeignTarget) {
                 if host == "linux-x86_64" {

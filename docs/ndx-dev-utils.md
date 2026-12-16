@@ -26,7 +26,7 @@ The public [bootstrap](https://github.com/ndx-au/sleepi/releases/tag/v0.1.0-alph
 
 ## What gets installed
 
-The installer checks release visibility for all four projects before downloading packages. It picks the highest matching `vX.Y.Z-alpha.N` tag shared across their latest 100 releases, checks each GitHub asset SHA-256, installs Sleepi into a private virtual environment and smoke tests the CLIs. GitHub and the authenticated release publishers are the trust boundary. The tag identifies the release even when a component reports 0.1.0.
+For the current native alpha, use the GitHub bootstrap in the repository README. The installer checks release visibility for each project, selects compatible native executables by host and records each component’s actual tag and SHA-256. Sleepi alpha.4 is a Rust binary on Linux and macOS, including the Linux binary on WSL 2. The older website and release bootstrap links above describe the historical alpha.3 release.
 
 ### Release publishers and v0.1.0-alpha.3 pins
 
@@ -50,7 +50,7 @@ The commands in `~/.local/bin` use a shared `current` link under `~/.local/share
 
 ## Services
 
-After activation the installer sets up user systemd units on Linux and WSL 2 or LaunchAgents in a macOS GUI login. No root access is required. Resource Cop runs with `--disable-governor`. Sleepi requires a valid, nonempty [configuration](https://github.com/ndx-au/sleepi/blob/v0.1.0-alpha.3/docs/configuration.md). If absent, create it and rerun the installer when ready. No demo service is started. Dashboards, UI and tray run on demand.
+After activation the installer sets up user systemd units on Linux and WSL 2 or LaunchAgents in a macOS GUI login. No root access is required. Resource Cop runs with `--disable-governor`. Sleepi requires a valid, nonempty [configuration](https://github.com/ndx-au/sleepi/blob/main/docs/configuration.md). If absent, create it and rerun the installer when ready. No demo service is started. Dashboards, UI and tray run on demand.
 
 The Linux units are `ndx-resource-copd.service` and `ndx-sleepi.service`. On macOS look for `au.ndx.dev-utils.resource-copd` and `au.ndx.dev-utils.sleepi`. The installer skips existing unmanaged definitions and checks for running daemons. Run from a logged-in user session. Without a user manager, start `resource-copd --disable-governor` and configured `sleepi` manually. Service setup errors leave the installed binaries in place. Correct the reported problem and rerun.
 
@@ -59,7 +59,7 @@ The Linux units are `ndx-resource-copd.service` and `ndx-sleepi.service`. On mac
 ```sh
 ndx-dev-utils           # report actions and service setup
 ndx-dev-utils --quiet   # silent on success, errors on stderr
-ndx-dev-utils --force   # reinstall the current build and dependencies
+ndx-dev-utils --force   # reinstall the current build
 ndx-dev-utils -rm       # prompt before uninstalling, even with --quiet
 ```
 

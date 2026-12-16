@@ -91,13 +91,17 @@ fn connect(runtime: &Runtime) -> UnixStream {
 fn exchange(runtime: &Runtime, request: &[u8]) -> Vec<u8> {
     let mut stream = connect(runtime);
     // The on-disk JSON fixtures may be pretty-printed. IPC frames are NDJSON.
-    let line: Vec<_> = request
+    let mut line: Vec<_> = request
         .iter()
         .copied()
         .filter(|byte| *byte != b'\n')
         .collect();
+    line.push(b'\n');
     stream.write_all(&line).unwrap();
-    stream.write_all(b"\n").unwrap();
+    read_response(stream)
+}
+
+fn read_response(stream: UnixStream) -> Vec<u8> {
     let mut response = Vec::new();
     BufReader::new(stream)
         .read_until(b'\n', &mut response)
@@ -211,8 +215,10 @@ fn hostile_requests_fail_closed_and_valid_client_recovers() {
     for (request, reason) in cases {
         assert_eq!(exchange(&runtime, request), *reason);
     }
-    let oversized = vec![b' '; 16_385];
-    assert_eq!(exchange(&runtime, &oversized), b"reason=unbounded\n");
+    // The daemon must reject the limit breach before a delimiter arrives.
+    let mut stream = connect(&runtime);
+    stream.write_all(&[b' '; 16_385]).unwrap();
+    assert_eq!(read_response(stream), b"reason=unbounded\n");
     assert_eq!(exchange(&runtime, REQUEST), RESPONSE);
 }
 
@@ -895,4 +901,162 @@ fn stop_cli(runtime: &Runtime) {
         .status()
         .unwrap();
     assert!(status.success());
+}
+
+fn resource_cop_frame(seq: u64, age: u64) -> Vec<u8> {
+    let value = serde_json::json!({
+        "version": 1, "seq": seq,
+        "peer": "11111111-1111-1111-1111-111111111111",
+        "session": "22222222-2222-2222-2222-222222222222",
+        "providers": {"resource-cop": {"age_ms": age, "pressure": "below_advisory",
+            "governor_level": "l0_healthy", "capacity": {"ram":"ample", "disk":"ample",
+            "build_slots":"available", "startup_slot":"available"}}}
+    });
+    format!("{value}\n").into_bytes()
+}
+
+#[test]
+fn p11_producer_path_refuses_unsafe_and_conflicting_sources() {
+    let runtime = Runtime::new();
+    let fixtures = runtime.0.join("fixtures");
+    fs::create_dir(&fixtures).unwrap();
+    fs::set_permissions(&fixtures, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = runtime.0.join("producer.sock");
+    let mut standalone = runtime.start();
+    assert_eq!(exchange(&runtime, REQUEST), RESPONSE);
+    assert!(!path.exists());
+    standalone.kill();
+
+    let foreign = UnixListener::bind(&path).unwrap();
+    let inode = fs::symlink_metadata(&path).unwrap().ino();
+    let assert_rejected = |arg: &Path, args: &[&str]| {
+        let mut process = Daemon(
+            runtime
+                .command()
+                .arg("--resource-cop-ingress")
+                .arg(arg)
+                .args(args)
+                .spawn()
+                .unwrap(),
+        );
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            if let Some(status) = process.0.try_wait().unwrap() {
+                assert!(!status.success());
+                break;
+            }
+            assert!(Instant::now() < deadline, "invalid ingress started");
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    assert_rejected(&path, &[]);
+    assert_eq!(fs::symlink_metadata(&path).unwrap().ino(), inode);
+    drop(foreign);
+    fs::remove_file(&path).unwrap();
+    assert_rejected(Path::new("relative"), &[]);
+    assert_rejected(&fixtures.join("producer.sock"), &[]);
+    fs::write(fixtures.join("resource-cop.json"), b"{}").unwrap();
+    assert_rejected(&path, &["--fixture-dir", fixtures.to_str().unwrap()]);
+    assert!(!path.exists());
+}
+
+#[test]
+fn p11_producer_bounds_projection_replay_and_cleanup_through_daemon() {
+    let runtime = Runtime::new();
+    let fixture_dir = runtime.0.join("fixtures");
+    fs::create_dir(&fixture_dir).unwrap();
+    fs::write(fixture_dir.join("sleepi.json"), b"{\"age_ms\":0}").unwrap();
+    let path = runtime.0.join("producer.sock");
+    let mut daemon = Daemon(
+        runtime
+            .command()
+            .arg("--persistent")
+            .arg("--resource-cop-ingress")
+            .arg(&path)
+            .arg("--fixture-dir")
+            .arg(&fixture_dir)
+            .args(["--fixture-interval-ms", "100"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let mut viewer = subscribe(&runtime, &["ops-man.inspect"]);
+    assert_eq!(mode(&path), 0o600);
+    let mut producer = UnixStream::connect(&path).unwrap();
+    let mut oversized = resource_cop_frame(1, 0);
+    oversized.splice(0..0, std::iter::repeat_n(b' ', 16_384));
+    let _ = producer.write_all(&oversized);
+    drop(producer);
+    // Allow polling and buffered input reads before checking a newly sampled frame.
+    thread::sleep(Duration::from_millis(300));
+    for _ in 0..3 {
+        let missing = frame(&mut viewer);
+        assert!(
+            missing["providers"].get("resource-cop").is_none(),
+            "oversized sample published"
+        );
+    }
+
+    let mut producer = UnixStream::connect(&path).unwrap();
+    producer
+        .set_read_timeout(Some(Duration::from_secs(1)))
+        .unwrap();
+    let partial = resource_cop_frame(2, 0);
+    producer.write_all(&partial[..partial.len() - 1]).unwrap();
+    thread::sleep(Duration::from_millis(2200));
+    let mut closed = String::new();
+    assert_eq!(BufReader::new(producer).read_line(&mut closed).unwrap(), 0);
+
+    let mut producer = UnixStream::connect(&path).unwrap();
+    let mut valid = resource_cop_frame(3, 58_500);
+    valid.splice(0..0, std::iter::repeat_n(b' ', 16_385 - valid.len()));
+    producer.write_all(&valid).unwrap();
+
+    // Allow the buffered reader to consume older ordinary viewer frames.
+    let projected = loop {
+        let received = frame(&mut viewer);
+        if received["providers"].get("resource-cop").is_some() {
+            break received;
+        }
+        assert!(
+            received["seq"].as_u64().unwrap() < 45,
+            "16 KiB frame never accepted"
+        );
+    };
+    assert_ne!(projected["peer"], "11111111-1111-1111-1111-111111111111");
+    let pressure = &projected["providers"]["resource-cop"];
+    assert_eq!(pressure["pressure"], "normal");
+    assert_eq!(pressure.as_object().unwrap().len(), 2);
+    ndx_dev_utils::mesh::decode_summary(projected.to_string().as_bytes()).unwrap();
+
+    drop(producer);
+    let mut producer = UnixStream::connect(&path).unwrap();
+    producer.write_all(&resource_cop_frame(3, 0)).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let received = frame(&mut viewer);
+        if received["providers"].get("resource-cop").is_none() {
+            break;
+        }
+        assert!(
+            received["providers"]["resource-cop"]["age_ms"]
+                .as_u64()
+                .unwrap()
+                >= 58_500
+        );
+        assert!(Instant::now() < deadline, "replay refreshed expired sample");
+    }
+    // SAFETY: the fixture still owns and has not reaped this daemon process.
+    assert_eq!(
+        unsafe { libc::kill(daemon.0.id() as libc::pid_t, libc::SIGTERM) },
+        0
+    );
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while daemon.0.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline, "ingress daemon did not stop");
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!path.exists());
+    assert!(!runtime.socket().exists());
 }

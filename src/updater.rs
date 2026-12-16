@@ -343,7 +343,9 @@ fn parse_alpha_tag(tag: &str) -> Option<AlphaVer> {
     Some(AlphaVer(maj, min, pat, a))
 }
 
-fn resolve_from_gh(host: &str) -> Result<(String, String, BTreeMap<String, (String, String)>), String> {
+type ReleaseAssets = BTreeMap<String, (String, String)>;
+
+fn resolve_from_gh(host: &str) -> Result<(String, String, ReleaseAssets), String> {
     let membership_bytes = gh_api_bytes("user/memberships/orgs/ndx-au", false)
         .map_err(|_| "Cannot verify ndx-au membership. Check gh auth status and read:org access.".to_string())?;
     let membership: serde_json::Value = serde_json::from_slice(&membership_bytes)
@@ -382,7 +384,7 @@ fn resolve_from_gh(host: &str) -> Result<(String, String, BTreeMap<String, (Stri
         ("ops-man", &["ops-man"][..]),
     ]);
 
-    let mut files: BTreeMap<String, (String, String)> = BTreeMap::new();
+    let mut files: ReleaseAssets = BTreeMap::new();
     for repo in TOOL_REPOS {
         let assets = &releases_by_repo[repo][&best_tag];
         if repo == "sleepi" {
@@ -788,10 +790,8 @@ fn services(opts: &Options, root: &Path, refresh: bool, remove: bool) -> Result<
                 if !run_manager(&ctl, &["bootstrap", &domain, &path.to_string_lossy()], false) {
                     return Err(format!("Failed to bootstrap {label}"));
                 }
-            } else if refresh {
-                if !run_manager(&ctl, &["kickstart", "-k", &target_dom], false) {
-                    return Err(format!("Failed to kickstart {label}"));
-                }
+            } else if refresh && !run_manager(&ctl, &["kickstart", "-k", &target_dom], false) {
+                return Err(format!("Failed to kickstart {label}"));
             }
             if !run_manager(&ctl, &["print", &target_dom], false) {
                 return Err(format!("Service {label} failed verification"));
@@ -1053,12 +1053,7 @@ pub fn install(opts: &Options) -> Result<(), String> {
     let current = root.join("current");
     let bindir = home.join(".local/bin");
 
-    let (tag, installer_publisher, files, manifest_opt): (
-        String,
-        String,
-        BTreeMap<String, (String, String)>,
-        Option<SignedManifest>,
-    ) = if let Some(m_src) = &opts.manifest {
+    let (tag, installer_publisher, files, manifest_opt) = if let Some(m_src) = &opts.manifest {
         let raw = if m_src.starts_with("http://") || m_src.starts_with("https://") || m_src.starts_with("file://") {
             http_get_bytes(m_src)?
         } else {

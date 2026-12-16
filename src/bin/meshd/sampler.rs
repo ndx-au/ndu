@@ -1,3 +1,4 @@
+use super::ingress::Ingress;
 use ndx_dev_utils::mesh::decode_summary;
 use serde_json::{json, Map, Value};
 use std::fs::{File, OpenOptions};
@@ -77,7 +78,7 @@ impl Sampler {
         self.latest = None;
     }
 
-    pub fn tick(&mut self, now: Instant) {
+    pub fn tick(&mut self, now: Instant, ingress: Option<&Ingress>) {
         if self.next.is_some_and(|next| now < next) {
             return;
         }
@@ -89,6 +90,9 @@ impl Sampler {
         if let Some(directory) = &self.fixtures {
             let mut providers = Map::new();
             for (name, state) in PROVIDERS.iter().zip(&mut self.providers) {
+                if *name == "resource-cop" && ingress.is_some() {
+                    continue;
+                }
                 let mut original = directory.join(name);
                 original.set_extension("json");
                 if let Some((raw, age_delta)) = state.read(original, now) {
@@ -112,6 +116,9 @@ impl Sampler {
                 }
             }
             frame["providers"] = Value::Object(providers);
+        }
+        if let Some(value) = ingress.and_then(|ingress| ingress.project(now)) {
+            frame["providers"]["resource-cop"] = value;
         }
         self.latest = Some(Snapshot {
             sequence: self.sequence,

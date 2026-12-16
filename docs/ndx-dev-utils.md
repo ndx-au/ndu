@@ -67,7 +67,7 @@ Refresh includes the installer itself. A version change or forced reinstall can 
 
 ## Alpha coverage
 
-Native builds target x86_64 and Arm64. The bootstrap compares the installed glibc version with the requirements derived from the release binaries, including on WSL 2.  Desktop tools need a graphical session. The macOS builds use macOS 15 runners and have no Apple notarization. Ops Man controls require Linux. Ops Mon omits local network and PSI metrics on macOS and collects remote telemetry from Linux. Live macOS service operation, WSL 2 and production readiness remain to be qualified.
+Native builds target x86_64 and Arm64. The alpha.5 binaries require glibc 2.39 or later on both Linux architectures. The bootstrap compares the installed glibc version with the requirements derived from the release binaries, including on WSL 2.  Desktop tools need a graphical session. The macOS builds use macOS 15 runners and have no Apple notarization. Ops Man controls require Linux. Ops Mon omits local network and PSI metrics on macOS and collects remote telemetry from Linux. Live macOS service operation, WSL 2 and production readiness remain to be qualified.
 
 ## Optional agent skills
 

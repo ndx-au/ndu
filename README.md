@@ -29,6 +29,24 @@ The NDU installer and meshd share this Rust workspace with [Sleepi](sleepi/), [R
 
 Use each product's `map:<path>` selector for planning and delivery. Source pins, historical issue boundaries and rollback are recorded in the [workspace import record](docs/native-workspace-import.md).
 
+## Agent skills
+
+Use `$ndu` to report local and configured host health, compare machines, monitor for a bounded period, or diagnose fan, network, service or build pressure. It uses `ops-mon --sample-all` where supported. The default profile is `${XDG_CONFIG_HOME:-$HOME/.config}/ndu/hosts.json`. An absent profile limits the report to the local host. Select a different profile with `--config FILE`, or ask for local-only coverage.
+
+| Skill | Use |
+| --- | --- |
+| [ndu](skills/ndu/SKILL.md) | Fleet health, monitoring, comparisons and diagnostics |
+| [ndu-rcop](skills/ndu-rcop/SKILL.md) | Resource Cop diagnostics and build guardrails |
+| [ndu-sleepi](skills/ndu-sleepi/SKILL.md) | Sleepi status, configuration and operator requests |
+| [ndu-ops-man](skills/ndu-ops-man/SKILL.md) | Ops Man local or configured remote service and provider inspection |
+| [ndu-ops-mon](skills/ndu-ops-mon/SKILL.md) | Ops Mon profiles, samples and dashboard |
+| [ndu-build](skills/ndu-build/SKILL.md) | Rust jobs on an approved SSH worker |
+| [ndu-install](skills/ndu-install/SKILL.md) | Installer lifecycle and managed skills |
+
+The checkout exposes the same skills under `.agents/skills` and `.claude/skills`. For use outside the checkout, opt in on a build that supports `ndx-dev-utils --install-skills`. Use `--skill-harness` to select supported harnesses or let the installer detect existing harness directories. Use `--list-skills`, `--update-skills` and `--remove-skills` to manage installed copies. The installer preserves unowned or modified files. The compatible standalone `rcop skill install` command installs `ndu-rcop`.
+
+[Agent skills and fleet operations](https://github.com/ndx-au/ndu/wiki/Agent-Skills)
+
 ## Contributor entry points
 
 | Doc | Role |

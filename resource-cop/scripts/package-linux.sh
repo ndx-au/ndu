@@ -72,7 +72,7 @@ install -d -m 0755 \
   "${DEB_ROOT}/lib/systemd/system" \
   "${DEB_ROOT}/usr/lib/systemd/user" \
   "${DEB_ROOT}/usr/share/polkit-1/actions" \
-  "${DEB_ROOT}/usr/share/resource-cop/skills/resource-cop" \
+  "${DEB_ROOT}/usr/share/resource-cop/skills/ndu-rcop" \
   "${DEB_ROOT}/usr/share/doc/resource-cop"
 
 for bin in resource-copd rcop resource-cop-tray resource-cop-ui; do
@@ -85,7 +85,7 @@ install -m 0644 packaging/systemd/rcop-builds.slice "${DEB_ROOT}/lib/systemd/sys
 install -m 0644 packaging/systemd/rcop-ai-local.slice "${DEB_ROOT}/lib/systemd/system/"
 install -m 0644 packaging/systemd/resource-copd-user.service "${DEB_ROOT}/usr/lib/systemd/user/"
 install -m 0644 packaging/polkit/au.ndx.resource-cop.policy "${DEB_ROOT}/usr/share/polkit-1/actions/"
-install -m 0644 skills/resource-cop/SKILL.md "${DEB_ROOT}/usr/share/resource-cop/skills/resource-cop/SKILL.md"
+install -m 0644 ../skills/ndu-rcop/SKILL.md "${DEB_ROOT}/usr/share/resource-cop/skills/ndu-rcop/SKILL.md"
 
 install -m 0644 LICENSE "${DEB_ROOT}/usr/share/doc/resource-cop/copyright"
 
@@ -102,14 +102,14 @@ install -d -m 0755 \
   "${TAR_ROOT}/bin" \
   "${TAR_ROOT}/packaging/systemd" \
   "${TAR_ROOT}/packaging/polkit" \
-  "${TAR_ROOT}/skills/resource-cop"
+  "${TAR_ROOT}/skills/ndu-rcop"
 
 for bin in resource-copd rcop resource-cop-tray resource-cop-ui; do
   install -m 0755 "${BIN_DIR}/${bin}" "${TAR_ROOT}/bin/${bin}"
 done
 install -m 0644 packaging/systemd/* "${TAR_ROOT}/packaging/systemd/"
 install -m 0644 packaging/polkit/au.ndx.resource-cop.policy "${TAR_ROOT}/packaging/polkit/"
-install -m 0644 skills/resource-cop/SKILL.md "${TAR_ROOT}/skills/resource-cop/SKILL.md"
+install -m 0644 ../skills/ndu-rcop/SKILL.md "${TAR_ROOT}/skills/ndu-rcop/SKILL.md"
 
 install -m 0644 LICENSE "${TAR_ROOT}/LICENSE"
 

@@ -308,12 +308,12 @@ enum DiskCommands {
 
 #[derive(Debug, Subcommand)]
 enum SkillCommands {
-    /// Install the bundled skills/resource-cop/SKILL.md to an agent harness directory.
+    /// Install the bundled ndu-rcop skill to an agent harness directory.
     Install {
         /// Target harness (agents, claude, codex, cursor, gemini, all) or custom directory path.
         #[arg(long, value_name = "TARGET")]
         target: Option<String>,
-        /// Explicit destination directory override (installs to <DIR>/resource-cop/SKILL.md).
+        /// Explicit destination directory override (installs to <DIR>/ndu-rcop/SKILL.md).
         #[arg(long, value_name = "PATH")]
         dir: Option<PathBuf>,
         /// Output schema v1 JSON.

@@ -143,7 +143,7 @@ Full specifications, competitive analysis, and safety invariants live in [PRD.md
 
 This public repository is **agent-optimized** and maintains two distinct skill layers:
 
-1. **Product-User Skill (`skills/resource-cop/SKILL.md` — delivered in Milestone M1):** A portable skill bundled with `resource-cop` (installable via `rcop skill install`) so AI coding agents automatically check `rcop budget`, acquire build leases, and wrap heavy builds/containers inside `rcop run`.
+1. **Product skill ([`ndu-rcop`](../skills/ndu-rcop/SKILL.md)):** The bundled Resource Cop skill is available through `rcop skill install` for standalone users. It covers passive diagnosis and admission checks for requested builds.
 2. **Contributor Workflow Skills ([`.agents/skills/`](.agents/skills/)):** Canonical NDX delivery workflow skills (`ndx-compose-workslices`, `ndx-phase-exec`, `ndx-verify-phase`, `ndx-dev-full-auto`, `ndx-dev-normalize`, `ndx-dev-overhaul`) aligned with [AGENTS.md](AGENTS.md) so any human or agent contributor can plan, execute, and independently verify roadmap phases out of the box.
 
 ---

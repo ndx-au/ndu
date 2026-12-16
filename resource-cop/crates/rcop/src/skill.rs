@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -7,7 +8,7 @@ use serde::Serialize;
 
 use crate::{print_cli_error, print_cli_usage_error};
 
-pub const BUNDLED_SKILL_MD: &str = include_str!("../../../skills/resource-cop/SKILL.md");
+pub const BUNDLED_SKILL_MD: &str = include_str!("../../../../skills/ndu-rcop/SKILL.md");
 
 #[derive(Debug, Serialize)]
 struct SkillInstallResult {
@@ -48,7 +49,7 @@ pub fn execute_skill_install(target: Option<String>, dir: Option<PathBuf>, json:
         println!("{}", serde_json::to_string(&payload).unwrap());
     } else {
         for path in &installed_paths {
-            println!("installed resource-cop skill to {path}");
+            println!("installed ndu-rcop skill to {path}");
         }
     }
     ExitCode::SUCCESS
@@ -95,17 +96,59 @@ fn resolve_destinations(
 }
 
 pub fn install_skill_to_dir(base_dir: &Path) -> Result<PathBuf, String> {
-    let skill_dir = base_dir.join("resource-cop");
+    let skill_dir = base_dir.join("ndu-rcop");
     fs::create_dir_all(&skill_dir).map_err(|e| {
         format!(
             "failed to create skill directory {}: {e}",
             skill_dir.display()
         )
     })?;
+
+    let dir_metadata = fs::symlink_metadata(&skill_dir)
+        .map_err(|e| format!("failed to inspect {}: {e}", skill_dir.display()))?;
+    if !dir_metadata.is_dir() {
+        return Err(format!("preserving existing entry {}", skill_dir.display()));
+    }
     let dest_file = skill_dir.join("SKILL.md");
-    fs::write(&dest_file, BUNDLED_SKILL_MD.as_bytes())
-        .map_err(|e| format!("failed to write skill file {}: {e}", dest_file.display()))?;
+    match fs::symlink_metadata(&dest_file) {
+        Ok(_) => verify_existing_skill(&dest_file)?,
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            let mut file = tempfile::NamedTempFile::new_in(&skill_dir)
+                .map_err(|e| format!("failed to stage skill in {}: {e}", skill_dir.display()))?;
+            file.write_all(BUNDLED_SKILL_MD.as_bytes())
+                .map_err(|e| format!("failed to stage {}: {e}", dest_file.display()))?;
+            match file.persist_noclobber(&dest_file) {
+                Ok(_) => {}
+                Err(e) if e.error.kind() == ErrorKind::AlreadyExists => {
+                    verify_existing_skill(&dest_file)?;
+                }
+                Err(e) => {
+                    return Err(format!(
+                        "failed to install {}: {}",
+                        dest_file.display(),
+                        e.error
+                    ));
+                }
+            }
+        }
+        Err(e) => return Err(format!("failed to inspect {}: {e}", dest_file.display())),
+    }
     Ok(dest_file)
+}
+
+fn verify_existing_skill(path: &Path) -> Result<(), String> {
+    let metadata = fs::symlink_metadata(path)
+        .map_err(|e| format!("failed to inspect {}: {e}", path.display()))?;
+    if metadata.is_file()
+        && metadata.len() == BUNDLED_SKILL_MD.len() as u64
+        && fs::read(path).as_deref().ok() == Some(BUNDLED_SKILL_MD.as_bytes())
+    {
+        return Ok(());
+    }
+    Err(format!(
+        "preserving existing skill file {} (move it out of the way to install ndu-rcop)",
+        path.display()
+    ))
 }
 
 #[cfg(test)]
@@ -115,12 +158,12 @@ mod tests {
     #[test]
     fn bundled_skill_has_required_frontmatter_and_clean_hygiene() {
         let normalized = BUNDLED_SKILL_MD.replace("\r\n", "\n");
-        assert!(normalized.starts_with("---\nname: resource-cop\ndescription:"));
+        assert!(normalized.starts_with("---\nname: ndu-rcop\ndescription:"));
         assert!(normalized.contains("rcop budget"));
         assert!(normalized.contains("rcop lease"));
         assert!(normalized.contains("rcop run"));
         assert!(!normalized.contains("/home/"));
-        assert!(!normalized.contains("fixture-host"));
+        assert!(!normalized.contains(".ts.net"));
     }
 
     #[test]
@@ -130,10 +173,33 @@ mod tests {
         fs::write(&unrelated, b"keep me").unwrap();
 
         let installed = install_skill_to_dir(tmp.path()).unwrap();
-        assert_eq!(installed, tmp.path().join("resource-cop/SKILL.md"));
+        assert_eq!(installed, tmp.path().join("ndu-rcop/SKILL.md"));
         let content = fs::read_to_string(&installed).unwrap();
         assert_eq!(content, BUNDLED_SKILL_MD);
         assert_eq!(fs::read_to_string(&unrelated).unwrap(), "keep me");
+        assert_eq!(install_skill_to_dir(tmp.path()).unwrap(), installed);
+
+        fs::write(&installed, b"user edits").unwrap();
+        assert!(
+            install_skill_to_dir(tmp.path())
+                .unwrap_err()
+                .contains("preserving")
+        );
+        assert_eq!(fs::read(&installed).unwrap(), b"user edits");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn install_refuses_symlinked_skill_directory() {
+        let tmp = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(other.path(), tmp.path().join("ndu-rcop")).unwrap();
+        assert!(
+            install_skill_to_dir(tmp.path())
+                .unwrap_err()
+                .contains("preserving")
+        );
+        assert!(!other.path().join("SKILL.md").exists());
     }
 
     #[test]

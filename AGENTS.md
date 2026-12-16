@@ -1,5 +1,9 @@
 # Agent workflow
 
+## Suite agent skills
+
+The project skills under `skills/<name>/SKILL.md` cover NDU operation and each tool. Discovery entries in `.agents/skills` and `.claude/skills` link to those same files. Use `ndu` for fleet observation and a specialist when a request concerns one tool. These skills supplement this repository's contributor workflow.
+
 ## Start or resume
 
 Read the local product requirements document (PRD), [roadmap](ROADMAP.md), relevant decisions and recent [.progress](.progress/README.md) entries. Check the working tree, branch and destination repository. For an active phase, fetch the mapped issues and comments before choosing work. Use the PRD for product intent, the roadmap for scope and gates, GitHub issues for execution state and dotProgress for history.

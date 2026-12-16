@@ -156,7 +156,7 @@ fn documented_cli_commands_match_compiled_binaries_and_hygiene_passes() {
     let doc_paths = [
         root.join("README.md"),
         root.join("docs/operator-guide.md"),
-        root.join("skills/resource-cop/SKILL.md"),
+        root.join("../skills/ndu-rcop/SKILL.md"),
     ];
 
     for path in &doc_paths {
@@ -205,11 +205,11 @@ fn documented_cli_commands_match_compiled_binaries_and_hygiene_passes() {
         root.join("README.md"),
         root.join("docs/operator-guide.md"),
         root.join("docs/headless.md"),
-        root.join("skills/resource-cop/SKILL.md"),
+        root.join("../skills/ndu-rcop/SKILL.md"),
     ];
     for path in &hygiene_paths {
         let lower = fs::read_to_string(path).unwrap().to_ascii_lowercase();
-        for forbidden in [".lan", "tailnet", "/home/", "fixture-host", "fixture-host", "fixture-host"] {
+        for forbidden in [".lan", "tailnet", "/home/", ".internal", ".ts.net"] {
             assert!(
                 !lower.contains(forbidden),
                 "public-repo hygiene violation in {}: found '{forbidden}'",

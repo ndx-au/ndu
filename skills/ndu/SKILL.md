@@ -13,3 +13,5 @@ description: Observe a local host and configured fleet, compare host health, mon
 6. For comparison, bounded monitoring, host-profile configuration and fan, network or build triage, read [fleet workflows](references/fleet-workflows.md). Monitoring and diagnostics collect observations. Apply changes only when the request authorizes the specific action, use the narrowest change, then check the same signal again. Leave mesh, service starts, stops, configuration changes, installs and cleanup outside passive runs.
 
 Specialist skills cover narrower tasks when installed. Their names are `ndu-ops-mon`, `ndu-ops-man`, `ndu-rcop`, `ndu-sleepi`, `ndu-build` and `ndu-install`. This skill can collect and explain the core evidence without requiring all specialists.
+
+Use the [report template](references/report.md) whenever presenting a diagnostic result. For a named target or subset, restrict collection before connecting. Use a matching profile or targeted Ops Man reads. Never poll other hosts simply to filter the output later. With no usable NDU tools, explain which commands were inaccessible and offer installation or PATH repair before attempting any change.

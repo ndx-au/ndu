@@ -1,11 +1,37 @@
 # Phase Fix Ledger — P28
 
 - **Phase** `P28` · First-use baseline and shared contracts
-- **Pass** 1
-- **Reviewed UTC** 2026-12-16T13:22:49Z
-- **Reviewed revision** `5a55bbffe268c51b3ff0c75a3aac18f2e9e5a99e` · `main`
-- **Verdict** `NEEDS_FIXES`
-- **Summary** 2 open · 0 verified fixed · 0 regressed
+- **Pass** 2
+- **Reviewed UTC** 2026-12-16T13:46:57Z
+- **Reviewed revision** `93601e26d0ff7149baa2d304d6b7f80d0ce554f6` · `main`
+- **Verdict** `PHASE_CLEAN`
+- **Summary** 0 open · 0 newly opened · 2 verified fixed · 0 regressed
+
+## Slice audit
+
+| Slice | Issue | Status | Pass 2 evidence |
+| --- | --- | --- | --- |
+| P28-S01 | [#149](https://github.com/ndx-au/ndu/issues/149) | PASS | Release-pinned alpha.6 installation and terminal and loopback observations reproduced. |
+| P28-S02 | [#150](https://github.com/ndx-au/ndu/issues/150) | PASS | All 48 protocol tests passed. Candidate and rejected LAN routes permitted discovery and withheld publication. |
+| P28-S03 | [#154](https://github.com/ndx-au/ndu/issues/154) | PASS | Both slice checks and known-bad controls independently passed. |
+
+## Verified fixed
+
+- [x] **F01** · Pass 2 verified the demo provenance comes from the actual command and fixture metrics match the configured broker input. The same assertions reject live labels on demo and fixture evidence and measured zero in place of a missing reading.
+- [x] **F02** · Pass 2 independently evaluated saved LAN consent with candidate, rejected and validated routes. Only validated LAN routes published. The protocol vectors also rejected publication on mismatched or withdrawn consent.
+
+## Pass 2 exit gate evidence
+
+Debian 13 x86-64 with Python 3.13. Exported the exact signed tree with `git archive 93601e2` into private scratch. The shared checkout contained unrelated changes. GitHub `main` was `1b2145dbd4038f87395adbff50588bf598d08219` at review start.
+
+- The [documented baseline command](docs/ux/m7-baseline.md) verified the pinned release, local UI warmup, attribution and readiness and captured the expected missing and partial provider states. Loopback owner IPC and TCP both returned unavailable, fixture 44.5% and fixture zero. The live-label and zero-substitution controls failed the same observation assertions.
+- `cd protocol && python3 -B -m unittest discover -p 'test_*.py'` passed 48 tests. The decoder rejected an otherwise valid projection with a private field. Policy and ownership examples rejected nonvalidated publication, mismatched or withdrawn consent and first-owner teardown.
+- `python3 -B scripts/test_dev_utils.py` passed 25 tests. `sh -n install.sh` and `shellcheck install.sh` passed.
+- P29 covers live projection. P30 covers integrated scope, consent and lifecycle. P31 covers installer first use and diagnostics. P32 and the component maps cover candidate and field qualification.
+
+## Pass 1 history
+
+Pass 1 reviewed `5a55bbffe268c51b3ff0c75a3aac18f2e9e5a99e` on 2026-12-16T13:22:49Z and recorded two open findings.
 
 ## Slice audit
 

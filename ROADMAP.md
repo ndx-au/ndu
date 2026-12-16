@@ -405,6 +405,17 @@ Use the [alpha.6 first-use evidence](docs/ux/README.md) to make the suite useful
 
 **Exit gates.** On an isolated link, two actual packaged processes deliver changing CPU and memory samples that match independent observations. A disabled producer, replayed sample and a discovered peer with an empty provider each fail a live-data check for distinct reasons. Projection strips private fields on the network path. Verify missing and mixed-version providers, bounded latest-only flow, clean cancellation, and unchanged local behavior.
 
+### Workslice mappings
+
+P29-S01 can enter on verified P28 and P11. The Resource Cop and Sleepi integration slices coordinate their producer handoffs with the component owners. The component maps own their provider qualification. The independent packaged gate requires all three live paths.
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P29-S01](https://github.com/ndx-au/ndu/issues/170) | Installed Ops Mon CPU and memory flow, single-owner sampling, local behavior and cancellation | [P28-S03](https://github.com/ndx-au/ndu/issues/154), [P11-S01](https://github.com/ndx-au/ndu/issues/81) |
+| [P29-S02](https://github.com/ndx-au/ndu/issues/171) | Passive Resource Cop projection, bounded ingress and source freshness | [P28-S03](https://github.com/ndx-au/ndu/issues/154), [P11-S01](https://github.com/ndx-au/ndu/issues/81), [P11-S02](https://github.com/ndx-au/ndu/issues/82). Coordinate handoff with [Resource Cop P20-S02](https://github.com/ndx-au/ndu/issues/155) |
+| [P29-S03](https://github.com/ndx-au/ndu/issues/172) | Passive Sleepi projection, bounded sampling and source freshness | [P28-S03](https://github.com/ndx-au/ndu/issues/154), [P11-S01](https://github.com/ndx-au/ndu/issues/81). Coordinate handoff with [Sleepi P26-S01](https://github.com/ndx-au/ndu/issues/159) |
+| [P29-S04](https://github.com/ndx-au/ndu/issues/173) | Independently verify the packaged isolated-link gate and failure controls | [P29-S01](https://github.com/ndx-au/ndu/issues/170), [P29-S02](https://github.com/ndx-au/ndu/issues/171), [P29-S03](https://github.com/ndx-au/ndu/issues/172) |
+
 ## P30 · Automatic discovery and broker lifecycle
 
 **Entry.** Requires P28 policy and P29 live data contract. Keep manual advanced configuration compatible.

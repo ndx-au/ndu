@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndu",
-  "reconciled_at": "2026-12-16T13:09:43Z",
-  "roadmap_sha256": "484fb3c5232a9921f39d66d0baa8dc5525da0fbc66bb161e774a9c994cf2ab95",
+  "reconciled_at": "2026-12-16T13:49:05Z",
+  "roadmap_sha256": "5fa29a344bae091a56cfef84e728c94156d0bbb0bef0e4c7f6fae0cf98e6dd41",
   "phases": {
     "P00": {
       "planned": true,
@@ -1693,53 +1693,108 @@
     },
     "P28": {
       "planned": true,
-      "complete": false,
+      "complete": true,
       "slices": [
         {
           "id": "P28-S01",
           "required": true,
           "issue": 149,
           "url": "https://github.com/ndx-au/ndu/issues/149",
-          "state": "open",
-          "state_reason": null,
-          "updated_at": "2026-12-16T13:07:44Z",
-          "comments": [],
-          "evidence": []
+          "state": "closed",
+          "state_reason": "completed",
+          "updated_at": "2026-12-16T13:46:37Z",
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/149#issuecomment-7772835530"
+          ],
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/149#issuecomment-7772835530"
+          ]
         },
         {
           "id": "P28-S02",
           "required": true,
           "issue": 150,
           "url": "https://github.com/ndx-au/ndu/issues/150",
-          "state": "open",
-          "state_reason": null,
-          "updated_at": "2026-12-16T13:07:54Z",
-          "comments": [],
-          "evidence": []
+          "state": "closed",
+          "state_reason": "completed",
+          "updated_at": "2026-12-16T13:46:41Z",
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/150#issuecomment-7772837210"
+          ],
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/150#issuecomment-7772837210"
+          ]
         },
         {
           "id": "P28-S03",
           "required": true,
           "issue": 154,
           "url": "https://github.com/ndx-au/ndu/issues/154",
+          "state": "closed",
+          "state_reason": "completed",
+          "updated_at": "2026-12-16T13:46:44Z",
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/154#issuecomment-7772838679"
+          ],
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/154#issuecomment-7772838679"
+          ]
+        }
+      ],
+      "integrated_review": true,
+      "alerts": []
+    },
+    "P29": {
+      "planned": true,
+      "complete": false,
+      "slices": [
+        {
+          "id": "P29-S01",
+          "required": true,
+          "issue": 170,
+          "url": "https://github.com/ndx-au/ndu/issues/170",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-16T13:08:11Z",
+          "updated_at": "2026-12-16T13:47:26Z",
+          "comments": [],
+          "evidence": []
+        },
+        {
+          "id": "P29-S02",
+          "required": true,
+          "issue": 171,
+          "url": "https://github.com/ndx-au/ndu/issues/171",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T13:47:27Z",
+          "comments": [],
+          "evidence": []
+        },
+        {
+          "id": "P29-S03",
+          "required": true,
+          "issue": 172,
+          "url": "https://github.com/ndx-au/ndu/issues/172",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T13:47:29Z",
+          "comments": [],
+          "evidence": []
+        },
+        {
+          "id": "P29-S04",
+          "required": true,
+          "issue": 173,
+          "url": "https://github.com/ndx-au/ndu/issues/173",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T13:47:31Z",
           "comments": [],
           "evidence": []
         }
       ],
       "integrated_review": false,
       "alerts": []
-    },
-    "P29": {
-      "planned": false,
-      "complete": false,
-      "slices": [],
-      "integrated_review": false,
-      "alerts": [
-        "Missing mappings"
-      ]
     },
     "P30": {
       "planned": false,

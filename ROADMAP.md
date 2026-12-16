@@ -496,3 +496,4 @@ Enter after P34. Retain P33 evidence and keep unresolved qualifications open.
 | [P35-S02](https://github.com/ndx-au/ndu/issues/194) | Qualify agent coverage and recovery | P34-S03 #192 and #185 #186 |
 | [P35-S03](https://github.com/ndx-au/ndu/issues/195) | Replay operator guidance and terminal controls | P34-S03 #192 and #187 #188 |
 | [P35-S04](https://github.com/ndx-au/ndu/issues/196) | Verify all seven operational skills | P35-S02 and #189 |
+| [P35-S05](https://github.com/ndx-au/ndu/issues/197) | Isolate parallel tray execution and daemon descriptor tests after the first parallel run exposed cross-test interference | P34-S03 |

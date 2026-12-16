@@ -756,10 +756,26 @@ mod tests {
 
     #[test]
     fn p17_s01_repeated_lifecycle_cycles_leak_zero_workers_or_fds() {
+        // /proc/self/fd includes concurrent tests. Re-enter only this test
+        // in a fresh process so that another adapter cannot hide a leak.
         #[cfg(target_os = "linux")]
-        let baseline_fds = std::fs::read_dir("/proc/self/fd")
-            .map(|d| d.count())
-            .unwrap_or(0);
+        if std::env::var_os("RCOP_FD_TEST_CHILD").is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .env("RCOP_FD_TEST_CHILD", "1")
+                .args(["--exact", thread::current().name().unwrap()])
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && stdout.contains("1 passed"),
+                "{stdout}\n{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+
+        #[cfg(target_os = "linux")]
+        let baseline_fds = std::fs::read_dir("/proc/self/fd").unwrap().count();
 
         let dir = tempdir().unwrap();
         let sock = dir.path().join("cycle-meshd.sock");
@@ -814,11 +830,9 @@ mod tests {
 
         #[cfg(target_os = "linux")]
         {
-            let final_fds = std::fs::read_dir("/proc/self/fd")
-                .map(|d| d.count())
-                .unwrap_or(0);
+            let final_fds = std::fs::read_dir("/proc/self/fd").unwrap().count();
             assert!(
-                final_fds <= baseline_fds + 1,
+                final_fds == baseline_fds,
                 "open FD count grew after 25 cycles: baseline={baseline_fds}, final={final_fds}"
             );
         }

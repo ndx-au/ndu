@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rcop_core::{CoreError, ProcessCandidate, ProcessSample, ProtectedAllowlist};
 
@@ -88,14 +88,25 @@ pub fn parse_proc_cmdline(bytes: &[u8]) -> Vec<String> {
 
 /// Reads a single process's metadata from `proc_root/<pid>`.
 pub fn read_proc_sample(proc_root: &Path, pid: u32) -> Option<ProcessSample> {
+    read_proc_sample_with_identity(proc_root, pid).map(|(sample, _)| sample)
+}
+
+fn read_proc_sample_with_identity(
+    proc_root: &Path,
+    pid: u32,
+) -> Option<(ProcessSample, Option<u64>)> {
     let pid_dir = proc_root.join(pid.to_string());
     let status_raw = fs::read_to_string(pid_dir.join("status")).ok()?;
     let status = parse_proc_status(&status_raw);
 
-    let (state, stat_ppid, cpu_ticks) = fs::read_to_string(pid_dir.join("stat"))
-        .ok()
-        .and_then(|raw| parse_proc_stat(&raw))
-        .unwrap_or(('?', status.ppid, 0));
+    let stat = fs::read_to_string(pid_dir.join("stat")).ok();
+    let parsed_stat = stat.as_deref().and_then(parse_proc_stat);
+    let (state, stat_ppid, cpu_ticks) = parsed_stat.unwrap_or(('?', status.ppid, 0));
+    // starttime is field 22, counting state as field 3 after the final ')'.
+    let start_time = parsed_stat.and_then(|_| {
+        let (_, fields) = stat.as_deref()?.rsplit_once(')')?;
+        fields.split_whitespace().nth(19)?.parse::<u64>().ok()
+    });
 
     let ppid = if status.ppid != 0 {
         status.ppid
@@ -125,23 +136,33 @@ pub fn read_proc_sample(proc_root: &Path, pid: u32) -> Option<ProcessSample> {
         .and_then(|s| s.trim().parse::<i32>().ok())
         .unwrap_or(0);
 
-    Some(ProcessSample {
-        pid,
-        ppid,
-        comm: status.name,
-        exe_path,
-        cmdline,
-        cgroup_path,
-        vm_rss_bytes: status.vm_rss_bytes,
-        vm_swap_bytes: status.vm_swap_bytes,
-        cpu_ticks,
-        state,
-        oom_score_adj,
-    })
+    Some((
+        ProcessSample {
+            pid,
+            ppid,
+            comm: status.name,
+            exe_path,
+            cmdline,
+            cgroup_path,
+            vm_rss_bytes: status.vm_rss_bytes,
+            vm_swap_bytes: status.vm_swap_bytes,
+            cpu_ticks,
+            state,
+            oom_score_adj,
+        },
+        start_time,
+    ))
 }
 
 /// Scans all numeric PID directories under `proc_root` (typically `/proc`).
 pub fn scan_proc_processes(proc_root: &Path) -> Result<Vec<ProcessSample>, CoreError> {
+    Ok(scan_with_identities(proc_root)?
+        .into_iter()
+        .map(|(sample, _)| sample)
+        .collect())
+}
+
+fn scan_with_identities(proc_root: &Path) -> Result<Vec<(ProcessSample, Option<u64>)>, CoreError> {
     let entries = fs::read_dir(proc_root).map_err(|source| CoreError::Io {
         path: proc_root.display().to_string(),
         source,
@@ -159,34 +180,63 @@ pub fn scan_proc_processes(proc_root: &Path) -> Result<Vec<ProcessSample>, CoreE
         if pid == 0 {
             continue;
         }
-        if let Some(sample) = read_proc_sample(proc_root, pid) {
+        if let Some(sample) = read_proc_sample_with_identity(proc_root, pid) {
             samples.push(sample);
         }
     }
     Ok(samples)
 }
 
-/// Scans `proc_root`, waits `window`, and re-samples CPU ticks to compute `cpu_deltas`.
+/// Two process inventory scans with matched CPU counter deltas.
+pub struct ProcessCpuSamples {
+    pub processes: Vec<ProcessSample>,
+    pub deltas: HashMap<u32, u64>,
+    pub elapsed: Duration,
+}
+
 pub fn sample_processes_with_cpu_deltas(
     proc_root: &Path,
     window: Duration,
-) -> Result<(Vec<ProcessSample>, HashMap<u32, u64>), CoreError> {
-    let first = scan_proc_processes(proc_root)?;
-    let mut deltas = HashMap::with_capacity(first.len());
+) -> Result<ProcessCpuSamples, CoreError> {
     if window.is_zero() {
-        return Ok((first, deltas));
+        return Ok(ProcessCpuSamples {
+            processes: scan_proc_processes(proc_root)?,
+            deltas: HashMap::new(),
+            elapsed: Duration::ZERO,
+        });
     }
 
-    let prev_ticks: HashMap<u32, u64> = first.iter().map(|s| (s.pid, s.cpu_ticks)).collect();
+    let first_started = Instant::now();
+    let first = scan_with_identities(proc_root)?;
+    let prior: HashMap<u32, (u64, u64)> = first
+        .into_iter()
+        .filter_map(|(sample, start)| Some((sample.pid, (start?, sample.cpu_ticks))))
+        .collect();
     thread::sleep(window);
 
-    let second = scan_proc_processes(proc_root)?;
-    for s in &second {
-        if let Some(&prev) = prev_ticks.get(&s.pid) {
-            deltas.insert(s.pid, s.cpu_ticks.saturating_sub(prev));
-        }
-    }
-    Ok((second, deltas))
+    let elapsed = first_started.elapsed();
+    let second = scan_with_identities(proc_root)?;
+    let deltas = second
+        .iter()
+        .filter_map(|(sample, start)| {
+            let &(old_start, old_ticks) = prior.get(&sample.pid)?;
+            (start == &Some(old_start))
+                .then(|| sample.cpu_ticks.checked_sub(old_ticks))
+                .flatten()
+                .map(|delta| (sample.pid, delta))
+        })
+        .collect();
+    Ok(ProcessCpuSamples {
+        processes: second.into_iter().map(|(sample, _)| sample).collect(),
+        deltas,
+        elapsed,
+    })
+}
+
+pub fn cpu_ticks_per_second() -> Option<u64> {
+    // SAFETY: sysconf accepts _SC_CLK_TCK without additional arguments.
+    let ticks = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
+    u64::try_from(ticks).ok().filter(|value| *value > 0)
 }
 
 /// Safely freezes a single unprotected PID with `SIGSTOP` after checking `ProtectedAllowlist`.

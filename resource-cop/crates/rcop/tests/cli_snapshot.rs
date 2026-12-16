@@ -390,3 +390,50 @@ fn snapshot_journal_256_cap_vs_1000_event_fixture() {
     bad_truncated["journal"]["omitted"] = json!(744);
     assert!(validate_snapshot_value(&bad_truncated).is_err());
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn offline_history_distinguishes_empty_and_corrupt_store() {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("history-v1.ring");
+    let run = || {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_rcop"))
+            .args([
+                "incidents",
+                "--history",
+                "--previous-boot",
+                "--json",
+                "--incidents-dir",
+            ])
+            .arg(dir.path())
+            .output()
+            .unwrap();
+        let doc: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(doc["path"].as_str(), path.to_str());
+        (output.status.success(), doc)
+    };
+
+    let (success, missing) = run();
+    assert!(success);
+    assert_eq!(missing["status"], "no_recorded_data");
+    assert!(!path.exists());
+
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)
+        .unwrap();
+    let (success, empty) = run();
+    assert!(success);
+    assert_eq!(empty["status"], "no_recorded_data");
+    assert_eq!(std::fs::read(&path).unwrap(), b"");
+
+    std::fs::write(&path, b"corrupt").unwrap();
+    let (success, corrupt) = run();
+    assert!(!success);
+    assert_eq!(corrupt["status"], "corrupt");
+    assert_eq!(std::fs::read(&path).unwrap(), b"corrupt");
+}

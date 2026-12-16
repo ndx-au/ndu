@@ -4,6 +4,11 @@
 - **Date:** 2026-12-15
 - **Context:** Phase P14 (`M6 · NDU integration and public beta`)
 
+P20 adds automatic same-user broker handoff from the user-mode daemon. See
+[Observation Mode](../operator-guide.md#1-observation-mode---disable-governor).
+The local exporter contract below remains the handoff boundary. NDU applies its
+separate, closed wire allowlist before sending peer observations.
+
 ## Decision
 
 Keep the P14 mesh summary contract ([mesh-summary-v1.json](../contracts/mesh-summary-v1.json)) strictly separate from the local `snapshot-v1` contract ([snapshot-v1.json](../contracts/snapshot-v1.json)) defined in P13 ([0003-passive-snapshot.md](0003-passive-snapshot.md)).

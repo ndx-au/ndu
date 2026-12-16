@@ -1,8 +1,8 @@
-//! Passive, default-off local `meshd` Unix socket adapter.
+//! Passive local `meshd` Unix socket adapter.
 //!
 //! Reads only from `SnapshotDocument` (zero lease housekeeping, zero mutations)
 //! and pushes coalesced `mesh-summary-v1` frames (`<= 16 KiB`) to a local
-//! owner-only `meshd` Unix domain socket when explicitly opted in.
+//! owner-only `meshd` Unix domain socket.
 //!
 //! Never opens INET/INET6 sockets, never accepts inbound RPC/remote control,
 //! and never blocks `resource-copd` governor ticks on `meshd` absence or stalls.
@@ -428,6 +428,13 @@ fn worker_loop(
 
 fn connect_local_meshd(path: &Path) -> std::io::Result<UnixStream> {
     let stream = UnixStream::connect(path)?;
+    let credentials = rcop_linux::ipc::extract_peer_credentials(&stream)?;
+    if credentials.uid != rcop_linux::ipc::current_uid() {
+        return Err(std::io::Error::new(
+            ErrorKind::PermissionDenied,
+            "local broker must run as the daemon user",
+        ));
+    }
     stream.set_write_timeout(Some(WRITE_TIMEOUT))?;
     stream.set_read_timeout(Some(READ_DRAIN_TIMEOUT))?;
     Ok(stream)

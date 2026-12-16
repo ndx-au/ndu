@@ -1,16 +1,20 @@
+use std::collections::HashMap;
 #[cfg(unix)]
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::ExitCode;
-#[cfg(unix)]
 use std::time::Duration;
 
 use clap::ValueEnum;
-use rcop_core::{DEFAULT_MAX_MCP_DUPES, ProcessGroupBy, ProtectedAllowlist, aggregate_processes};
+use rcop_core::{
+    DEFAULT_MAX_MCP_DUPES, ProcessGroupBy, ProcessReport, ProtectedAllowlist, aggregate_processes,
+};
 #[cfg(unix)]
 use rcop_linux::cgroup::{EnforcementError, TerminationOutcome};
 #[cfg(unix)]
-use rcop_linux::processes::{safe_freeze_pid, safe_reap_pid, sample_processes_with_cpu_deltas};
+use rcop_linux::processes::{
+    cpu_ticks_per_second, safe_freeze_pid, safe_reap_pid, sample_processes_with_cpu_deltas,
+};
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -36,10 +40,18 @@ pub enum ProcessActionArg {
     Reap,
 }
 
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum ProcessRankArg {
+    Memory,
+    Cpu,
+}
+
 pub struct ProcessesArgs {
     pub group_by: ProcessGroupByArg,
     pub proc_root: Option<PathBuf>,
     pub max_dupes: Option<usize>,
+    pub top: Option<u32>,
+    pub rank: ProcessRankArg,
     pub sample_window_ms: u64,
     pub action: Option<ProcessActionArg>,
     pub pid: Option<u32>,
@@ -60,7 +72,7 @@ struct ProcessActionResult {
 
 #[cfg(not(unix))]
 pub fn execute_processes(args: ProcessesArgs) -> ExitCode {
-    let _ = (args.proc_root, args.sample_window_ms, args.grace_ms);
+    let _ = (&args.proc_root, args.sample_window_ms, args.grace_ms);
     if let Some(action) = args.action {
         let Some(pid) = args.pid else {
             return print_proc_usage_error(
@@ -125,24 +137,17 @@ pub fn execute_processes(args: ProcessesArgs) -> ExitCode {
             max_dupes,
             &allowlist,
         );
-        if args.json {
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&report).expect("ProcessReport serializes")
-            );
-        } else {
-            println!(
-                "group_by: {} | processes: {} | groups: {}",
-                report.group_by, report.total_processes, report.total_groups
-            );
-        }
+        show_report(report, &args, &deltas, Duration::ZERO, None);
     }
     ExitCode::SUCCESS
 }
 
 #[cfg(unix)]
 pub fn execute_processes(args: ProcessesArgs) -> ExitCode {
-    let proc_root = args.proc_root.unwrap_or_else(|| PathBuf::from("/proc"));
+    let proc_root = args
+        .proc_root
+        .clone()
+        .unwrap_or_else(|| PathBuf::from("/proc"));
     let allowlist = ProtectedAllowlist::new(std::process::id());
 
     if let Some(action) = args.action {
@@ -162,39 +167,124 @@ pub fn execute_processes(args: ProcessesArgs) -> ExitCode {
         );
     }
 
+    #[cfg(target_os = "macos")]
+    if args.proc_root.is_none() {
+        return print_proc_error(
+            "local process attribution requires Linux /proc or Windows process telemetry",
+            args.json,
+        );
+    }
     let window = Duration::from_millis(args.sample_window_ms);
-    let (samples, deltas) = match sample_processes_with_cpu_deltas(&proc_root, window) {
+    let samples = match sample_processes_with_cpu_deltas(&proc_root, window) {
         Ok(res) => res,
         Err(e) => {
             return print_proc_error(&format!("failed to scan processes: {e}"), args.json);
         }
     };
-
     let max_dupes = args.max_dupes.unwrap_or(DEFAULT_MAX_MCP_DUPES);
     let report = aggregate_processes(
-        &samples,
-        &deltas,
+        &samples.processes,
+        &samples.deltas,
         args.group_by.into(),
         max_dupes,
         &allowlist,
     );
+    show_report(
+        report,
+        &args,
+        &samples.deltas,
+        samples.elapsed,
+        cpu_ticks_per_second(),
+    );
+    ExitCode::SUCCESS
+}
 
+fn show_report(
+    mut report: ProcessReport,
+    args: &ProcessesArgs,
+    deltas: &HashMap<u32, u64>,
+    elapsed: Duration,
+    ticks_per_second: Option<u64>,
+) {
+    let denominator = ticks_per_second
+        .filter(|_| !elapsed.is_zero())
+        .map(|hz| hz as f64 * elapsed.as_secs_f64());
+    let group_ticks = |pids: &[u32]| {
+        denominator?;
+        pids.iter().try_fold(0u64, |sum, pid| {
+            deltas.get(pid).map(|delta| sum.saturating_add(*delta))
+        })
+    };
+    let cpu_available = report
+        .groups
+        .iter()
+        .any(|group| group_ticks(&group.pids).is_some());
+    let requested_cpu = matches!(args.rank, ProcessRankArg::Cpu);
+    let rank_by_cpu = requested_cpu && cpu_available;
+    // The original keys break ties even when two distinct labels render alike.
+    if rank_by_cpu {
+        report.groups.sort_by_cached_key(|group| {
+            (
+                std::cmp::Reverse(group_ticks(&group.pids)),
+                group.key.clone(),
+            )
+        });
+    }
+    let rank = if rank_by_cpu { "cpu" } else { "memory" };
+    let limit = args
+        .top
+        .map(|n| n as usize)
+        .unwrap_or(if args.json { usize::MAX } else { 20 });
+    report.groups.truncate(limit);
+    let sanitize = |text: &mut String| {
+        *text = text.replace(|c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'), " ");
+    };
+    for group in &mut report.groups {
+        sanitize(&mut group.key);
+        sanitize(&mut group.signature);
+        sanitize(&mut group.exe_path);
+        if let Some(path) = &mut group.cgroup_path {
+            sanitize(path);
+        }
+    }
+    let cpu_percent = |pids: &[u32]| Some(group_ticks(pids)? as f64 * 100.0 / denominator?);
+    let cpu_reason =
+        "no groups have matched CPU samples; CPU ranking requires two readable Linux /proc samples";
     if args.json {
+        let mut doc = serde_json::to_value(&report).expect("ProcessReport serializes");
+        doc["rank"] = serde_json::json!(rank);
+        doc["cpu_sample_ms"] =
+            serde_json::json!(denominator.map(|_| elapsed.as_secs_f64() * 1000.0));
+        if requested_cpu && !cpu_available {
+            doc["cpu_unavailable_reason"] = serde_json::json!(cpu_reason);
+        }
+        for (row, group) in doc["groups"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .zip(&report.groups)
+        {
+            row["cpu_percent"] = serde_json::json!(cpu_percent(&group.pids));
+        }
         println!(
             "{}",
-            serde_json::to_string_pretty(&report).expect("ProcessReport serializes")
+            serde_json::to_string_pretty(&doc).expect("ProcessReport serializes")
         );
     } else {
+        if requested_cpu && !cpu_available {
+            println!("CPU unavailable: {cpu_reason}. Showing RSS + swap ranking.");
+        }
         println!(
-            "group_by: {} | processes: {} | groups: {} | total_impact: {:.1} MiB | duplicate_mcp: {} | orphans: {}",
+            "group_by: {} | processes: {} | groups: {} | total_impact: {:.1} MiB | duplicate_mcp: {} | orphans: {} | rank: {}",
             report.group_by,
             report.total_processes,
             report.total_groups,
             report.total_impact_bytes as f64 / (1024.0 * 1024.0),
             report.duplicate_mcp_groups,
-            report.orphan_processes
+            report.orphan_processes,
+            rank,
         );
-        for g in report.groups.iter().take(20) {
+        for g in &report.groups {
             let rss_mib = g.total_rss_bytes as f64 / (1024.0 * 1024.0);
             let swap_mib = g.total_swap_bytes as f64 / (1024.0 * 1024.0);
             let impact_mib = g.total_impact_bytes as f64 / (1024.0 * 1024.0);
@@ -207,14 +297,20 @@ pub fn execute_processes(args: ProcessesArgs) -> ExitCode {
             } else {
                 ""
             };
+            let cpu = if requested_cpu {
+                match cpu_percent(&g.pids) {
+                    Some(percent) => format!("  {percent:>6.1}% CPU"),
+                    None => "  CPU unavailable".into(),
+                }
+            } else {
+                String::new()
+            };
             println!(
-                "  {:>3}x  {:>7.1} MiB (RSS {:>6.1} + Swap {:>6.1})  {}{}",
-                g.instance_count, impact_mib, rss_mib, swap_mib, g.key, flag
+                "  {:>3}x  {:>7.1} MiB (RSS {:>6.1} + Swap {:>6.1}){}  {}{}",
+                g.instance_count, impact_mib, rss_mib, swap_mib, cpu, g.key, flag
             );
         }
     }
-
-    ExitCode::SUCCESS
 }
 
 #[cfg(unix)]

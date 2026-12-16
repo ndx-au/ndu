@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndu",
-  "reconciled_at": "2026-12-16T14:08:15Z",
+  "reconciled_at": "2026-12-16T14:27:49Z",
   "roadmap_sha256": "5fa29a344bae091a56cfef84e728c94156d0bbb0bef0e4c7f6fae0cf98e6dd41",
   "phases": {
     "P00": {
@@ -1753,14 +1753,16 @@
           "required": true,
           "issue": 170,
           "url": "https://github.com/ndx-au/ndu/issues/170",
-          "state": "open",
-          "state_reason": null,
-          "updated_at": "2026-12-16T14:07:20Z",
+          "state": "closed",
+          "state_reason": "completed",
+          "updated_at": "2026-12-16T14:26:57Z",
           "comments": [
-            "https://github.com/ndx-au/ndu/issues/170#issuecomment-7773418854"
+            "https://github.com/ndx-au/ndu/issues/170#issuecomment-7773418854",
+            "https://github.com/ndx-au/ndu/issues/170#issuecomment-7774109429"
           ],
           "evidence": [
-            "https://github.com/ndx-au/ndu/issues/170#issuecomment-7773418854"
+            "https://github.com/ndx-au/ndu/issues/170#issuecomment-7773418854",
+            "https://github.com/ndx-au/ndu/issues/170#issuecomment-7774109429"
           ]
         },
         {
@@ -1770,12 +1772,14 @@
           "url": "https://github.com/ndx-au/ndu/issues/171",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-16T14:07:18Z",
+          "updated_at": "2026-12-16T14:26:52Z",
           "comments": [
-            "https://github.com/ndx-au/ndu/issues/171#issuecomment-7773418186"
+            "https://github.com/ndx-au/ndu/issues/171#issuecomment-7773418186",
+            "https://github.com/ndx-au/ndu/issues/171#issuecomment-7774110180"
           ],
           "evidence": [
-            "https://github.com/ndx-au/ndu/issues/171#issuecomment-7773418186"
+            "https://github.com/ndx-au/ndu/issues/171#issuecomment-7773418186",
+            "https://github.com/ndx-au/ndu/issues/171#issuecomment-7774110180"
           ]
         },
         {
@@ -1785,12 +1789,14 @@
           "url": "https://github.com/ndx-au/ndu/issues/172",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-16T14:07:19Z",
+          "updated_at": "2026-12-16T14:26:54Z",
           "comments": [
-            "https://github.com/ndx-au/ndu/issues/172#issuecomment-7773418526"
+            "https://github.com/ndx-au/ndu/issues/172#issuecomment-7773418526",
+            "https://github.com/ndx-au/ndu/issues/172#issuecomment-7774110950"
           ],
           "evidence": [
-            "https://github.com/ndx-au/ndu/issues/172#issuecomment-7773418526"
+            "https://github.com/ndx-au/ndu/issues/172#issuecomment-7773418526",
+            "https://github.com/ndx-au/ndu/issues/172#issuecomment-7774110950"
           ]
         },
         {
@@ -1800,18 +1806,21 @@
           "url": "https://github.com/ndx-au/ndu/issues/173",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-16T14:07:18Z",
+          "updated_at": "2026-12-16T14:26:55Z",
           "comments": [
-            "https://github.com/ndx-au/ndu/issues/173#issuecomment-7773418241"
+            "https://github.com/ndx-au/ndu/issues/173#issuecomment-7773418241",
+            "https://github.com/ndx-au/ndu/issues/173#issuecomment-7774111846"
           ],
           "evidence": [
-            "https://github.com/ndx-au/ndu/issues/173#issuecomment-7773418241"
+            "https://github.com/ndx-au/ndu/issues/173#issuecomment-7773418241",
+            "https://github.com/ndx-au/ndu/issues/173#issuecomment-7774111846"
           ]
         }
       ],
       "integrated_review": false,
       "alerts": [
-        "Independent installed qualification incomplete"
+        "Packaged Linux gate passed for live providers and raw IPC latest-only flow. Installed viewer pause and recovery still need verification.",
+        "Resource Cop handoff #155 and Sleepi handoff #159 remain open."
       ]
     },
     "P30": {

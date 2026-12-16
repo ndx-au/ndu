@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "ndx-au/ndu",
-  "reconciledAt": "2026-12-16T14:08:15Z",
+  "reconciledAt": "2026-12-16T14:28:24Z",
   "roadmapSha256": "271ed7e3849c6ca65b64ffc8948e3ffb3a064a5e27dd2e0b4fc38ca548f82247",
   "phases": {
     "P00": {
@@ -2075,40 +2075,38 @@
       ]
     },
     "P25": {
-      "complete": false,
-      "status": "in_progress",
+      "complete": true,
+      "status": "complete",
       "requiredSlices": [
         {
           "id": "P25-S01",
           "number": 157,
           "url": "https://github.com/ndx-au/ndu/issues/157",
           "evidence": [
-            "https://github.com/ndx-au/ndu/issues/157#issuecomment-7773418188"
+            "https://github.com/ndx-au/ndu/issues/157#issuecomment-7773418188",
+            "https://github.com/ndx-au/ndu/issues/157#issuecomment-7774065072"
           ],
-          "blockingEvidence": [
-            "https://github.com/ndx-au/ndu/issues/157#issuecomment-7773418188"
-          ],
+          "blockingEvidence": [],
           "phaseExitReview": false,
           "phaseExitPassed": false,
-          "state": "OPEN",
-          "stateReason": null,
-          "updatedAt": "2026-12-16T14:07:18Z"
+          "state": "CLOSED",
+          "stateReason": "COMPLETED",
+          "updatedAt": "2026-12-16T14:25:23Z"
         },
         {
           "id": "P25-S02",
           "number": 158,
           "url": "https://github.com/ndx-au/ndu/issues/158",
           "evidence": [
-            "https://github.com/ndx-au/ndu/issues/158#issuecomment-7773418344"
+            "https://github.com/ndx-au/ndu/issues/158#issuecomment-7773418344",
+            "https://github.com/ndx-au/ndu/issues/158#issuecomment-7774066362"
           ],
-          "blockingEvidence": [
-            "https://github.com/ndx-au/ndu/issues/158#issuecomment-7773418344"
-          ],
+          "blockingEvidence": [],
           "phaseExitReview": true,
-          "phaseExitPassed": false,
-          "state": "OPEN",
-          "stateReason": null,
-          "updatedAt": "2026-12-16T14:07:18Z"
+          "phaseExitPassed": true,
+          "state": "CLOSED",
+          "stateReason": "COMPLETED",
+          "updatedAt": "2026-12-16T14:25:25Z"
         }
       ]
     },
@@ -2121,38 +2119,40 @@
           "number": 159,
           "url": "https://github.com/ndx-au/ndu/issues/159",
           "evidence": [
-            "https://github.com/ndx-au/ndu/issues/159#issuecomment-7773418162"
+            "https://github.com/ndx-au/ndu/issues/159#issuecomment-7773418162",
+            "https://github.com/ndx-au/ndu/issues/159#issuecomment-7774137508"
           ],
           "blockingEvidence": [
-            "https://github.com/ndx-au/ndu/issues/159#issuecomment-7773418162"
+            "https://github.com/ndx-au/ndu/issues/159#issuecomment-7774137508"
           ],
           "phaseExitReview": false,
           "phaseExitPassed": false,
           "state": "OPEN",
           "stateReason": null,
-          "updatedAt": "2026-12-16T14:07:18Z"
+          "updatedAt": "2026-12-16T14:27:47Z"
         },
         {
           "id": "P26-S02",
           "number": 160,
           "url": "https://github.com/ndx-au/ndu/issues/160",
           "evidence": [
-            "https://github.com/ndx-au/ndu/issues/160#issuecomment-7773418077"
+            "https://github.com/ndx-au/ndu/issues/160#issuecomment-7773418077",
+            "https://github.com/ndx-au/ndu/issues/160#issuecomment-7774138255"
           ],
           "blockingEvidence": [
-            "https://github.com/ndx-au/ndu/issues/160#issuecomment-7773418077"
+            "https://github.com/ndx-au/ndu/issues/160#issuecomment-7774138255"
           ],
           "phaseExitReview": true,
           "phaseExitPassed": false,
           "state": "OPEN",
           "stateReason": null,
-          "updatedAt": "2026-12-16T14:07:18Z"
+          "updatedAt": "2026-12-16T14:27:48Z"
         }
       ]
     }
   },
-  "reconciledAtUtc": "2026-12-16T14:08:15Z",
-  "reconciled_at_utc": "2026-12-16T14:08:15Z",
+  "reconciledAtUtc": "2026-12-16T14:28:24Z",
+  "reconciled_at_utc": "2026-12-16T14:28:24Z",
   "issueMigration": {
     "original_repository": "ndx-au/sleepi",
     "ledger": "docs/issue-migration.md",

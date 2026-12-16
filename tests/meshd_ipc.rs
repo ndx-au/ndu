@@ -91,13 +91,17 @@ fn connect(runtime: &Runtime) -> UnixStream {
 fn exchange(runtime: &Runtime, request: &[u8]) -> Vec<u8> {
     let mut stream = connect(runtime);
     // The on-disk JSON fixtures may be pretty-printed. IPC frames are NDJSON.
-    let line: Vec<_> = request
+    let mut line: Vec<_> = request
         .iter()
         .copied()
         .filter(|byte| *byte != b'\n')
         .collect();
+    line.push(b'\n');
     stream.write_all(&line).unwrap();
-    stream.write_all(b"\n").unwrap();
+    read_response(stream)
+}
+
+fn read_response(stream: UnixStream) -> Vec<u8> {
     let mut response = Vec::new();
     BufReader::new(stream)
         .read_until(b'\n', &mut response)
@@ -211,8 +215,10 @@ fn hostile_requests_fail_closed_and_valid_client_recovers() {
     for (request, reason) in cases {
         assert_eq!(exchange(&runtime, request), *reason);
     }
-    let oversized = vec![b' '; 16_385];
-    assert_eq!(exchange(&runtime, &oversized), b"reason=unbounded\n");
+    // The daemon must reject the limit breach before a delimiter arrives.
+    let mut stream = connect(&runtime);
+    stream.write_all(&[b' '; 16_385]).unwrap();
+    assert_eq!(read_response(stream), b"reason=unbounded\n");
     assert_eq!(exchange(&runtime, REQUEST), RESPONSE);
 }
 

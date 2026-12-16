@@ -59,3 +59,13 @@ shellcheck install.sh
 Both final Cargo suites passed 373 tests, failed zero and ignored three. Two require disposable network namespaces and one exports a fixture. Earlier parallel results were 371/2/3. An intermediate serialized run passed 372 with one failure after a simultaneous single-package rebuild changed the installer digest. The installer rejected staging. Replaying after all individual builds finished passed. The build, format, check, lint and shell commands succeeded with six existing vendored crossterm warnings. Installer tests passed 25/25, skill catalog 4/4 and pressure console 13/13 including seven extracted skill commands. SSH loopback, ingress, manual link and local installer evidence scripts passed.
 
 The fallback test exercises bounded allocations with an isolated daemon. The user-manager test can skip when the manager is absent. Do not infer native cgroup enforcement or real fleet resilience from these counts.
+
+## Hosted review at dea566b
+
+**Hold release.** [Draft PR 204](https://github.com/ndx-au/ndu/pull/204) has 44 passing checks at dea566bc997cd7e8756dadaeba5e23b674bcea74. The first hosted run at 921f1b0 exposed an Ops Mon hang during shutdown with paused output, obsolete compact-view and broker-startup expectations, non-Unix dispatch compilation errors and a debug RSS breach. See [corrections and controls](https://github.com/ndx-au/ndu/issues/201). Repeating both full Cargo suites after the corrections gave 373/0/3 each.
+
+The [artifact run](https://github.com/ndx-au/ndu/actions/runs/49923531434) succeeded across all five products and four targets. The [archive](https://github.com/ndx-au/ndu/actions/runs/49923531434/artifacts/17058885533) SHA-256 was `fc293c649b85b67bd6daac55c686954b9863d71dc2fe6ec8ceabe2cd9478a189`. All 42 digests and 36 native executables verified. An edited macOS ARM64 executable failed verification. Both Linux targets require glibc 2.39.
+
+All nine assembled Linux x86-64 binaries matched those used in [lifecycle tests](https://github.com/ndx-au/ndu/issues/202). Clean installation, alpha.4 and alpha.6 upgrades, both rollbacks, damaged input rejection and removal passed with isolated homes and disposable fixture trust. The hosted installer passed 25 checks and the console passed 13. These runs used no custodian key.
+
+[Physical qualification](https://github.com/ndx-au/ndu/issues/203) still requires approved four-participant LAN and tailnet trials, ten cycles over twelve directed pairs on each network, native evidence and a decision on the incident-history compatibility change. Keep P33 follow-ups open. There is no release, promotion or deployment authorization.

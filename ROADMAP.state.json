@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndu",
-  "reconciled_at": "2026-12-15T23:48:39Z",
-  "roadmap_sha256": "17b64bbaf8309afbe3b17a770a3110dffb2111b633e42de064ede6517a174c1d",
+  "reconciled_at": "2026-12-16T03:38:59Z",
+  "roadmap_sha256": "75ca54e533c2fcf8a3cfb06ba73e3f42cf648eac7a43c83f3154e4cdb3e5da2c",
   "phases": {
     "P00": {
       "planned": true,
@@ -1255,6 +1255,64 @@
         }
       ],
       "integrated_review": true,
+      "alerts": []
+    },
+    "P12": {
+      "planned": true,
+      "complete": false,
+      "slices": [
+        {
+          "id": "P12-S01",
+          "required": true,
+          "issue": 85,
+          "url": "https://github.com/ndx-au/ndu/issues/85",
+          "state": "closed",
+          "state_reason": "completed",
+          "updated_at": "2026-12-16T03:35:50Z",
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/85#issuecomment-7758266533"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/85#issuecomment-7758266533"
+          ]
+        },
+        {
+          "id": "P12-S02",
+          "required": true,
+          "issue": 86,
+          "url": "https://github.com/ndx-au/ndu/issues/86",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T03:36:58Z",
+          "evidence": [],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/86#issuecomment-7758287107"
+          ]
+        },
+        {
+          "id": "P12-S03",
+          "required": true,
+          "issue": 87,
+          "url": "https://github.com/ndx-au/ndu/issues/87",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T03:30:40Z",
+          "evidence": [],
+          "comments": []
+        },
+        {
+          "id": "P12-S04",
+          "required": true,
+          "issue": 88,
+          "url": "https://github.com/ndx-au/ndu/issues/88",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T03:30:41Z",
+          "evidence": [],
+          "comments": []
+        }
+      ],
+      "integrated_review": false,
       "alerts": []
     }
   }

@@ -283,3 +283,24 @@ Real LAN, tailnet and native evidence requires operator-approved participants, a
 | [P11-S01](https://github.com/ndx-au/ndu/issues/81) | Opt-in producer socket, bounded input, freshness and projection | [P03-S08](https://github.com/ndx-au/ndu/issues/41), [Resource Cop P17-S04](https://github.com/ndx-au/resource-cop/issues/94) |
 | [P11-S02](https://github.com/ndx-au/ndu/issues/82) | Isolated live three-product handoff, cost and recovery evidence | [P11-S01](https://github.com/ndx-au/ndu/issues/81) |
 | [P11-S03](https://github.com/ndx-au/ndu/issues/83) | Independent verification of the producer and end-to-end evidence | [P11-S01](https://github.com/ndx-au/ndu/issues/81), [P11-S02](https://github.com/ndx-au/ndu/issues/82) |
+
+## M4 · Native suite consolidation
+
+## P12 · Move the native products into NDU
+
+**Prerequisites.** Use the verified [workspace rehearsal](https://github.com/ndx-au/ndu/issues/79), the four published product pins in [the import record](docs/native-workspace-import.md), and the native Sleepi and NDU alpha.4 releases as compatibility references. Resource Cop's first-party MIT grant is reflected in the imported revision.
+
+**Outcome.** Establish NDU as the development workspace for Sleepi, Resource Cop, Ops Man and Ops Mon under their own product prefixes. Retain distinct binaries, installer ownership and independent services. Keep NDU Build in its separate repository.
+
+**Exit gates.** Verify signed source provenance, scoped maps, original issue ownership, one MIT workspace under Rust 1.97.1, and one shared lockfile and Crossterm patch. Run the product workflows from the root on supported native platforms. Test one complete artifact set, clean installation, upgrade from the published suite and rollback of package ownership and user state. Independently review the integrated candidate before treating it as canonical. Existing field qualification, releases, visibility and deployment approvals retain their separate gates.
+
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P12-S01](https://github.com/ndx-au/ndu/issues/85) | Import signed product sources and resolve the locked workspace | [P10-S02](https://github.com/ndx-au/ndu/issues/79) |
+| [P12-S02](https://github.com/ndx-au/ndu/issues/86) | Port product packages, installer lifecycle and fixture paths | [P12-S01](https://github.com/ndx-au/ndu/issues/85) |
+| [P12-S03](https://github.com/ndx-au/ndu/issues/87) | Verify root native platform CI, shared workspace tests and assembled artifacts | [P12-S01](https://github.com/ndx-au/ndu/issues/85), [P12-S02](https://github.com/ndx-au/ndu/issues/86) |
+| [P12-S04](https://github.com/ndx-au/ndu/issues/88) | Independently verify the integrated workspace and canonical development handoff | [P12-S01](https://github.com/ndx-au/ndu/issues/85), [P12-S02](https://github.com/ndx-au/ndu/issues/86), [P12-S03](https://github.com/ndx-au/ndu/issues/87) |
+
+Product roadmaps retain historical issue URLs in their original repositories. New work owned by an imported product uses that product’s absolute repository-root selector such as `map:sleepi` and the corresponding map-qualified identifiers in NDU.

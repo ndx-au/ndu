@@ -1,5 +1,7 @@
 # Mesh daemon
 
+**Alpha.6 limitation.** The installer’s optional service starts a local broker. It does not publish live Ops Mon metrics or discover other machines. A running daemon can return empty observations. For a working fleet view today, use [configured SSH hosts](../ops-mon/docs/configuration.md). See the [first-use trial](ux/mesh-trial.md) for the tested behavior.
+
 Mesh is off by default. Running `meshd`, `meshd status` or `meshd peers` never starts a daemon or opens a listening socket. `--json` on status or peers provides a stable machine-readable result. The owner-only status path reports the selected interface, running or degraded state, the opted-in listening address and peer route states. A peer entry can show a conflict or a rejected telemetry probe.
 
 - `meshd run` starts a local endpoint in the foreground. It requires an owned, private `XDG_RUNTIME_DIR`. The regular subscription socket never accepts a control request. The separate owner-only management socket supports status, peers and stop.

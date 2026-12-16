@@ -119,6 +119,8 @@ See the [ten-minute release measurements](docs/performance.md) for dashboard CPU
 
 ## Opt-in mesh
 
+For live multi-host monitoring in alpha.6, use [SSH profiles](docs/configuration.md). The installer’s local mesh service alone does not discover peers or provide live host samples. See the [mesh trial](../docs/ux/mesh-trial.md).
+
 A bare launch opens no mesh connections. Pass `--mesh` or set `"mesh": true` in a profile to subscribe with `ops-mon.sample` to a running NDU daemon at `$XDG_RUNTIME_DIR/ndu/meshd.sock`. The runtime and socket must belong to the current user. Ops Mon opens no listeners or discovery sockets. Run meshd separately.
 
 - Mesh peers append after your configured local and SSH hosts in profile order and never fall back to SSH or accept remote control paths.

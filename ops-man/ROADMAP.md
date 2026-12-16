@@ -330,3 +330,35 @@ The real Resource Cop producer and Ops Man viewer handoff remains [NDU #82](http
 | [P15-S01](https://github.com/ndx-au/ops-man/issues/83) | Pass the confirmed targets to the native Sleepi daemon | P04-S06 |
 | [P15-S02](https://github.com/ndx-au/ndu/issues/98) | Qualify installed native binding against post-check replacement | P15-S01, Sleepi P24-S01 |
 | [P15-S03](https://github.com/ndx-au/ndu/issues/99) | Independently verify native binding and frozen Python compatibility | P15-S01, P15-S02 |
+
+## M9 · First-use investigation and automatic fleet console
+
+This milestone implements the product scope of [NDU suite M7](../ROADMAP.md) and follows the [first-use suite trial](../docs/ux/suite-trial.md) and [mesh trial](../docs/ux/mesh-trial.md).
+
+## P16 · Provider readiness and incident investigation
+
+**Entry.** Use the current CLI, TUI diagnostics and replay, plus the first-use suite trial. Coordinate live provider evidence with Resource Cop P20 and Sleepi P25.
+
+**Outcome.** The console explains absent providers and shows the path from a clean local install to a demo and an incident investigation.
+
+**Exit gates.** At 80×24, an installed fresh console explains each unavailable provider, preserves configured unreachable services, and gives runnable next commands. Export and read back the demo using event ID and entity filters. Replay identifies its events-only scope and keeps uncertain ordering visible. Independent verification uses the mapped controls.
+
+| Slice | Outcome | Requires |
+| --- | --- | --- |
+| [P16-S01](https://github.com/ndx-au/ndu/issues/161) | Explain provider readiness in the local console | [map:ops-man P14-S03](https://github.com/ndx-au/ops-man/issues/82) |
+| [P16-S02](https://github.com/ndx-au/ndu/issues/162) | Make event filtering and replay scope explicit | None |
+| [P16-S03](https://github.com/ndx-au/ndu/issues/163) | Independently qualify first-use readiness and investigation | [map:ops-man P16-S01](https://github.com/ndx-au/ndu/issues/161), [map:ops-man P16-S02](https://github.com/ndx-au/ndu/issues/162) |
+
+## P17 · Common terminal contract and automatic fleet view
+
+**Entry.** Implement against NDU P28 and Ops Mon P12 design. Coordinate live session verification with NDU P29/P30. P15 remains the local action safety gate.
+
+**Outcome.** Normal interactive entry opens the same fleet model as Ops Mon, including a useful local view during missing peers, startup and disconnect. `--standalone` gives an explicit offline local route.
+
+**Exit gates.** At 80×24, common navigation and status vocabulary distinguish discovery, reporting, staleness and absent providers. Verify broker lifecycle and action isolation. Retain offline, demo, replay and configured SSH behavior. Independent verification uses the mapped controls.
+
+| Slice | Outcome | Requires |
+| --- | --- | --- |
+| [P17-S01](https://github.com/ndx-au/ndu/issues/164) | Adopt the common fleet terminal interaction contract | [map:ops-man P16-S01](https://github.com/ndx-au/ndu/issues/161), [map:ops-man P14-S03](https://github.com/ndx-au/ops-man/issues/82) |
+| [P17-S02](https://github.com/ndx-au/ndu/issues/165) | Default to automatic read-only fleet sessions with standalone isolation | [map:ops-man P17-S01](https://github.com/ndx-au/ndu/issues/164), [map:ops-man P15-S03](https://github.com/ndx-au/ndu/issues/99) |
+| [P17-S03](https://github.com/ndx-au/ndu/issues/166) | Independently qualify terminal parity and automatic fleet isolation | [map:ops-man P17-S01](https://github.com/ndx-au/ndu/issues/164), [map:ops-man P17-S02](https://github.com/ndx-au/ndu/issues/165), [map:ops-man P16-S03](https://github.com/ndx-au/ndu/issues/163) |

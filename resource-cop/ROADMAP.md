@@ -437,3 +437,34 @@ Use the [NDU contract](https://github.com/ndx-au/ndu/tree/main/protocol) and [P0
 | `P18-S02` | [#97](https://github.com/ndx-au/resource-cop/issues/97) | Observe recurring service restarts across sample gaps | `P11-S01` |
 | `P18-S03` | [#98](https://github.com/ndx-au/resource-cop/issues/98) | Report restart storms and CPU cost without changing policy | `P18-S02` |
 | `P18-S04` | [#99](https://github.com/ndx-au/resource-cop/issues/99) | Independently verify field-like restart observation and cost | `P18-S01`, `P18-S02`, `P18-S03` |
+
+## M9 · First-use diagnostics and live observations
+
+This milestone implements the product scope of [NDU suite M7](../ROADMAP.md) and follows the [first-use suite trial](../docs/ux/suite-trial.md) and [mesh trial](../docs/ux/mesh-trial.md).
+
+### P19 — Local CPU and memory attribution
+
+**Entry.** Use the shipped daemon-free process inventory and the P18 attribution evidence.
+
+**Outcome.** One daemon-free process command ranks present CPU and memory contributors. Preserve existing default memory grouping and JSON compatibility.
+
+**Exit gates.** On a binaries-only Linux install, a controlled CPU worker and resident allocation rank under their own metric. At 80 columns multiline commands fit one row and top-N is applied after ranking. Unknown CPU remains unknown where the platform or sample cannot provide it. Independent verification uses the mapped controls.
+
+| Slice | Outcome | Requires |
+| --- | --- | --- |
+| [P19-S01](https://github.com/ndx-au/ndu/issues/151) | Rank bounded local CPU and memory contributors | [map:resource-cop P18-S04](https://github.com/ndx-au/resource-cop/issues/99) |
+| [P19-S02](https://github.com/ndx-au/ndu/issues/152) | Independently qualify local process attribution | [map:resource-cop P19-S01](https://github.com/ndx-au/ndu/issues/151) |
+
+### P20 — Incident history and automatic provider telemetry
+
+**Entry.** Use the existing incident store and NDU P28 contract. Coordinate provider handoff with NDU P29.
+
+**Outcome.** An operator can diagnose absent local incident history and NDU viewers receive fresh read-only Resource Cop observations when the provider is running.
+
+**Exit gates.** Installed offline history distinguishes absent, empty, inaccessible and corrupt history, includes the effective path and preserves previous-boot selection. Normal provider startup supplies bounded live telemetry to a broker session with no fixture setup. Standalone reads remain offline and passive. Independent verification uses the mapped controls.
+
+| Slice | Outcome | Requires |
+| --- | --- | --- |
+| [P20-S01](https://github.com/ndx-au/ndu/issues/153) | Explain offline incident history and its path | None |
+| [P20-S02](https://github.com/ndx-au/ndu/issues/155) | Publish bounded live Resource Cop observations automatically | None |
+| [P20-S03](https://github.com/ndx-au/ndu/issues/156) | Independently qualify history and live telemetry | [map:resource-cop P20-S01](https://github.com/ndx-au/ndu/issues/153), [map:resource-cop P20-S02](https://github.com/ndx-au/ndu/issues/155) |

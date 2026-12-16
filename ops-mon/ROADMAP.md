@@ -1,8 +1,8 @@
 # Ops Mon roadmap
 
-**Next suite work.** Enter P08 for constrained links. Reconcile earlier gates independently. See M4 below.
+**Next product work.** Enter P12 for a useful single-host monitor. Keep earlier external qualifications tracked independently.
 
-Plan 1.2 · [Requirements](PRD.md) · [Workflow](AGENTS.md)
+Plan 1.3 · [Requirements](PRD.md) · [Workflow](AGENTS.md)
 
 | Milestone | Phases | Acceptance |
 | --- | --- | --- |
@@ -214,3 +214,45 @@ Continue real macOS CPU and mixed-platform grid/slideshow qualification in #42, 
 | P11-S01 | [#48](https://github.com/ndx-au/ops-mon/issues/48) | Subscribe to the real NDU viewer socket as Ops Mon | P10-S03 |
 | P11-S02 | [#49](https://github.com/ndx-au/ops-mon/issues/49) | Qualify Ops Mon against a pinned running NDU meshd | P11-S01 |
 | P11-S03 | [#50](https://github.com/ndx-au/ops-mon/issues/50) | Independently verify Ops Mon live mesh subscription | P11-S01 P11-S02 |
+
+## M7 · Local diagnostics and first-use fleet monitoring
+
+Respond to the [Ops Mon trial](../docs/ux/ops-mon-trial.md), the [monitor comparison](../docs/ux/comparison.md) and the [mesh first-use trial](../docs/ux/mesh-trial.md). The [terminal UI contract](docs/UI-SPEC.md) and [product requirements](PRD.md#r6--first-use-diagnostics-and-fleet-monitoring) govern P12–P15. Preserve all earlier external client, platform and release qualification gates.
+
+## P12 · Diagnose the local host in the terminal
+
+**Entry.** The reusable local sampler, terminal lifecycle and native workspace are available through P05-S04, P10-S03 and [NDU P12-S04](https://github.com/ndx-au/ndu/issues/88). No live peer, physical client or package promotion is required for this phase.
+
+**Outcome.** With one local host, the normal dashboard opens diagnostics directly. An operator can identify saturated CPU cores and rank processes, distinguish mount capacity and pressure from device activity, and see interface traffic. Local collection is read-only and bounded. Existing configured host summaries remain usable. Local diagnostics are never sent over the mesh.
+
+**Exit.** Independently reproduce a local symptom through the executable in 80×24 and 132×42 PTYs. Identify a recognizable PID and the metric that ranked it, an active CPU core, the affected block device or interface, and which pressure or capacity observation can support the diagnosis. Verify baseline/reset, restricted and unavailable fields, bounded process scanning, key response and cleanup. A host-only process placeholder, a fabricated zero, and a mislabeled device/capacity measure must each fail the checks.
+
+| Slice | Issue | Outcome | Depends on |
+| --- | --- | --- | --- |
+| P12-S01 | [#167](https://github.com/ndx-au/ndu/issues/167) | Collect bounded local diagnostic observations | P05-S04 |
+| P12-S02 | [#168](https://github.com/ndx-au/ndu/issues/168) | Open diagnostics by default for the local host | P12-S01 P10-S03 |
+| P12-S03 | [#169](https://github.com/ndx-au/ndu/issues/169) | Independently verify the local diagnostics gate | P12-S01 P12-S02 |
+
+## P13 · Observe recent changes in any pane size
+
+**Entry.** P12 diagnostics. Reuse the checked-in Stitch language and fleet reference. Obtain a focused structural diagnostics export through the shared Stitch workflow if the existing handoff lacks enough detail for the diagnostics layout.
+
+**Outcome.** Add bounded in-memory five-minute trends and adaptive local diagnostics. The first frame and later gaps explain warming, restricted and unavailable states. Mode-aware hints and in-app help expose only actions that can work, preserve the selected host or diagnostics section across resize, and explain how to return from host detail.
+
+**Exit.** Replay a controlled rise, hold and fall at 80×24 and 132×42 with visible units, direction and window. Cross the five-minute expiry boundary and prove missing samples stay gaps. At 40×12 and 32×16, use keys to access every diagnostic section and recover after resizing. In a simulated two-host slideshow, Space pauses rotation while sampling continues and resumes on a second press. Reject a frozen trend, a gap converted to zero, and an advertised no-op.
+
+## P14 · Default to mesh and show the live fleet
+
+**Entry.** P11-S03 observer integration, P12 diagnostic startup and the owning NDU transport/provider evidence for live peer delivery. Develop against isolated daemon fixtures while physical peer evidence is pending.
+
+**Outcome.** Bare launch observes the sanctioned user-scoped mesh automatically and switches from local diagnostics to a compact fleet grid on fresh remote telemetry. Keep local diagnostics usable while there are no live peers or meshd is unavailable. Supply `--standalone` for a local-only launch with no daemon contact, discovery, lease or network traffic. Preserve explicit profile behavior and the explicit `--mesh` entry point.
+
+**Exit.** In an isolated runtime prove local fallback, first live peer, duplicates, stale/expiry, reconnect, explicit view selection and quit. Check with approved live hosts that the grid reflects actual nonempty remote samples. Empty discovery and local IPC success alone cannot qualify physical delivery. Reject unintended peer scope, a grid based on discovered names alone, and daemon contact under `--standalone`.
+
+## P15 · Qualify the first-use diagnostic and fleet journeys
+
+**Entry.** P12–P14 independently verified; applicable package and external transport evidence available from its owners.
+
+**Outcome.** Verify the installed candidate using fresh evaluator tasks from the first-use trials. Update operator guidance to cover launch modes, diagnostic attribution, missing data and terminal navigation. Repeat the existing R5 dashboard workload and measure local diagnostic collection overhead separately.
+
+**Exit.** Independently reproduce first local launch, PID/device attribution and trend interpretation, live fleet arrival, fallback, standalone isolation and terminal restoration. Record normal and known-bad controls with exact revision, dimensions, commands and outputs. Report simulated, live and physical client results separately and keep any unresolved external qualification visible.

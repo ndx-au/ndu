@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndu",
-  "reconciled_at": "2026-12-16T10:53:23Z",
-  "roadmap_sha256": "cb18b3d8e1e8d92a8896b507cec6f3e421d95552d7f6a5c9e891fb3c37ca66d5",
+  "reconciled_at": "2026-12-16T13:09:43Z",
+  "roadmap_sha256": "484fb3c5232a9921f39d66d0baa8dc5525da0fbc66bb161e774a9c994cf2ab95",
   "phases": {
     "P00": {
       "planned": true,
@@ -1689,6 +1689,83 @@
       "integrated_review": false,
       "alerts": [
         "Qualification pending"
+      ]
+    },
+    "P28": {
+      "planned": true,
+      "complete": false,
+      "slices": [
+        {
+          "id": "P28-S01",
+          "required": true,
+          "issue": 149,
+          "url": "https://github.com/ndx-au/ndu/issues/149",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T13:07:44Z",
+          "comments": [],
+          "evidence": []
+        },
+        {
+          "id": "P28-S02",
+          "required": true,
+          "issue": 150,
+          "url": "https://github.com/ndx-au/ndu/issues/150",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T13:07:54Z",
+          "comments": [],
+          "evidence": []
+        },
+        {
+          "id": "P28-S03",
+          "required": true,
+          "issue": 154,
+          "url": "https://github.com/ndx-au/ndu/issues/154",
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T13:08:11Z",
+          "comments": [],
+          "evidence": []
+        }
+      ],
+      "integrated_review": false,
+      "alerts": []
+    },
+    "P29": {
+      "planned": false,
+      "complete": false,
+      "slices": [],
+      "integrated_review": false,
+      "alerts": [
+        "Missing mappings"
+      ]
+    },
+    "P30": {
+      "planned": false,
+      "complete": false,
+      "slices": [],
+      "integrated_review": false,
+      "alerts": [
+        "Missing mappings"
+      ]
+    },
+    "P31": {
+      "planned": false,
+      "complete": false,
+      "slices": [],
+      "integrated_review": false,
+      "alerts": [
+        "Missing mappings"
+      ]
+    },
+    "P32": {
+      "planned": false,
+      "complete": false,
+      "slices": [],
+      "integrated_review": false,
+      "alerts": [
+        "Missing mappings"
       ]
     }
   }

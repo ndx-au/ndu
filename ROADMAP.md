@@ -374,3 +374,57 @@ Start from M5 skills. Live field trials remain independently tracked. Release on
 ## P27 · Website and external trials
 
 - [P27-S01](https://github.com/ndx-au/ndu/issues/148) · Qualify the website mirror through reviewed deployment and record real macOS, WSL and constrained-link outcomes separately.
+
+## M7 · First-use usability and automatic mesh
+
+Use the [alpha.6 first-use evidence](docs/ux/README.md) to make the suite useful on one machine immediately and make live aggregate observations visible across eligible hosts without hand-written profiles. The [participation decision](docs/decisions/0004-automatic-mesh-participation.md) defines the new defaults. Continue historical website and external qualification in [P27-S01](https://github.com/ndx-au/ndu/issues/148). Isolated M7 work can proceed independently.
+
+## P28 · First-use baseline and shared contracts
+
+**Entry.** Use the captured alpha.6 journeys, current mesh v1 protocol and existing provider boundaries. Use disposable accounts and fixture links.
+
+**Outcome.** Establish a reproducible first-use baseline and one policy, projected data, status and lifecycle contract for suite and component work. Fixes to component experiences belong to the component maps. Installer and doctor changes belong to P31.
+
+**Exit gates.** Reproduce representative clean-install, local operator, missing-provider and mesh failure paths. Establish versioned positive and negative examples for tailnet-only automatic sharing, per-network LAN decisions, disabled and standalone modes, service ownership, private-field omission, discovery versus reporting, and measured zero versus unavailable data. Obtain an independent cross-tool check of the baseline and contract before declaring P28 complete.
+
+### Workslice mappings
+
+[P28-S01](https://github.com/ndx-au/ndu/issues/149) and [P28-S02](https://github.com/ndx-au/ndu/issues/150) can proceed independently. Leave the independent gate open until both results are ready.
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P28-S01](https://github.com/ndx-au/ndu/issues/149) | Reproduce and record the clean-install, local operator and mesh failure baselines with controls | None |
+| [P28-S02](https://github.com/ndx-au/ndu/issues/150) | Shared mesh policy, allowlisted projection, status and process ownership specification and vectors | None |
+| [P28-S03](https://github.com/ndx-au/ndu/issues/154) | Independently verify P28 across the clean-install baseline and shared contracts | [P28-S01](https://github.com/ndx-au/ndu/issues/149), [P28-S02](https://github.com/ndx-au/ndu/issues/150) |
+
+## P29 · Live provider integration
+
+**Entry.** Requires P28 and the existing [P11 producer ingress](https://github.com/ndx-au/ndu/issues/81). Use Ops Mon's sampler for live host metrics and reuse passive provider APIs.
+
+**Outcome.** Route live Ops Mon host summaries through the broker to peers and the viewers. Integrate the passive aggregate projections from Resource Cop P20 and Sleepi P26. Keep provider sampling single-owner and observed freshness source-specific. Continue local observation and keep active operations outside mesh.
+
+**Exit gates.** On an isolated link, two actual packaged processes deliver changing CPU and memory samples that match independent observations. A disabled producer, replayed sample and a discovered peer with an empty provider each fail a live-data check for distinct reasons. Projection strips private fields on the network path. Verify missing and mixed-version providers, bounded latest-only flow, clean cancellation, and unchanged local behavior.
+
+## P30 · Automatic discovery and broker lifecycle
+
+**Entry.** Requires P28 policy and P29 live data contract. Keep manual advanced configuration compatible.
+
+**Outcome.** Plain viewer commands display local data and autojoin validated tailnet routes. LAN activity follows a remembered network-specific choice. Start or reuse a managed user broker on native Linux and macOS, or share an ephemeral broker where managers are unavailable. Implement `--standalone` and `ndu mesh` controls.
+
+**Exit gates.** Verify approved, denied, changed and unidentified LAN scopes, validated and unavailable tailnets, and noninteractive startup. Exercise two viewers, last-owner ephemeral cleanup, installed service reuse, explicit disable/re-enable, upgrade, edited unit preservation and fallback. Measure network and process activity in standalone and disabled paths, including after changing networks and withdrawing LAN consent.
+
+## P31 · Installer handoff and diagnostics
+
+**Entry.** Requires P28 baseline and P30 effective policy and status contracts. Begin interface design against P28.
+
+**Outcome.** Provide install-to-first-use routes for local inspection, a read-only demo and provider setup. Explain effective sharing, persistence and controls before or when they matter. Show installation health, provider readiness and broker/discovery/reporting state distinctly in `ndu doctor`, `ndu mesh` and viewer diagnostics.
+
+**Exit gates.** In clean native homes, every printed next command works or produces a specific setup path. Verify binaries-only, noninteractive and standalone behavior, absent manager/daemon/config, denied LAN, no peers, stale data, verified upgrade and rollback, and stable structured output. Verify diagnostic guidance matches actual provider and scope results, including a deliberately mismatched fixture.
+
+## P32 · First-use and automatic mesh qualification
+
+**Entry.** Requires P28–P31, [Ops Mon P15](ops-mon/ROADMAP.md#p15--qualify-the-first-use-diagnostic-and-fleet-journeys), [Ops Man P17](ops-man/ROADMAP.md#p17--common-terminal-contract-and-automatic-fleet-view), [Resource Cop P19–P20](resource-cop/ROADMAP.md#p19--local-cpu-and-memory-attribution) and [Sleepi P25–P26](sleepi/ROADMAP.md#p25--separate-live-runtime-state-from-idle-policy). Host trials and publishing require separate authorization and approved participants.
+
+**Outcome.** Independently qualify a pinned release candidate through clean accounts and actual native Linux and macOS hosts, including standalone and no-manager fallback. Preserve outstanding WSL and historical P27 evidence explicitly.
+
+**Exit gates.** On separate approved LAN and tailnet runs, two fresh installs with no fixture profiles show the second host's actual changing CPU and memory. Record time to first useful frame, choices, sample ages, payloads and wire bytes, loss and recovery, scope withdrawal, and zero activity for disabled and standalone paths. Compare against independent host observations and require known-bad controls. Rehearse upgrade, rollback and removal with service ownership and per-network consent preserved as specified. Keep release promotion subject to existing artifact, review and authorization gates.

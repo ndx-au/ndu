@@ -46,7 +46,7 @@ pub fn decision(key: &str) -> &'static str {
             // SAFETY: geteuid has no pointer arguments.
             if !metadata.is_file()
                 || metadata.uid() != unsafe { libc::geteuid() }
-                || metadata.mode() & 0o022 != 0
+                || metadata.mode() & 0o7777 != 0o600
             {
                 return None;
             }

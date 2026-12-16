@@ -1,9 +1,9 @@
 //! Integration tests for `rcop-windows` (cross-platform fixtures + live Windows `#[cfg(target_os = "windows")]` gates).
 
 use rcop_core::{HostHardware, PlatformBackend};
-use rcop_windows::audit::{run_windows_container_audit, WindowsAuditRoots};
-use rcop_windows::restraint::WindowsProtectedAllowlist;
 use rcop_windows::WindowsBackend;
+use rcop_windows::audit::{WindowsAuditRoots, run_windows_container_audit};
+use rcop_windows::restraint::WindowsProtectedAllowlist;
 use tempfile::tempdir;
 
 #[test]
@@ -62,13 +62,13 @@ mod live_windows {
 
     use rcop_core::{AllowlistRoot, CacheCategory, SafetyGateError};
     use rcop_windows::hygiene::safe_delete_windows_path;
-    use rcop_windows::job::live::run_in_job_object;
     use rcop_windows::job::JobObjectConfig;
+    use rcop_windows::job::live::run_in_job_object;
     use rcop_windows::service::live::{
         connect_named_pipe_client, create_and_accept_named_pipe, current_user_sid_string,
     };
-    use rcop_windows::telemetry::live::{collect_windows_telemetry, sample_windows_processes};
     use rcop_windows::telemetry::WindowsPressureMonitor;
+    use rcop_windows::telemetry::live::{collect_windows_telemetry, sample_windows_processes};
 
     use super::*;
 

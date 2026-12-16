@@ -4,8 +4,8 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
     Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
 };
 use std::thread;
 use std::time::Duration;
@@ -16,15 +16,15 @@ use ksni::blocking::TrayMethods;
 use ksni::menu::{CheckmarkItem, StandardItem, SubMenu};
 #[cfg(target_os = "linux")]
 use ksni::{Icon, MenuItem, Status, ToolTip, Tray};
-use rcop_core::{launch_tmog, GovernorLevel, ProfileName};
+use rcop_core::{GovernorLevel, ProfileName, launch_tmog};
 #[cfg(target_os = "linux")]
-use rcop_core::{TmogLaunchOutcome, TMOG_INSTALL_URL};
-use rcop_ipc::{
-    read_frame_line, resolve_user_socket_path, write_frame, IpcRequest, IpcResponse, RpcMethod,
-    StatusResult, SYSTEM_SOCKET_PATH,
-};
+use rcop_core::{TMOG_INSTALL_URL, TmogLaunchOutcome};
 #[cfg(target_os = "linux")]
 use rcop_ipc::{FreezeThawRequest, FreezeThawResult, SetProfileRequest, SetProfileResult};
+use rcop_ipc::{
+    IpcRequest, IpcResponse, RpcMethod, SYSTEM_SOCKET_PATH, StatusResult, read_frame_line,
+    resolve_user_socket_path, write_frame,
+};
 use serde::de::DeserializeOwned;
 
 const ICON_SIZE: i32 = 22;
@@ -880,7 +880,9 @@ fn main() -> ExitCode {
         Ok(None) => return ExitCode::SUCCESS,
         Err(msg) => {
             eprintln!("error: {msg}");
-            eprintln!("usage: resource-cop-tray [--socket PATH] [--poll-ms MS] [--ui-bin PATH] [--tmog-path PATH]");
+            eprintln!(
+                "usage: resource-cop-tray [--socket PATH] [--poll-ms MS] [--ui-bin PATH] [--tmog-path PATH]"
+            );
             eprintln!("example: resource-cop-tray --poll-ms 2000");
             eprintln!("https://github.com/ndx-au/resource-cop/wiki");
             return ExitCode::FAILURE;

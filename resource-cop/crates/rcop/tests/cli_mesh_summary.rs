@@ -11,8 +11,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use rcop_ipc::mesh::{
-    validate_mesh_summary_bytes, MeshCapacityBands, MeshGovernorLevel, MeshPressureBand,
-    MESH_MAX_FRAME_BYTES,
+    MESH_MAX_FRAME_BYTES, MeshCapacityBands, MeshGovernorLevel, MeshPressureBand,
+    validate_mesh_summary_bytes,
 };
 use rcop_ipc::snapshot::SnapshotDocument;
 use tempfile::tempdir;

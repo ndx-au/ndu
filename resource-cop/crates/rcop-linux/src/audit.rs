@@ -5,9 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use rcop_core::{
-    build_unified_diff, daemon_has_active_workload, AppliedFix, AuditFinding, AuditRemediation,
-    AuditReport, AuditSeverity, Config, CoreError, HostHardware, ProfileName,
-    DEFAULT_IDLE_DAEMON_MEM_BYTES,
+    AppliedFix, AuditFinding, AuditRemediation, AuditReport, AuditSeverity, Config, CoreError,
+    DEFAULT_IDLE_DAEMON_MEM_BYTES, HostHardware, ProfileName, build_unified_diff,
+    daemon_has_active_workload,
 };
 
 use crate::processes::scan_proc_processes;
@@ -967,8 +967,7 @@ fn audit_node_guardrails(roots: &AuditRoots, hw: &HostHardware) -> Option<AuditF
             file_name: "60-resource-cop-node.conf",
             header_comment: "Managed by resource-cop (Node/JS/TS memory and libuv caps)",
             ok_message: "Node/JS/TS heap and libuv threadpool guardrails are configured.",
-            warn_message:
-                "Node/JS/TS environment is missing NODE_OPTIONS / UV_THREADPOOL_SIZE caps.",
+            warn_message: "Node/JS/TS environment is missing NODE_OPTIONS / UV_THREADPOOL_SIZE caps.",
             required_pairs: vec![
                 ("NODE_OPTIONS", format!("--max-old-space-size={mem_mib}")),
                 ("UV_THREADPOOL_SIZE", jobs.clamp(2, 8).to_string()),
@@ -1228,8 +1227,7 @@ fn audit_cpp_guardrails(roots: &AuditRoots, hw: &HostHardware) -> Option<AuditFi
             file_name: "60-resource-cop-cpp.conf",
             header_comment: "Managed by resource-cop (C/C++ parallel build caps)",
             ok_message: "C/C++ CMAKE_BUILD_PARALLEL_LEVEL and MAKEFLAGS are configured.",
-            warn_message:
-                "C/C++ environment is missing CMAKE_BUILD_PARALLEL_LEVEL / MAKEFLAGS caps.",
+            warn_message: "C/C++ environment is missing CMAKE_BUILD_PARALLEL_LEVEL / MAKEFLAGS caps.",
             required_pairs: vec![
                 ("CMAKE_BUILD_PARALLEL_LEVEL", jobs.to_string()),
                 ("MAKEFLAGS", format!("-j{jobs}")),
@@ -1453,12 +1451,9 @@ fn audit_ollama_guardrails(roots: &AuditRoots) -> Option<AuditFinding> {
             id: "toolchain.ollama_guardrails",
             category: "ai_vm",
             file_name: "60-resource-cop-ollama.conf",
-            header_comment:
-                "Managed by resource-cop (Ollama / local LLM caps under rcop-ai-local.slice)",
-            ok_message:
-                "Ollama OLLAMA_MAX_LOADED_MODELS and OLLAMA_KEEP_ALIVE caps are configured.",
-            warn_message:
-                "Ollama environment is missing OLLAMA_MAX_LOADED_MODELS / OLLAMA_KEEP_ALIVE caps.",
+            header_comment: "Managed by resource-cop (Ollama / local LLM caps under rcop-ai-local.slice)",
+            ok_message: "Ollama OLLAMA_MAX_LOADED_MODELS and OLLAMA_KEEP_ALIVE caps are configured.",
+            warn_message: "Ollama environment is missing OLLAMA_MAX_LOADED_MODELS / OLLAMA_KEEP_ALIVE caps.",
             required_pairs: vec![
                 ("OLLAMA_MAX_LOADED_MODELS", "1".to_string()),
                 ("OLLAMA_KEEP_ALIVE", "5m".to_string()),

@@ -1,6 +1,6 @@
 use rcop_linux::{
     evidence::boot_id,
-    history::{default_dir, history, Record},
+    history::{Record, default_dir, history},
 };
 use std::{
     io,
@@ -66,8 +66,21 @@ impl Options {
         } else {
             for r in records {
                 let f = r.frame;
-                println!("#{} boot={} monotonic_ms={} age_ms={} stale={} onset={} {} {:?} dropped={} available_bytes={:?} memory_psi_some={:?} io_psi_some={:?}",
-                    r.sequence,f.boot_id.as_deref().unwrap_or("unknown"),f.monotonic_ms,f.sample_age_ms,f.stale,r.onset,r.action,r.outcome,r.dropped,f.available_bytes,f.memory_some_avg10,f.io_some_avg10);
+                println!(
+                    "#{} boot={} monotonic_ms={} age_ms={} stale={} onset={} {} {:?} dropped={} available_bytes={:?} memory_psi_some={:?} io_psi_some={:?}",
+                    r.sequence,
+                    f.boot_id.as_deref().unwrap_or("unknown"),
+                    f.monotonic_ms,
+                    f.sample_age_ms,
+                    f.stale,
+                    r.onset,
+                    r.action,
+                    r.outcome,
+                    r.dropped,
+                    f.available_bytes,
+                    f.memory_some_avg10,
+                    f.io_some_avg10
+                );
                 for g in f.workloads.unwrap_or_default() {
                     println!(
                         "  {} memory_bytes={:?} read_bytes={:?} write_bytes={:?}",

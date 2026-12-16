@@ -337,11 +337,7 @@ pub fn assemble(parts: &SnapshotParts) -> Result<SnapshotDocument, String> {
 
 /// Exit status for a schema-valid snapshot. Budget codes 2 and 3 are not reused.
 pub fn snapshot_exit_code(doc: &SnapshotDocument) -> u8 {
-    if validate_snapshot(doc).is_ok() {
-        0
-    } else {
-        1
-    }
+    if validate_snapshot(doc).is_ok() { 0 } else { 1 }
 }
 
 pub fn validate_snapshot_value(value: &Value) -> Result<(), String> {
@@ -661,9 +657,11 @@ mod tests {
 
         let mut unknown_version = example.clone();
         unknown_version["schema_version"] = json!(99);
-        assert!(validate_snapshot_value(&unknown_version)
-            .unwrap_err()
-            .contains("schema_version"));
+        assert!(
+            validate_snapshot_value(&unknown_version)
+                .unwrap_err()
+                .contains("schema_version")
+        );
 
         let mut fractional = example.clone();
         fractional["sample_age_ms"] = json!(1.5);
@@ -676,36 +674,46 @@ mod tests {
         let mut missing_as_zero = example.clone();
         missing_as_zero["freshness"] = json!("unknown");
         missing_as_zero["sample_age_ms"] = json!(0);
-        assert!(validate_snapshot_value(&missing_as_zero)
-            .unwrap_err()
-            .contains("age 0"));
+        assert!(
+            validate_snapshot_value(&missing_as_zero)
+                .unwrap_err()
+                .contains("age 0")
+        );
 
         let mut retained_fixture = example.clone();
         retained_fixture["journal"]["retained"] = json!(1000);
         retained_fixture["journal"]["truncated"] = json!(true);
         retained_fixture["journal"]["omitted"] = json!(744);
-        assert!(validate_snapshot_value(&retained_fixture)
-            .unwrap_err()
-            .contains("retained"));
+        assert!(
+            validate_snapshot_value(&retained_fixture)
+                .unwrap_err()
+                .contains("retained")
+        );
 
         let mut with_path = example.clone();
         with_path["capabilities"]["platform"] = json!("/var/lib/resource-cop");
-        assert!(validate_snapshot_value(&with_path)
-            .unwrap_err()
-            .contains("path"));
+        assert!(
+            validate_snapshot_value(&with_path)
+                .unwrap_err()
+                .contains("path")
+        );
 
         let mut with_pid = example.clone();
         with_pid["pid"] = json!(4242);
-        assert!(validate_snapshot_value(&with_pid)
-            .unwrap_err()
-            .to_lowercase()
-            .contains("pid"));
+        assert!(
+            validate_snapshot_value(&with_pid)
+                .unwrap_err()
+                .to_lowercase()
+                .contains("pid")
+        );
 
         let mut with_lease = example.clone();
         with_lease["admission"]["reasons"] = json!(["ls_00ab_4242"]);
-        assert!(validate_snapshot_value(&with_lease)
-            .unwrap_err()
-            .contains("lease"));
+        assert!(
+            validate_snapshot_value(&with_lease)
+                .unwrap_err()
+                .contains("lease")
+        );
 
         let mut normal = offline_value();
         normal["pressure"] = json!("normal");

@@ -8,20 +8,20 @@ use rcop_ipc::{
     LeaseAcquireStatus, LeaseActionResult, LeaseReleaseRequest, RpcMethod,
 };
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-use rcop_linux::audit::{run_audit, AuditRoots};
-#[cfg(unix)]
-use rcop_linux::disk::{scan_disk, DiskScanOptions};
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 use rcop_linux::LinuxBackend;
-#[cfg(target_os = "macos")]
-use rcop_macos::audit::{run_macos_container_audit, MacOsAuditRoots};
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+use rcop_linux::audit::{AuditRoots, run_audit};
+#[cfg(unix)]
+use rcop_linux::disk::{DiskScanOptions, scan_disk};
 #[cfg(target_os = "macos")]
 use rcop_macos::MacOsBackend;
-#[cfg(target_os = "windows")]
-use rcop_windows::audit::{run_windows_container_audit, WindowsAuditRoots};
+#[cfg(target_os = "macos")]
+use rcop_macos::audit::{MacOsAuditRoots, run_macos_container_audit};
 #[cfg(target_os = "windows")]
 use rcop_windows::WindowsBackend;
-use serde_json::{json, Value};
+#[cfg(target_os = "windows")]
+use rcop_windows::audit::{WindowsAuditRoots, run_windows_container_audit};
+use serde_json::{Value, json};
 
 use crate::{parse_byte_size, parse_duration_secs, resolve_socket, send_rpc_with_params};
 
@@ -254,7 +254,7 @@ fn call_tool(
                     return Err((
                         JSONRPC_INVALID_PARAMS,
                         format!("invalid budget kind '{other}'"),
-                    ))
+                    ));
                 }
             };
 
@@ -301,7 +301,7 @@ fn call_tool(
                     return Err((
                         JSONRPC_INVALID_PARAMS,
                         "ttl must be a duration string or positive integer".to_string(),
-                    ))
+                    ));
                 }
             };
             let owner = args

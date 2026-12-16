@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use rcop_core::{
-    build_unified_diff, AppliedFix, AuditFinding, AuditRemediation, AuditReport, AuditSeverity,
-    CoreError, HostHardware,
+    AppliedFix, AuditFinding, AuditRemediation, AuditReport, AuditSeverity, CoreError,
+    HostHardware, build_unified_diff,
 };
 
 /// Filesystem roots for macOS container VM configuration audits.
@@ -461,18 +461,22 @@ mod tests {
         let report = run_macos_container_audit(&roots, &hw, true, true).expect("dry-run audit");
         assert_eq!(report.warn_count, 3);
         assert!(report.applied_fixes.is_empty(), "dry-run must not mutate");
-        assert!(report.findings[0]
-            .remediation
-            .as_ref()
-            .unwrap()
-            .diff
-            .contains("8192"));
-        assert!(report.findings[2]
-            .remediation
-            .as_ref()
-            .unwrap()
-            .diff
-            .contains("memory: 8"));
+        assert!(
+            report.findings[0]
+                .remediation
+                .as_ref()
+                .unwrap()
+                .diff
+                .contains("8192")
+        );
+        assert!(
+            report.findings[2]
+                .remediation
+                .as_ref()
+                .unwrap()
+                .diff
+                .contains("memory: 8")
+        );
 
         let applied = run_macos_container_audit(&roots, &hw, true, false).expect("apply audit");
         assert_eq!(applied.applied_fixes.len(), 3);

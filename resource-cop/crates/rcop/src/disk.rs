@@ -3,7 +3,7 @@ use std::process::ExitCode;
 
 use rcop_core::{AllowlistRoot, CacheCategory, DeletionOutcome, SafetyGateError};
 #[cfg(unix)]
-use rcop_linux::disk::{allowlist_roots_from_options, scan_disk, DiskScanOptions};
+use rcop_linux::disk::{DiskScanOptions, allowlist_roots_from_options, scan_disk};
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 use rcop_linux::hygiene::{default_allowlist_roots, safe_delete_path};
 #[cfg(target_os = "macos")]

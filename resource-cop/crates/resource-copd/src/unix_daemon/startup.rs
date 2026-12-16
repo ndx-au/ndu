@@ -4,7 +4,7 @@ use rcop_core::{GovernorLevel, TelemetrySnapshot};
 use rcop_ipc::{
     IpcErrorCode, IpcRequest, IpcResponse, LeaseAcquireRequest, LeaseSummary, StartupRequest,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 const WINDOW: Duration = Duration::from_secs(120);

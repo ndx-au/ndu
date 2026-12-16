@@ -2,8 +2,8 @@
 //! Integration tests for `rcop-macos` (cross-platform fixtures + live macOS `#[cfg(target_os = "macos")]` checks).
 
 use rcop_core::{PlatformBackend, ProcessCandidate};
-use rcop_macos::restraint::{freeze_process_group, thaw_process_group, MacOsProtectedAllowlist};
 use rcop_macos::MacOsBackend;
+use rcop_macos::restraint::{MacOsProtectedAllowlist, freeze_process_group, thaw_process_group};
 
 #[test]
 fn gate_3a_and_capability_matrix_integration() {
@@ -43,7 +43,7 @@ fn live_macos_taskpolicy_sigstop_sigcont_and_dispatch_pressure() {
     use std::process::{Command, Stdio};
 
     use rcop_macos::restraint::apply_taskpolicy_background;
-    use rcop_macos::telemetry::live::{collect_macos_telemetry, DispatchMemoryPressureMonitor};
+    use rcop_macos::telemetry::live::{DispatchMemoryPressureMonitor, collect_macos_telemetry};
 
     let monitor = DispatchMemoryPressureMonitor::new()
         .expect("DISPATCH_SOURCE_TYPE_MEMORYPRESSURE should initialize");

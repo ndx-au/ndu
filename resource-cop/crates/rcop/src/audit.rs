@@ -3,17 +3,17 @@ use std::process::ExitCode;
 
 use rcop_core::{AuditSeverity, PlatformBackend};
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-use rcop_linux::audit::{run_audit, AuditRoots};
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 use rcop_linux::LinuxBackend;
-#[cfg(target_os = "macos")]
-use rcop_macos::audit::{run_macos_container_audit, MacOsAuditRoots};
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+use rcop_linux::audit::{AuditRoots, run_audit};
 #[cfg(target_os = "macos")]
 use rcop_macos::MacOsBackend;
-#[cfg(target_os = "windows")]
-use rcop_windows::audit::{run_windows_container_audit, WindowsAuditRoots};
+#[cfg(target_os = "macos")]
+use rcop_macos::audit::{MacOsAuditRoots, run_macos_container_audit};
 #[cfg(target_os = "windows")]
 use rcop_windows::WindowsBackend;
+#[cfg(target_os = "windows")]
+use rcop_windows::audit::{WindowsAuditRoots, run_windows_container_audit};
 
 pub struct AuditArgs {
     pub fix: bool,

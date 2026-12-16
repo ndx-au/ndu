@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use rcop_core::ProfileName;
 use rcop_ipc::{
-    read_frame_line, write_frame, IpcRequest, IpcResponse, RpcMethod, SetProfileRequest,
-    SetProfileResult, StatusResult,
+    IpcRequest, IpcResponse, RpcMethod, SetProfileRequest, SetProfileResult, StatusResult,
+    read_frame_line, write_frame,
 };
 
 struct ChildGuard(Child);

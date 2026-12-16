@@ -1,9 +1,9 @@
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Read};
 use std::os::fd::AsRawFd;
 use std::process::{Command, Stdio};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -215,17 +215,19 @@ impl Observer {
         let (sender, stop) = mpsc::channel();
         let Ok(worker) = thread::Builder::new()
             .name("service-observer".into())
-            .spawn(move || loop {
-                let started = Instant::now();
-                let input = query(&units, user).unwrap_or_default();
-                if let Ok(mut state) = target.lock() {
-                    state.record(&units, user, Instant::now(), super::unix_now_ms(), &input);
-                }
-                if !matches!(
-                    stop.recv_timeout(INTERVAL.saturating_sub(started.elapsed())),
-                    Err(mpsc::RecvTimeoutError::Timeout)
-                ) {
-                    break;
+            .spawn(move || {
+                loop {
+                    let started = Instant::now();
+                    let input = query(&units, user).unwrap_or_default();
+                    if let Ok(mut state) = target.lock() {
+                        state.record(&units, user, Instant::now(), super::unix_now_ms(), &input);
+                    }
+                    if !matches!(
+                        stop.recv_timeout(INTERVAL.saturating_sub(started.elapsed())),
+                        Err(mpsc::RecvTimeoutError::Timeout)
+                    ) {
+                        break;
+                    }
                 }
             })
         else {
@@ -280,7 +282,9 @@ mod tests {
     const UNIT: &str = "simulated.service";
 
     fn sample(restarts: u64, invocation: u64, cpu_ns: u64) -> String {
-        format!("Id={UNIT}\nLoadState=loaded\nNRestarts={restarts}\nInvocationID={invocation:032x}\nCPUUsageNSec={cpu_ns}\n")
+        format!(
+            "Id={UNIT}\nLoadState=loaded\nNRestarts={restarts}\nInvocationID={invocation:032x}\nCPUUsageNSec={cpu_ns}\n"
+        )
     }
 
     #[test]
@@ -293,9 +297,11 @@ mod tests {
         let start_times: Vec<u64> = (0..=60).step_by(6).collect();
         let mut total = 0;
         for (index, tick) in [2, 17, 32].into_iter().enumerate() {
-            assert!(!start_times
-                .iter()
-                .any(|&start| (start..start + 1).contains(&tick)));
+            assert!(
+                !start_times
+                    .iter()
+                    .any(|&start| (start..start + 1).contains(&tick))
+            );
             let observed_starts = start_times.iter().filter(|&&start| start <= tick).count() as u64;
             let expected = start_times
                 .iter()

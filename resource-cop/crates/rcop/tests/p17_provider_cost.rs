@@ -5,18 +5,18 @@ use std::io::{BufRead, BufReader, ErrorKind, Read};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use rcop_ipc::mesh::{
-    validate_mesh_summary_bytes, CachedMeshSample, MeshSummaryEnvelope, MonotonicClock,
-    MESH_MAX_FRAME_BYTES,
+    CachedMeshSample, MESH_MAX_FRAME_BYTES, MeshSummaryEnvelope, MonotonicClock,
+    validate_mesh_summary_bytes,
 };
 use rcop_ipc::snapshot::{
-    offline_snapshot, Availability, Freshness, GovernorLabel, PressureLabel, SnapshotCapacity,
-    SnapshotDocument, SnapshotPressure,
+    Availability, Freshness, GovernorLabel, PressureLabel, SnapshotCapacity, SnapshotDocument,
+    SnapshotPressure, offline_snapshot,
 };
 use rcop_ipc::{CostTelemetry, DaemonCostTelemetry, ExporterCostTelemetry, StatusResult};
 use tempfile::tempdir;

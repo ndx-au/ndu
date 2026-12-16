@@ -3,7 +3,7 @@ use rcop_core::ProfileName;
 
 use crate::ipc_client::set_profile;
 use crate::model::UiState;
-use crate::prefs::{save_preferences, DEFAULT_UI_SCALE, MAX_UI_SCALE, MIN_UI_SCALE};
+use crate::prefs::{DEFAULT_UI_SCALE, MAX_UI_SCALE, MIN_UI_SCALE, save_preferences};
 
 pub fn render(ui: &mut egui::Ui, state: &mut UiState) {
     ui.heading("Preferences");

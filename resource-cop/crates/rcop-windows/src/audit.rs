@@ -4,8 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use rcop_core::{
-    build_unified_diff, AppliedFix, AuditFinding, AuditRemediation, AuditReport, AuditSeverity,
-    CoreError, HostHardware,
+    AppliedFix, AuditFinding, AuditRemediation, AuditReport, AuditSeverity, CoreError,
+    HostHardware, build_unified_diff,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

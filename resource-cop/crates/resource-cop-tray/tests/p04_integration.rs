@@ -10,10 +10,10 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use rcop_core::{launch_tmog_with_path_env, TmogLaunchOutcome};
+use rcop_core::{TmogLaunchOutcome, launch_tmog_with_path_env};
 use rcop_ipc::{
-    read_frame_line, write_frame, IpcRequest, IpcResponse, LeaseAcquireRequest, LeaseAcquireResult,
-    LeaseListResult, PingResult, RpcMethod,
+    IpcRequest, IpcResponse, LeaseAcquireRequest, LeaseAcquireResult, LeaseListResult, PingResult,
+    RpcMethod, read_frame_line, write_frame,
 };
 
 struct ChildGuard(Child);

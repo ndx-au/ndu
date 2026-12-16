@@ -143,13 +143,14 @@ fn concurrent_alias_reservations_release_expire_and_reap() {
     assert_eq!(preview["storage"]["reserved_bytes"], estimate);
     assert_eq!(preview["decision"], "deny");
     let id = replies[1]["lease"]["id"].as_str().unwrap();
-    assert!(f
-        .cli()
-        .args(["lease", "release", "--id", id])
-        .output()
-        .unwrap()
-        .status
-        .success());
+    assert!(
+        f.cli()
+            .args(["lease", "release", "--id", id])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
     let wait_free = || {
         let deadline = Instant::now() + Duration::from_secs(4);
         while f.budget(&a, "1")["storage"]["reserved_bytes"] != 0 {
@@ -158,11 +159,13 @@ fn concurrent_alias_reservations_release_expire_and_reap() {
         }
     };
     wait_free();
-    assert!(acquire(&b, "build", pid, "1s")
-        .output()
-        .unwrap()
-        .status
-        .success());
+    assert!(
+        acquire(&b, "build", pid, "1s")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
     assert_eq!(f.budget(&a, "1")["storage"]["reserved_bytes"], estimate);
     wait_free();
     let mut owner = Command::new("sleep").arg("5").spawn().unwrap();
@@ -172,11 +175,13 @@ fn concurrent_alias_reservations_release_expire_and_reap() {
     owner.kill().unwrap();
     owner.wait().unwrap();
     wait_free();
-    assert!(acquire(&b, "build", pid, "1s")
-        .output()
-        .unwrap()
-        .status
-        .success());
+    assert!(
+        acquire(&b, "build", pid, "1s")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
 }
 
 #[test]
@@ -347,18 +352,19 @@ fn destination_changed_while_waiting_cannot_launch() {
     }
     symlink(&replacement, f.path("next")).unwrap();
     fs::rename(f.path("next"), &alias).unwrap();
-    assert!(f
-        .cli()
-        .args([
-            "lease",
-            "release",
-            "--id",
-            lease["lease"]["id"].as_str().unwrap()
-        ])
-        .output()
-        .unwrap()
-        .status
-        .success());
+    assert!(
+        f.cli()
+            .args([
+                "lease",
+                "release",
+                "--id",
+                lease["lease"]["id"].as_str().unwrap()
+            ])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
     let out = child.wait_with_output().unwrap();
     assert!(!out.status.success(), "{out:?}");
     assert!(

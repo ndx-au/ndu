@@ -15,12 +15,12 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use rcop_ipc::ExporterCostTelemetry;
 use rcop_ipc::mesh::{
-    encode_mesh_summary, CachedMeshSample, MeshSummaryEnvelope, MonotonicClock, SubsystemPressures,
-    SystemClock,
+    CachedMeshSample, MeshSummaryEnvelope, MonotonicClock, SubsystemPressures, SystemClock,
+    encode_mesh_summary,
 };
 use rcop_ipc::snapshot::SnapshotDocument;
-use rcop_ipc::ExporterCostTelemetry;
 
 const WRITE_TIMEOUT: Duration = Duration::from_millis(200);
 const READ_DRAIN_TIMEOUT: Duration = Duration::from_millis(10);
@@ -476,21 +476,32 @@ fn generate_opaque_uuid(salt: u64) -> String {
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     format!(
         "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-        bytes[0], bytes[1], bytes[2], bytes[3],
-        bytes[4], bytes[5],
-        bytes[6], bytes[7],
-        bytes[8], bytes[9],
-        bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+        bytes[0],
+        bytes[1],
+        bytes[2],
+        bytes[3],
+        bytes[4],
+        bytes[5],
+        bytes[6],
+        bytes[7],
+        bytes[8],
+        bytes[9],
+        bytes[10],
+        bytes[11],
+        bytes[12],
+        bytes[13],
+        bytes[14],
+        bytes[15]
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rcop_ipc::mesh::{validate_mesh_summary_bytes, MESH_MAX_FRAME_BYTES};
+    use rcop_ipc::mesh::{MESH_MAX_FRAME_BYTES, validate_mesh_summary_bytes};
     use rcop_ipc::snapshot::{
-        offline_snapshot, Availability, Freshness, GovernorLabel, PressureLabel, SnapshotCapacity,
-        SnapshotPressure,
+        Availability, Freshness, GovernorLabel, PressureLabel, SnapshotCapacity, SnapshotPressure,
+        offline_snapshot,
     };
     use std::io::{BufRead, BufReader};
     use std::os::unix::net::UnixListener;

@@ -83,10 +83,12 @@ fn gate_4a_and_4b_cli_disk_scan_and_clean_safety_controls() {
         .iter()
         .find(|i| i["path"] == open_file.to_string_lossy().as_ref())
         .expect("open_file in scan");
-    assert!(open_item["lock_status"]
-        .as_str()
-        .unwrap()
-        .contains(&child.id().to_string()));
+    assert!(
+        open_item["lock_status"]
+            .as_str()
+            .unwrap()
+            .contains(&child.id().to_string())
+    );
     assert_eq!(open_item["eligible_for_clean"], false);
 
     // Default clean without --yes is dry-run (0 bytes deleted).
@@ -124,10 +126,12 @@ fn gate_4a_and_4b_cli_disk_scan_and_clean_safety_controls() {
     let json_4a: Value = serde_json::from_slice(&gate_4a.stdout).unwrap();
     assert_eq!(json_4a["deleted_bytes"], 0);
     assert_eq!(json_4a["blocked_count"], 1);
-    assert!(json_4a["blocked"][0]["reason"]
-        .as_str()
-        .unwrap()
-        .contains(&child.id().to_string()));
+    assert!(
+        json_4a["blocked"][0]["reason"]
+            .as_str()
+            .unwrap()
+            .contains(&child.id().to_string())
+    );
     assert!(open_file.exists());
 
     // Gate 4b: clean --yes on escaping symlink and .git path must fail closed with 0 bytes removed.

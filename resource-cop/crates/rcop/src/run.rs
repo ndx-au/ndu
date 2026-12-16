@@ -12,8 +12,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use clap::ValueEnum;
 use rcop_core::HostHardware;
 use rcop_ipc::{
-    LeaseAcquireRequest, LeaseAcquireResult, LeaseAcquireStatus, LeaseActionResult,
-    LeaseReleaseRequest, RpcMethod, StatusResult, IPC_SCHEMA_VERSION,
+    IPC_SCHEMA_VERSION, LeaseAcquireRequest, LeaseAcquireResult, LeaseAcquireStatus,
+    LeaseActionResult, LeaseReleaseRequest, RpcMethod, StatusResult,
 };
 use serde::Serialize;
 
@@ -176,7 +176,7 @@ pub fn execute_run(args: RunArgs) -> ExitCode {
                 "run --profile <PROFILE> [--ram SIZE] [--cpu PCT] -- <CMD>...",
                 "run --profile custom --ram 2G -- cargo test",
                 args.report_json,
-            )
+            );
         }
     };
     let cpu_override = match args.cpu.as_deref().map(parse_cpu_percent).transpose() {
@@ -187,7 +187,7 @@ pub fn execute_run(args: RunArgs) -> ExitCode {
                 "run --profile <PROFILE> [--ram SIZE] [--cpu PCT] -- <CMD>...",
                 "run --profile custom --cpu 200% -- cargo test",
                 args.report_json,
-            )
+            );
         }
     };
 
@@ -233,7 +233,7 @@ pub fn execute_run(args: RunArgs) -> ExitCode {
         };
         match send_rpc_with_params::<_, rcop_ipc::BudgetResult>(sock, RpcMethod::Budget, &req) {
             Ok(res) if res.storage.is_none() => {
-                return print_cli_error("daemon lacks destination admission", args.report_json)
+                return print_cli_error("daemon lacks destination admission", args.report_json);
             }
             Ok(res)
                 if res.decision == rcop_ipc::BudgetDecision::Deny
@@ -243,7 +243,7 @@ pub fn execute_run(args: RunArgs) -> ExitCode {
                                 && res.reasons.as_slice() == std::slice::from_ref(&io.reason)
                         })) =>
             {
-                return print_cli_error(&res.reasons.join(", "), args.report_json)
+                return print_cli_error(&res.reasons.join(", "), args.report_json);
             }
             Err(err) => return print_offline_error(&err, args.report_json),
             _ => {}
@@ -348,7 +348,7 @@ pub fn execute_run(args: RunArgs) -> ExitCode {
         let scratch = match checked.prepare() {
             Ok(s) => s,
             Err(err) => {
-                return print_cli_error(&format!("scratch setup failed: {err}"), args.report_json)
+                return print_cli_error(&format!("scratch setup failed: {err}"), args.report_json);
             }
         };
         let mut env = injected_env;

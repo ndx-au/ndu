@@ -26,7 +26,7 @@ pub fn execute_skill_install(target: Option<String>, dir: Option<PathBuf>, json:
                 "skill install [--target TARGET] [--dir PATH] [--json]",
                 "skill install --target agents --json",
                 json,
-            )
+            );
         }
     };
 

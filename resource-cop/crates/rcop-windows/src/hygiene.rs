@@ -5,8 +5,8 @@ use std::fs;
 use std::path::Path;
 
 use rcop_core::{
-    validate_allowlisted_candidate, AllowlistRoot, CacheCategory, DeletionOutcome, OpenFdHolder,
-    SafetyGateError,
+    AllowlistRoot, CacheCategory, DeletionOutcome, OpenFdHolder, SafetyGateError,
+    validate_allowlisted_candidate,
 };
 
 /// Returns the default Windows allowlisted regenerable-cache and temp roots.
@@ -75,12 +75,12 @@ pub fn entry_size_bytes(path: &Path) -> u64 {
 pub fn probe_windows_file_handles(path: &Path) -> Result<Vec<OpenFdHolder>, SafetyGateError> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::{
-        CloseHandle, GetLastError, ERROR_ACCESS_DENIED, ERROR_LOCK_VIOLATION,
-        ERROR_SHARING_VIOLATION, INVALID_HANDLE_VALUE,
+        CloseHandle, ERROR_ACCESS_DENIED, ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION,
+        GetLastError, INVALID_HANDLE_VALUE,
     };
     use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, GetFileAttributesW, FILE_ATTRIBUTE_REPARSE_POINT, FILE_GENERIC_READ,
-        FILE_GENERIC_WRITE, INVALID_FILE_ATTRIBUTES, OPEN_EXISTING,
+        CreateFileW, FILE_ATTRIBUTE_REPARSE_POINT, FILE_GENERIC_READ, FILE_GENERIC_WRITE,
+        GetFileAttributesW, INVALID_FILE_ATTRIBUTES, OPEN_EXISTING,
     };
 
     fn to_wide(p: &Path) -> Vec<u16> {

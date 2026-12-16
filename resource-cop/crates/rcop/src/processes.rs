@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::ValueEnum;
-use rcop_core::{aggregate_processes, ProcessGroupBy, ProtectedAllowlist, DEFAULT_MAX_MCP_DUPES};
+use rcop_core::{DEFAULT_MAX_MCP_DUPES, ProcessGroupBy, ProtectedAllowlist, aggregate_processes};
 #[cfg(unix)]
 use rcop_linux::cgroup::{EnforcementError, TerminationOutcome};
 #[cfg(unix)]

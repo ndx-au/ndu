@@ -8,25 +8,26 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use clap::Parser;
 use rcop_core::{
-    aggregate_processes, Config, GovernorLevel, GovernorStateMachine, GovernorThresholds,
+    Config, DEFAULT_MAX_MCP_DUPES, GovernorLevel, GovernorStateMachine, GovernorThresholds,
     HardeningStatus, HostHardware, MlockStatus, OomScoreStatus, PlatformBackend, ProcessGroupBy,
-    ProfileName, ProtectedAllowlist, TelemetrySnapshot, DEFAULT_MAX_MCP_DUPES,
+    ProfileName, ProtectedAllowlist, TelemetrySnapshot, aggregate_processes,
 };
-use rcop_ipc::snapshot::{assemble, SnapshotParts, SnapshotQuery};
+use rcop_ipc::snapshot::{SnapshotParts, SnapshotQuery, assemble};
 use rcop_ipc::{
-    decode_and_validate_request, read_frame_line, write_frame, BudgetDecision, BudgetResult,
-    DaemonMode, FreezeThawRequest, FreezeThawResult, IncidentsResult, IpcErrorCode, IpcResponse,
-    LeaseAcquireRequest, LeaseAcquireResult, LeaseAcquireStatus, LeaseActionResult,
-    LeaseListResult, LeaseReleaseRequest, LeaseRenewRequest, LeaseSummary, MemoryGroupSummary,
-    PingResult, RpcMethod, SetProfileRequest, SetProfileResult, StatusResult, IPC_SCHEMA_VERSION,
+    BudgetDecision, BudgetResult, DaemonMode, FreezeThawRequest, FreezeThawResult,
+    IPC_SCHEMA_VERSION, IncidentsResult, IpcErrorCode, IpcResponse, LeaseAcquireRequest,
+    LeaseAcquireResult, LeaseAcquireStatus, LeaseActionResult, LeaseListResult,
+    LeaseReleaseRequest, LeaseRenewRequest, LeaseSummary, MemoryGroupSummary, PingResult,
+    RpcMethod, SetProfileRequest, SetProfileResult, StatusResult, decode_and_validate_request,
+    read_frame_line, write_frame,
 };
+use rcop_windows::WindowsBackend;
 use rcop_windows::restraint::WindowsProtectedAllowlist;
 use rcop_windows::service::{
-    resolve_windows_pipe_name, ServiceLifecycleState, WindowsServiceStateMachine,
-    WINDOWS_NAMED_PIPE_PATH,
+    ServiceLifecycleState, WINDOWS_NAMED_PIPE_PATH, WindowsServiceStateMachine,
+    resolve_windows_pipe_name,
 };
-use rcop_windows::telemetry::{live as win_telemetry, WindowsPressureMonitor};
-use rcop_windows::WindowsBackend;
+use rcop_windows::telemetry::{WindowsPressureMonitor, live as win_telemetry};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -526,13 +527,15 @@ impl WindowsDaemonState {
                         .map(|_| self.latest_telemetry.memory.available_bytes),
                     available_disk_bytes: None,
                     decision,
-                    reasons: vec![match level {
-                        GovernorLevel::L0Healthy => "io_clear",
-                        GovernorLevel::L1Advisory => "governor_l1_advisory",
-                        GovernorLevel::L2Containment => "governor_l2_containment",
-                        GovernorLevel::L3SurgicalEmergency => "governor_l3_surgical_emergency",
-                    }
-                    .to_string()],
+                    reasons: vec![
+                        match level {
+                            GovernorLevel::L0Healthy => "io_clear",
+                            GovernorLevel::L1Advisory => "governor_l1_advisory",
+                            GovernorLevel::L2Containment => "governor_l2_containment",
+                            GovernorLevel::L3SurgicalEmergency => "governor_l3_surgical_emergency",
+                        }
+                        .to_string(),
+                    ],
                     retry_ms: 0,
                     journal: None,
                 };

@@ -1,7 +1,7 @@
 use std::process::{Command, Stdio};
 
 use eframe::egui::{self, Color32, RichText};
-use rcop_core::{build_pkexec_args, AuditSeverity, PolkitAction};
+use rcop_core::{AuditSeverity, PolkitAction, build_pkexec_args};
 #[cfg(unix)]
 use rcop_linux::oomd::read_recent_oomd_events;
 

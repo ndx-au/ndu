@@ -29,11 +29,13 @@ fn gate_3_and_4b_install_and_uninstall_system_with_dry_run_control() {
     let dry_json: Value = serde_json::from_slice(&dry_out.stdout).unwrap();
     assert_eq!(dry_json["dry_run"], true);
     assert_eq!(dry_json["actions"].as_array().unwrap().len(), 7);
-    assert!(dry_json["actions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|a| a["applied"] == false));
+    assert!(
+        dry_json["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| a["applied"] == false)
+    );
     assert_eq!(fs::read_dir(root).unwrap().count(), 0);
 
     // Gate 4b against default `/` root: --dry-run succeeds and mutates zero files under /etc/.

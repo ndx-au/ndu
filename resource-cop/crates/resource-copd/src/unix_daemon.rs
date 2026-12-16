@@ -14,32 +14,32 @@ use clap::Parser;
 use rcop_core::{
     BlackBoxFrame, BlackBoxRingBuffer, Config, GovernorAction, GovernorLevel, GovernorStateMachine,
     GovernorThresholds, HardeningStatus, HostHardware, IncidentSnapshot, PlatformBackend,
-    ProcessCandidate, ProtectedAllowlist, TelemetrySnapshot, TmpfsTelemetry, TopMemoryGroup,
-    SYSTEM_POLICY_PATH,
+    ProcessCandidate, ProtectedAllowlist, SYSTEM_POLICY_PATH, TelemetrySnapshot, TmpfsTelemetry,
+    TopMemoryGroup,
 };
-use rcop_ipc::snapshot::{assemble, SnapshotDocument, SnapshotParts, SnapshotQuery};
+use rcop_ipc::snapshot::{SnapshotDocument, SnapshotParts, SnapshotQuery, assemble};
 use rcop_ipc::{
-    decode_and_validate_request, read_frame_line, resolve_user_socket_path, write_frame,
     BudgetDecision, BudgetKind, BudgetRequest, BudgetResult, CostTelemetry, DaemonCostTelemetry,
-    DaemonMode, FreezeThawRequest, FreezeThawResult, IncidentSummary, IncidentsRequest,
-    IncidentsResult, IpcErrorCode, IpcResponse, LeaseAcquireRequest, LeaseListResult,
-    LeaseReleaseRequest, LeaseRenewRequest, LeaseSummary, MemoryGroupSummary, PingResult,
-    RpcMethod, SetProfileRequest, SetProfileResult, StatusResult, IPC_SCHEMA_VERSION,
+    DaemonMode, FreezeThawRequest, FreezeThawResult, IPC_SCHEMA_VERSION, IncidentSummary,
+    IncidentsRequest, IncidentsResult, IpcErrorCode, IpcResponse, LeaseAcquireRequest,
+    LeaseListResult, LeaseReleaseRequest, LeaseRenewRequest, LeaseSummary, MemoryGroupSummary,
+    PingResult, RpcMethod, SetProfileRequest, SetProfileResult, StatusResult,
+    decode_and_validate_request, read_frame_line, resolve_user_socket_path, write_frame,
 };
+#[cfg(not(target_os = "macos"))]
+use rcop_linux::LinuxBackend;
 use rcop_linux::cgroup::{
     freeze_cgroup, restore_memory_high, set_memory_high, surgical_terminate_pid, thaw_cgroup,
 };
-use rcop_linux::hardening::{apply_mlockall, apply_oom_score_adj, ProcScanPool};
+use rcop_linux::hardening::{ProcScanPool, apply_mlockall, apply_oom_score_adj};
 use rcop_linux::ipc::{
     authorize_peer, bind_secure_unix_listener, current_uid, extract_peer_credentials,
 };
 #[cfg(target_os = "linux")]
-use rcop_linux::psi::{PsiMonitor, DEFAULT_IO_PSI_TRIGGER, DEFAULT_MEMORY_PSI_TRIGGER};
+use rcop_linux::psi::{DEFAULT_IO_PSI_TRIGGER, DEFAULT_MEMORY_PSI_TRIGGER, PsiMonitor};
 #[cfg(target_os = "linux")]
 use rcop_linux::telemetry::collect_telemetry_from_proc_root;
-use rcop_linux::telemetry::{read_tmpfs_statvfs, SwapRateTracker};
-#[cfg(not(target_os = "macos"))]
-use rcop_linux::LinuxBackend;
+use rcop_linux::telemetry::{SwapRateTracker, read_tmpfs_statvfs};
 #[cfg(target_os = "macos")]
 use rcop_macos::MacOsBackend;
 

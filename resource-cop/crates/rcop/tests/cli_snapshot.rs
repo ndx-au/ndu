@@ -9,13 +9,13 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rcop_ipc::snapshot::{
-    check_freshness, validate_snapshot, validate_snapshot_value, Availability, Freshness,
-    SnapshotDocument,
+    Availability, Freshness, SnapshotDocument, check_freshness, validate_snapshot,
+    validate_snapshot_value,
 };
 #[cfg(target_os = "linux")]
-use rcop_ipc::snapshot::{journal_coverage, JournalParts};
-use rcop_ipc::{read_frame_line, write_frame, IpcErrorCode, IpcResponse};
-use serde_json::{json, Value};
+use rcop_ipc::snapshot::{JournalParts, journal_coverage};
+use rcop_ipc::{IpcErrorCode, IpcResponse, read_frame_line, write_frame};
+use serde_json::{Value, json};
 
 struct DaemonGuard {
     child: Child,
@@ -311,7 +311,7 @@ fn snapshot_freshness_boundaries_unknown_and_offline() {
 fn snapshot_journal_256_cap_vs_1000_event_fixture() {
     use rcop_core::TelemetrySnapshot;
     use rcop_linux::evidence::{Collector, Observation};
-    use rcop_linux::history::{coverage, Journal, Outcome, Record, SLOT, SLOTS};
+    use rcop_linux::history::{Journal, Outcome, Record, SLOT, SLOTS, coverage};
 
     let tmp = tempfile::tempdir().unwrap();
     let incidents_dir = tmp.path().join("incidents");

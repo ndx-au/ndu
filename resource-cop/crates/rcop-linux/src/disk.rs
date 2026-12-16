@@ -6,8 +6,8 @@ use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rcop_core::{
-    contains_forbidden_component, AllowlistRoot, CacheCategory, OpenFdHolder,
-    DEV_ARTIFACT_DIR_NAMES,
+    AllowlistRoot, CacheCategory, DEV_ARTIFACT_DIR_NAMES, OpenFdHolder,
+    contains_forbidden_component,
 };
 use serde::{Deserialize, Serialize};
 
@@ -399,10 +399,12 @@ mod tests {
         assert_eq!(report.schema_version, 1);
         assert_eq!(report.items.len(), 2);
         assert_eq!(report.total_reclaimable_bytes, 4096 + 8192);
-        assert!(report
-            .items
-            .iter()
-            .all(|i| !i.path.contains(".git") && i.lock_status == "Safe"));
+        assert!(
+            report
+                .items
+                .iter()
+                .all(|i| !i.path.contains(".git") && i.lock_status == "Safe")
+        );
     }
 
     #[test]

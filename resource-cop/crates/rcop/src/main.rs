@@ -21,17 +21,17 @@ use std::time::{Duration, Instant};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use rcop_ipc::mesh::{encode_mesh_summary, map_snapshot_to_mesh_summary};
 use rcop_ipc::snapshot::{
-    offline_snapshot, snapshot_exit_code, validate_snapshot, SnapshotDocument, SnapshotQuery,
+    SnapshotDocument, SnapshotQuery, offline_snapshot, snapshot_exit_code, validate_snapshot,
 };
 use rcop_ipc::{
-    read_frame_line, resolve_client_socket_path, write_frame, BudgetKind, BudgetRequest,
-    BudgetResult, FreezeThawRequest, FreezeThawResult, IncidentsRequest, IncidentsResult,
-    IpcRequest, IpcResponse, LeaseAcquireRequest, LeaseAcquireResult, LeaseAcquireStatus,
-    LeaseActionResult, LeaseListResult, LeaseReleaseRequest, LeaseRenewRequest, PingResult,
-    RpcMethod, StatusResult, IPC_SCHEMA_VERSION,
+    BudgetKind, BudgetRequest, BudgetResult, FreezeThawRequest, FreezeThawResult,
+    IPC_SCHEMA_VERSION, IncidentsRequest, IncidentsResult, IpcRequest, IpcResponse,
+    LeaseAcquireRequest, LeaseAcquireResult, LeaseAcquireStatus, LeaseActionResult,
+    LeaseListResult, LeaseReleaseRequest, LeaseRenewRequest, PingResult, RpcMethod, StatusResult,
+    read_frame_line, resolve_client_socket_path, write_frame,
 };
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 #[derive(Debug, Parser)]
 #[command(name = "rcop", version, about = "Workstation resource guard CLI")]
@@ -611,7 +611,7 @@ fn main() -> ExitCode {
                         "budget [--need-ram SIZE] [--need-disk SIZE] [--kind KIND] [--json]",
                         "budget --need-ram 2G --kind build --json",
                         json,
-                    )
+                    );
                 }
             };
             let need_disk_bytes = match need_disk.as_deref().map(parse_byte_size).transpose() {
@@ -622,7 +622,7 @@ fn main() -> ExitCode {
                         "budget [--need-ram SIZE] [--need-disk SIZE] [--kind KIND] [--json]",
                         "budget --need-disk 1G --kind build --json",
                         json,
-                    )
+                    );
                 }
             };
             let sock = match resolve_socket(cli.socket) {
@@ -652,8 +652,14 @@ fn main() -> ExitCode {
                         println!("{}", serde_json::to_string(&res).unwrap());
                     } else {
                         if let Some(p) = &res.storage {
-                            println!("destination={} filesystem={} reserved={} root_reserve={} remaining={}",
-                                p.request.destination.display(),p.request.filesystem,p.reserved_bytes,p.root_reserve_bytes,p.remaining_bytes);
+                            println!(
+                                "destination={} filesystem={} reserved={} root_reserve={} remaining={}",
+                                p.request.destination.display(),
+                                p.request.filesystem,
+                                p.reserved_bytes,
+                                p.root_reserve_bytes,
+                                p.remaining_bytes
+                            );
                         }
                         println!("decision: {:?} (level: {:?})", res.decision, res.level);
                         println!(
@@ -898,7 +904,7 @@ fn handle_lease_command(socket_override: Option<PathBuf>, action: LeaseCommands)
                         "lease acquire [--slot SLOT] [--ttl DUR] [--json]",
                         "lease acquire --slot build --ttl 15m --json",
                         json,
-                    )
+                    );
                 }
             };
             let wait_secs = match parse_duration_secs(&wait_timeout) {
@@ -909,7 +915,7 @@ fn handle_lease_command(socket_override: Option<PathBuf>, action: LeaseCommands)
                         "lease acquire [--slot SLOT] [--wait] [--wait-timeout DUR] [--json]",
                         "lease acquire --slot build --wait --wait-timeout 30s --json",
                         json,
-                    )
+                    );
                 }
             };
             let sock = match resolve_socket(socket_override) {
@@ -1024,7 +1030,7 @@ fn handle_lease_command(socket_override: Option<PathBuf>, action: LeaseCommands)
                         "lease renew --id ID [--ttl DUR] [--json]",
                         "lease renew --id lease-1 --ttl 15m --json",
                         json,
-                    )
+                    );
                 }
             };
             let sock = match resolve_socket(socket_override) {

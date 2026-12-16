@@ -314,11 +314,13 @@ mod tests {
         let mut collector = Collector::new(&proc);
         let snap = collect_telemetry_from_proc_root(&proc, None, None).unwrap();
         let first = collector.sample(&snap, 0, 0);
-        assert!(first
-            .workloads
-            .unwrap()
-            .iter()
-            .all(|g| g.read_bytes.is_none()));
+        assert!(
+            first
+                .workloads
+                .unwrap()
+                .iter()
+                .all(|g| g.read_bytes.is_none())
+        );
         update("agent.scope", 40, 250, 125);
         update("agent.scope/helpers/compiler", 30, 230, 105);
         update("other.scope", 10, 0, 30);
@@ -360,10 +362,11 @@ mod tests {
         let old = collector.sample(&snap, 2000, 40000);
         assert!(old.stale);
         assert!(old.swap_in_pages_per_sec.is_none());
-        assert!(old
-            .workloads
-            .unwrap()
-            .iter()
-            .all(|g| g.write_bytes.is_none()));
+        assert!(
+            old.workloads
+                .unwrap()
+                .iter()
+                .all(|g| g.write_bytes.is_none())
+        );
     }
 }

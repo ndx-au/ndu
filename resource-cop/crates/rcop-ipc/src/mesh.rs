@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::snapshot::{
-    pressure_label, Availability, GovernorLabel, PressureLabel, SnapshotDocument,
+    Availability, GovernorLabel, PressureLabel, SnapshotDocument, pressure_label,
 };
 
 /// Mesh summary schema version published in `docs/contracts/mesh-summary-v1.json`.
@@ -486,7 +486,7 @@ pub fn map_snapshot_to_mesh_summary(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::snapshot::{offline_snapshot, Freshness, SnapshotCapacity, SnapshotPressure};
+    use crate::snapshot::{Freshness, SnapshotCapacity, SnapshotPressure, offline_snapshot};
     use std::path::Path;
 
     fn contracts_dir() -> std::path::PathBuf {

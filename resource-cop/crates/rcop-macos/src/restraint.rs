@@ -8,7 +8,7 @@ use std::process::Command;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use rcop_core::{ProcessCandidate, ProtectedAllowlist, ProtectionError, DEFAULT_PROTECTED_COMMS};
+use rcop_core::{DEFAULT_PROTECTED_COMMS, ProcessCandidate, ProtectedAllowlist, ProtectionError};
 
 /// Default macOS critical infrastructure and interactive desktop processes that must never be
 /// throttled, frozen, or killed.

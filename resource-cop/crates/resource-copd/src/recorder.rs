@@ -1,11 +1,11 @@
 //! The watchdog only performs nonblocking sends. Neither journal recovery nor
 //! history I/O can make the sampling thread wait.
-use rcop_core::{write_incident_snapshot, IncidentSnapshot, TelemetrySnapshot};
-use rcop_linux::evidence::{monotonic_ms, Collector, Observation, Workload, STALE_MS};
+use rcop_core::{IncidentSnapshot, TelemetrySnapshot, write_incident_snapshot};
+use rcop_linux::evidence::{Collector, Observation, STALE_MS, Workload, monotonic_ms};
 use rcop_linux::history::{Journal, Outcome, Record};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 
 const QUEUE: usize = 8;
 

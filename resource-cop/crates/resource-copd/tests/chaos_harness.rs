@@ -11,9 +11,9 @@ use std::time::{Duration, Instant};
 
 use rcop_core::{GovernorLevel, IncidentSnapshot, ProcessCandidate, ProtectedAllowlist};
 use rcop_ipc::{
-    read_frame_line, write_frame, IpcRequest, IpcResponse, PingResult, RpcMethod, StatusResult,
+    IpcRequest, IpcResponse, PingResult, RpcMethod, StatusResult, read_frame_line, write_frame,
 };
-use rcop_linux::cgroup::{surgical_terminate_pid, EnforcementError};
+use rcop_linux::cgroup::{EnforcementError, surgical_terminate_pid};
 
 struct ChildGuard(Child);
 

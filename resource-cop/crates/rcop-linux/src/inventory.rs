@@ -1,5 +1,5 @@
 //! Read-only inventory. Never invoked by launch or used as deletion authority.
-use rcop_core::{contains_forbidden_component, validate_allowlisted_candidate, AllowlistRoot};
+use rcop_core::{AllowlistRoot, contains_forbidden_component, validate_allowlisted_candidate};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::fs;

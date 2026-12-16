@@ -5,7 +5,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use rcop_core::{
-    validate_allowlisted_candidate, AllowlistRoot, DeletionOutcome, OpenFdHolder, SafetyGateError,
+    AllowlistRoot, DeletionOutcome, OpenFdHolder, SafetyGateError, validate_allowlisted_candidate,
 };
 
 /// Computes total byte size of a file or directory (without following symlinks).

@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use rcop_core::ProfileName;
 use rcop_ipc::{
-    read_frame_line, resolve_user_socket_path, write_frame, FreezeThawRequest, FreezeThawResult,
-    IncidentsRequest, IncidentsResult, IpcRequest, IpcResponse, RpcMethod, SetProfileRequest,
-    SetProfileResult, StatusResult, SYSTEM_SOCKET_PATH,
+    FreezeThawRequest, FreezeThawResult, IncidentsRequest, IncidentsResult, IpcRequest,
+    IpcResponse, RpcMethod, SYSTEM_SOCKET_PATH, SetProfileRequest, SetProfileResult, StatusResult,
+    read_frame_line, resolve_user_socket_path, write_frame,
 };
 use serde::de::DeserializeOwned;
 

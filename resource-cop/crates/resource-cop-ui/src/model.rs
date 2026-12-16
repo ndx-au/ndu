@@ -8,14 +8,14 @@ use std::sync::mpsc;
 #[cfg(unix)]
 use eframe::egui;
 use rcop_core::{
-    aggregate_processes, AuditReport, GovernorLevel, HostHardware, PlatformCapabilities,
-    ProcessGroupBy, ProcessReport, ProtectedAllowlist, DEFAULT_MAX_MCP_DUPES,
+    AuditReport, DEFAULT_MAX_MCP_DUPES, GovernorLevel, HostHardware, PlatformCapabilities,
+    ProcessGroupBy, ProcessReport, ProtectedAllowlist, aggregate_processes,
 };
 use rcop_ipc::{IncidentSummary, StatusResult};
 #[cfg(unix)]
-use rcop_linux::audit::{run_audit, AuditRoots};
+use rcop_linux::audit::{AuditRoots, run_audit};
 #[cfg(unix)]
-use rcop_linux::disk::{allowlist_roots_from_options, scan_disk, DiskScanOptions, DiskScanReport};
+use rcop_linux::disk::{DiskScanOptions, DiskScanReport, allowlist_roots_from_options, scan_disk};
 #[cfg(unix)]
 use rcop_linux::hygiene::safe_delete_path;
 #[cfg(unix)]
@@ -23,7 +23,7 @@ use rcop_linux::processes::scan_proc_processes;
 #[cfg(unix)]
 use rcop_linux::telemetry::read_tmpfs_statvfs;
 
-use crate::prefs::{load_preferences, UiPreferences};
+use crate::prefs::{UiPreferences, load_preferences};
 
 #[cfg(unix)]
 type CleanResult = (usize, u64, Result<DiskScanReport, String>);
@@ -619,15 +619,21 @@ mod tests {
         };
 
         let mac_badges = capability_badges_for(&macos_caps);
-        assert!(mac_badges
-            .iter()
-            .any(|b| b.label == "Hard Cgroup Cap: Unsupported (Advisory)" && !b.supported));
-        assert!(mac_badges
-            .iter()
-            .any(|b| b.label == "QoS & Process-Group Freeze: Supported" && b.supported));
-        assert!(mac_badges
-            .iter()
-            .any(|b| b.label == "Containers: VM Config Audit" && b.supported));
+        assert!(
+            mac_badges
+                .iter()
+                .any(|b| b.label == "Hard Cgroup Cap: Unsupported (Advisory)" && !b.supported)
+        );
+        assert!(
+            mac_badges
+                .iter()
+                .any(|b| b.label == "QoS & Process-Group Freeze: Supported" && b.supported)
+        );
+        assert!(
+            mac_badges
+                .iter()
+                .any(|b| b.label == "Containers: VM Config Audit" && b.supported)
+        );
 
         let mut linux_caps = macos_caps;
         linux_caps.platform = "linux".to_string();
@@ -636,12 +642,16 @@ mod tests {
         linux_caps.pressure_signals.psi_epoll = true;
         linux_caps.container_caps.dedicated_slice = true;
         let linux_badges = capability_badges_for(&linux_caps);
-        assert!(linux_badges
-            .iter()
-            .any(|b| b.label == "Hard Cgroup Cap: Supported" && b.supported));
-        assert!(linux_badges
-            .iter()
-            .any(|b| b.label == "Atomic Freeze: cgroup.freeze" && b.supported));
+        assert!(
+            linux_badges
+                .iter()
+                .any(|b| b.label == "Hard Cgroup Cap: Supported" && b.supported)
+        );
+        assert!(
+            linux_badges
+                .iter()
+                .any(|b| b.label == "Atomic Freeze: cgroup.freeze" && b.supported)
+        );
     }
 
     #[test]
@@ -694,20 +704,30 @@ mod tests {
         };
 
         let badges = capability_badges_for(&win_caps);
-        assert!(badges
-            .iter()
-            .any(|b| b.label == "Job Object Hard Cap" && b.supported));
-        assert!(badges
-            .iter()
-            .any(|b| b.label == "EcoQoS / ProBalance" && b.supported));
-        assert!(badges
-            .iter()
-            .any(|b| b.label == "NtSuspendProcess" && b.supported));
-        assert!(badges
-            .iter()
-            .any(|b| b.label == ".wslconfig / Docker Audit" && b.supported));
-        assert!(badges
-            .iter()
-            .any(|b| b.label == "Notification Area Tray" && b.supported));
+        assert!(
+            badges
+                .iter()
+                .any(|b| b.label == "Job Object Hard Cap" && b.supported)
+        );
+        assert!(
+            badges
+                .iter()
+                .any(|b| b.label == "EcoQoS / ProBalance" && b.supported)
+        );
+        assert!(
+            badges
+                .iter()
+                .any(|b| b.label == "NtSuspendProcess" && b.supported)
+        );
+        assert!(
+            badges
+                .iter()
+                .any(|b| b.label == ".wslconfig / Docker Audit" && b.supported)
+        );
+        assert!(
+            badges
+                .iter()
+                .any(|b| b.label == "Notification Area Tray" && b.supported)
+        );
     }
 }

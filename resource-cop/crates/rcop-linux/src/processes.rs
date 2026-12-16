@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use rcop_core::{CoreError, ProcessCandidate, ProcessSample, ProtectedAllowlist};
 
-use crate::cgroup::{surgical_terminate_pid, EnforcementError, TerminationOutcome};
+use crate::cgroup::{EnforcementError, TerminationOutcome, surgical_terminate_pid};
 
 /// Parsed fields from `/proc/<pid>/status`.
 #[derive(Debug, Default, PartialEq, Eq)]

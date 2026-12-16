@@ -1,5 +1,5 @@
 use eframe::egui::{self, Color32, Pos2, ProgressBar, RichText, Stroke, Vec2};
-use rcop_core::{launch_tmog, ProfileName, TmogLaunchOutcome, TMOG_INSTALL_URL};
+use rcop_core::{ProfileName, TMOG_INSTALL_URL, TmogLaunchOutcome, launch_tmog};
 
 use crate::ipc_client::{freeze_or_thaw, set_profile};
 use crate::model::{PsiHistoryRing, UiState};

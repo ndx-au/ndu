@@ -127,10 +127,10 @@ pub mod live {
 
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
     use windows_sys::Win32::System::Threading::{
-        OpenProcess, ProcessPowerThrottling, SetPriorityClass, SetProcessInformation,
-        BELOW_NORMAL_PRIORITY_CLASS, IDLE_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS,
+        BELOW_NORMAL_PRIORITY_CLASS, IDLE_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS, OpenProcess,
         PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
         PROCESS_POWER_THROTTLING_STATE, PROCESS_SET_INFORMATION, PROCESS_SUSPEND_RESUME,
+        ProcessPowerThrottling, SetPriorityClass, SetProcessInformation,
     };
 
     use super::*;
@@ -282,8 +282,10 @@ mod tests {
         }
 
         assert!(allowlist.check_allowed("suspend", 9999, "node.exe").is_ok());
-        assert!(allowlist
-            .check_allowed("eco_qos", 9998, "cargo.exe")
-            .is_ok());
+        assert!(
+            allowlist
+                .check_allowed("eco_qos", 9998, "cargo.exe")
+                .is_ok()
+        );
     }
 }

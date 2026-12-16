@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::execute;
 use crossterm::terminal::{
-    disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
+    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
 use ratatui::backend::{Backend, CrosstermBackend};
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
@@ -609,7 +609,9 @@ fn render_footer(frame: &mut Frame<'_>, area: Rect, state: &TuiState) {
     let msg = if let Some(ref err) = state.last_error {
         format!("OFFLINE: {err} | q/Ctrl-C: quit | r: retry")
     } else if let Some(ref action) = state.action_message {
-        format!("{action} | q/Ctrl-C: quit | Tab: pane | j/k: select | f: freeze | t: thaw | r: refresh")
+        format!(
+            "{action} | q/Ctrl-C: quit | Tab: pane | j/k: select | f: freeze | t: thaw | r: refresh"
+        )
     } else {
         "q/Ctrl-C: quit | Tab: switch pane | j/k/arrows: select | f: freeze | t: thaw | r: refresh"
             .to_string()

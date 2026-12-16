@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use rcop_core::{
-    validate_allowlisted_candidate, AllowlistRoot, CacheCategory, CoreError, DeletionOutcome,
-    OpenFdHolder, SafetyGateError, TmpfsTelemetry,
+    AllowlistRoot, CacheCategory, CoreError, DeletionOutcome, OpenFdHolder, SafetyGateError,
+    TmpfsTelemetry, validate_allowlisted_candidate,
 };
 
 /// Returns the default macOS allowlisted dev-cache and temp roots.

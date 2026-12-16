@@ -1,10 +1,10 @@
 use rcop_ipc::mesh::{
-    encode_mesh_summary, validate_mesh_summary_bytes, CachedMeshSample, ControlledClock,
-    MeshCapacityBands, MeshGovernorLevel, MeshPressureBand, MonotonicClock, SubsystemPressures,
+    CachedMeshSample, ControlledClock, MeshCapacityBands, MeshGovernorLevel, MeshPressureBand,
+    MonotonicClock, SubsystemPressures, encode_mesh_summary, validate_mesh_summary_bytes,
 };
 use rcop_ipc::snapshot::{
-    freshness_for, offline_snapshot, Availability, Freshness, GovernorLabel, PressureLabel,
-    SnapshotCapacity, SnapshotPressure,
+    Availability, Freshness, GovernorLabel, PressureLabel, SnapshotCapacity, SnapshotPressure,
+    freshness_for, offline_snapshot,
 };
 
 const PEER: &str = "7c2a9cb6-8b39-4e58-a69e-b2cb3648d799";

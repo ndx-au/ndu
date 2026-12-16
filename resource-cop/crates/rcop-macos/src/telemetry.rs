@@ -269,15 +269,15 @@ pub fn build_telemetry_snapshot(
 /// Live `dispatch_source` memory pressure monitor on macOS.
 #[cfg(target_os = "macos")]
 pub mod live {
-    use std::ffi::{c_void, CStr};
+    use std::ffi::{CStr, c_void};
     use std::process::Command;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use super::{
-        build_telemetry_snapshot, MacOsPressureLevel, SwapUsage, VmStatMetrics,
         DISPATCH_MEMORYPRESSURE_CRITICAL, DISPATCH_MEMORYPRESSURE_NORMAL,
-        DISPATCH_MEMORYPRESSURE_WARN,
+        DISPATCH_MEMORYPRESSURE_WARN, MacOsPressureLevel, SwapUsage, VmStatMetrics,
+        build_telemetry_snapshot,
     };
     use rcop_core::{CoreError, TelemetrySnapshot};
 

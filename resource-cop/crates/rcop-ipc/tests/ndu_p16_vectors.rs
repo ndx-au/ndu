@@ -1,11 +1,11 @@
 use std::path::{Path, PathBuf};
 
 use rcop_ipc::mesh::{
-    encode_mesh_summary, is_canonical_uuid, validate_mesh_summary_bytes, MeshGovernorLevel,
-    MeshPressureBand, MeshValidationError, MESH_MAX_FRAME_BYTES,
+    MESH_MAX_FRAME_BYTES, MeshGovernorLevel, MeshPressureBand, MeshValidationError,
+    encode_mesh_summary, is_canonical_uuid, validate_mesh_summary_bytes,
 };
 use rcop_ipc::snapshot::{
-    validate_snapshot, Availability, Freshness, SnapshotDocument, FRESH_MAX_MS, STALE_MAX_MS,
+    Availability, FRESH_MAX_MS, Freshness, STALE_MAX_MS, SnapshotDocument, validate_snapshot,
 };
 
 fn contracts_dir() -> PathBuf {

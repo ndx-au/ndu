@@ -1,8 +1,9 @@
 [package]
 name = "sleepi"
 version = "0.1.0"
-edition = "2024"
-license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
 description = "Serve and wake occasionally used HTTP services"
 readme = "README.md"
 repository = "https://github.com/ndx-au/sleepi"

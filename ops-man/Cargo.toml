@@ -1,8 +1,9 @@
 [package]
 name = "ops-man"
 version = "0.1.0"
-edition = "2024"
-license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
 description = "Operations console for the software factory floor"
 
 [dependencies]
@@ -14,6 +15,3 @@ ratatui = { version = "0.29", default-features = false, features = ["crossterm"]
 crossterm = "0.28"
 signal-hook = "0.3"
 unicode-width = "0.2"
-
-[patch.crates-io]
-crossterm = { path = "vendor/crossterm" }

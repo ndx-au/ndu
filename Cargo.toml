@@ -1,8 +1,9 @@
 [package]
 name = "ndx-dev-utils"
 version = "0.2.0"
-edition = "2021"
-license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
 description = "NDX developer utilities installer and updater"
 
 [[bin]]
@@ -20,3 +21,47 @@ libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+
+[workspace]
+resolver = "3"
+exclude = ["vendor/crossterm"]
+default-members = ["."]
+members = [
+    ".",
+    "sleepi",
+    "ops-man",
+    "ops-mon",
+    "resource-cop/crates/rcop-core",
+    "resource-cop/crates/rcop-ipc",
+    "resource-cop/crates/rcop-linux",
+    "resource-cop/crates/rcop-macos",
+    "resource-cop/crates/rcop-windows",
+    "resource-cop/crates/resource-copd",
+    "resource-cop/crates/rcop",
+    "resource-cop/crates/resource-cop-tray",
+    "resource-cop/crates/resource-cop-ui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.97.1"
+
+[workspace.dependencies]
+clap = { version = "4", features = ["derive"] }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+thiserror = "2"
+toml = "0.8"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+strip = true
+
+[patch.crates-io]
+crossterm = { path = "vendor/crossterm" }

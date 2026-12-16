@@ -8,6 +8,13 @@ use std::{
 };
 
 fn parse(args: Vec<String>, display: &mut tui::Display) -> Result<Request, Box<Request>> {
+    if matches!(args.as_slice(), [command, flag] if matches!(command.as_str(), "events" | "tui") && matches!(flag.as_str(), "--help" | "-h"))
+    {
+        return Ok(Request {
+            command: "help".into(),
+            ..Request::default()
+        });
+    }
     let mut req = Request {
         json: args.iter().any(|s| s == "--json"),
         ..Request::default()
@@ -44,6 +51,7 @@ fn parse(args: Vec<String>, display: &mut tui::Display) -> Result<Request, Box<R
             "--ascii" => display.ascii = true,
             "--no-color" => display.plain = true,
             "--mesh" if !req.mesh => req.mesh = true,
+            "--standalone" if !display.standalone => display.standalone = true,
             "--samples" if req.samples.is_none() => {
                 match args.next().and_then(|s| s.parse().ok()) {
                     Some(n @ 1..=120) => req.samples = Some(n),
@@ -87,7 +95,11 @@ fn parse(args: Vec<String>, display: &mut tui::Display) -> Result<Request, Box<R
             _ => return Err(Box::new(req)),
         }
     }
-    if (req.command != "tui" && (display.ascii || display.plain))
+    if req.command.is_empty() && display.standalone {
+        req.command = "tui".into();
+    }
+    if (display.standalone && (req.mesh || !req.hosts.is_empty()))
+        || (req.command != "tui" && (display.ascii || display.plain || display.standalone))
         || (req.command == "tui" && req.json)
     {
         return Err(Box::new(req));
@@ -144,10 +156,18 @@ fn parse(args: Vec<String>, display: &mut tui::Display) -> Result<Request, Box<R
 }
 
 fn main() -> ExitCode {
-    let args = env::args_os()
+    let args: Vec<_> = env::args_os()
         .skip(1)
         .map(|x| x.to_string_lossy().into_owned())
         .collect();
+    let args = if args.is_empty()
+        && io::IsTerminal::is_terminal(&io::stdin())
+        && io::IsTerminal::is_terminal(&io::stdout())
+    {
+        vec!["tui".into()]
+    } else {
+        args
+    };
     let mut display = tui::Display::default();
     let (json, report) = match parse(args, &mut display) {
         Ok(mut req) => {

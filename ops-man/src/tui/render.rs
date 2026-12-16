@@ -173,7 +173,8 @@ impl App {
     pub(super) fn draw(&mut self, frame: &mut Frame) {
         let d = self.display;
         let area = frame.area();
-        self.compact = area.width < 80 || area.height < 24;
+        self.compact = area.width < 32 || area.height < 12;
+        self.narrow = area.width < 80 || area.height < 24;
         frame.render_widget(Block::default().style(d.color(INK)), area);
         if self.compact {
             frame.render_widget(
@@ -187,6 +188,17 @@ impl App {
         // The status prompt is replaced by filters and notices. Keep the full
         // target in the header even when it exceeds the compact host column.
         let r = &self.report;
+        if self.narrow {
+            self.narrow(frame, area);
+            return;
+        }
+        let mode = if self.replay {
+            "EVENTS ONLY".into()
+        } else if self.fixture.as_deref() == Some("demo") {
+            "DEMO".into()
+        } else {
+            r.mode.to_uppercase()
+        };
         let long_host = self.multi && r.host.len() > 14;
         let [header, target, health, tabs, body, status, footer] = Layout::vertical([
             Length(1),
@@ -225,7 +237,14 @@ impl App {
                 Span::styled(brand, d.color(AMBER).bold()),
                 Span::styled(format!(" {} ", d.column(heading, 14)), d.color(INK)),
                 Span::styled(
-                    format!("[{}] ", d.clean(&r.mode.to_uppercase())),
+                    format!(
+                        "[{}] ",
+                        if d.standalone {
+                            "STANDALONE".into()
+                        } else {
+                            d.clean(&r.mode.to_uppercase())
+                        }
+                    ),
                     d.color(CYAN),
                 ),
                 Span::styled(
@@ -237,6 +256,14 @@ impl App {
                     d.color(AMBER),
                 ),
                 Span::raw(format!("Refresh {stamp} #{}", self.count)),
+                Span::styled(
+                    if mode == r.mode.to_uppercase() || d.standalone {
+                        String::new()
+                    } else {
+                        format!(" [{mode}]")
+                    },
+                    d.color(CYAN),
+                ),
             ]),
             header,
         );
@@ -246,6 +273,8 @@ impl App {
                 format!(" SSH [{:?}]   6 Diagnostics   r Retry", transport.state).to_uppercase(),
                 d.color(RED).bold(),
             ));
+        } else if self.replay {
+            line.push_span(" Events-only replay | Archived observations");
         } else if r.host == "mesh" {
             let s = &r.data["summary"];
             let state_color = match r.outcome.as_str() {
@@ -259,11 +288,11 @@ impl App {
                 d.color(state_color).bold(),
             ));
             line.push_span(format!(
-                "Fresh {}  Stale {}  Expired {}  Malformed {}",
-                value(&s["fresh"]),
-                value(&s["stale"]),
+                "Seen {}  Reporting {}  Stale {}  Expired {}",
+                value(&s["total"]),
+                value(&s["reporting"]),
+                value(&s["telemetry_stale"]),
                 value(&s["expired"]),
-                value(&s["malformed"]),
             ));
         } else {
             for (id, name) in [("rcop", "Resource Cop"), ("sleepi", "Sleepi")] {
@@ -352,6 +381,12 @@ impl App {
             " > Navigation   Use arrows to choose a view, Enter to focus content".into()
         } else if !self.query.is_empty() {
             format!(" Filter / {}   Esc clears", self.query)
+        } else if r.host == "mesh" && self.fixture.is_none() {
+            format!(" [ ] Switch target | {}", self.fleet_summary())
+        } else if self.view == View::Diagnostics && !self.replay && self.fixture.is_none() {
+            " Read-only demo   ops-man tui --fixture demo".into()
+        } else if self.automatic {
+            format!(" f Fleet | {}", self.fleet_status)
         } else if self.multi {
             " [ ]  Switch target".into()
         } else if self.view == View::Services && self.controls {
@@ -377,10 +412,92 @@ impl App {
         };
         d.line(frame, footer, 0, keys, d.color(CYAN).bold());
     }
+    fn narrow(&self, frame: &mut Frame, area: Rect) {
+        let d = self.display;
+        let [head, status, body, keys] =
+            Layout::vertical([Length(1), Length(1), Min(1), Length(1)]).areas(area);
+        d.line(
+            frame,
+            head,
+            0,
+            &format!("{} / {}", self.report.host, self.view.title()),
+            d.focus(),
+        );
+        let status_text = if self.replay {
+            "Events-only replay"
+        } else if self.fixture.as_deref() == Some("demo") {
+            "Demo | Read-only"
+        } else if d.standalone {
+            "Standalone"
+        } else if self.automatic {
+            self.fleet_status.as_str()
+        } else {
+            self.report.outcome.as_str()
+        };
+        d.line(frame, status, 0, status_text, d.color(AMBER));
+        if let Some(plan) = &self.pending {
+            self.text(
+                frame,
+                body,
+                "CONFIRM",
+                vec![
+                    format!("{} {}", plan.verb, plan.id),
+                    plan.consequence.into(),
+                    "y Confirm once   Esc Cancel".into(),
+                ],
+            );
+        } else if self.help {
+            self.help_screen(frame, body);
+        } else {
+            match self.view {
+                View::Overview if self.report.host == "mesh" => self.mesh_overview(frame, body),
+                View::Overview => self.text(
+                    frame,
+                    body,
+                    "LOCAL",
+                    vec![
+                        format!(
+                            "Resource Cop {}",
+                            self.report
+                                .sources
+                                .get("rcop")
+                                .map_or("loading".into(), |s| format!("{:?}", s.state))
+                        ),
+                        format!(
+                            "Sleepi {}",
+                            self.report
+                                .sources
+                                .get("sleepi")
+                                .map_or("loading".into(), |s| format!("{:?}", s.state))
+                        ),
+                        "2 Resources • 3 Services".into(),
+                        "4 Workloads • 5 Events • 6 Diagnostics".into(),
+                    ],
+                ),
+                View::Resources | View::Diagnostics => self.information(frame, body),
+                _ => self.list(frame, body),
+            }
+        }
+        let footer = if self.editing {
+            format!("/ {}_", self.query)
+        } else if self.automatic {
+            "1-6 view f fleet ? help q quit".into()
+        } else {
+            if self.multi {
+                "1-6 view [ ] host ? help q quit".into()
+            } else {
+                "1-6 view ? help q quit".into()
+            }
+        };
+        d.line(frame, keys, 0, &footer, d.color(CYAN));
+    }
     fn help_screen(&self, f: &mut Frame, a: Rect) {
         let d = self.display;
         let area = d.pane(f, a, &format!("HELP / {}", self.view.title()), true);
         let hint = match self.view {
+            View::Overview if self.report.host == "mesh" => {
+                "Enter inspects a read-only fleet peer. Esc returns to the list."
+            }
             View::Overview => {
                 "Enter inspects the first waiting service, or first available service."
             }
@@ -396,7 +513,9 @@ impl App {
         for (i, line) in [
             hint,
             "",
-            if self.multi {
+            if self.automatic {
+                "f / [ / ]    Switch between local investigation and Fleet"
+            } else if self.multi {
                 "[ / ]        Previous/next target (separate filters and selection)"
             } else {
                 "1-6          Switch view"
@@ -430,20 +549,19 @@ impl App {
         let data = &self.report.data;
         let summary = &data["summary"];
 
-        let [top, main] = Layout::vertical([Length(3), Min(5)]).areas(a);
+        let [top, main] = Layout::vertical([Length(3), Min(3)]).areas(a);
         let floor = d.pane(f, top, "MESH FLOOR (READ-ONLY)", false);
         d.line(
             f,
             floor,
             0,
             &format!(
-                " Peers {}  Fresh {}  Stale {}  Expired {}  Malformed {}  Pin {}",
+                " Seen {}  Reporting {}  Stale {}  Expired {}  Malformed {}",
                 value(&summary["total"]),
-                value(&summary["fresh"]),
-                value(&summary["stale"]),
+                value(&summary["reporting"]),
+                value(&summary["telemetry_stale"]),
                 value(&summary["expired"]),
                 value(&summary["malformed"]),
-                value(&data["protocol_pin"]),
             ),
             d.color(INK),
         );
@@ -465,7 +583,7 @@ impl App {
                     .errors
                     .first()
                     .map(|e| e.message.as_str())
-                    .unwrap_or("No mesh peers available");
+                    .unwrap_or("Waiting for live peers");
                 d.line(f, panel, 0, &format!(" {msg}"), d.color(AMBER));
             } else {
                 let height = panel.height.saturating_sub(1) as usize;
@@ -480,7 +598,7 @@ impl App {
                         " {}  {}  {}  {}  {}",
                         d.column("PEER", 12),
                         d.column("LABEL", 12),
-                        d.column("FRESH", 9),
+                        d.column("TELEMETRY", 11),
                         d.column("PRESSURE", 9),
                         d.column("PROVIDERS", 18),
                     ),
@@ -488,7 +606,7 @@ impl App {
                 );
                 for (row_idx, item) in items.iter().skip(offset).take(height).enumerate() {
                     let is_selected = selected == Some(offset + row_idx);
-                    let fresh = value(&item["freshness"]).to_uppercase();
+                    let fresh = value(&item["telemetry"]).to_uppercase();
                     let press = value(&item["pressure"]).to_uppercase();
                     let p = &item["providers"];
                     let prov_line = format!(
@@ -501,7 +619,7 @@ impl App {
                         " {}  {}  {}  {}  {}",
                         d.column(item["peer"].as_str().unwrap_or("?"), 12),
                         d.column(item["label"].as_str().unwrap_or("?"), 12),
-                        d.column(&fresh, 9),
+                        d.column(&fresh, 11),
                         d.column(&press, 9),
                         d.column(&prov_line, 18),
                     );
@@ -838,8 +956,13 @@ impl App {
                 lines.push("N/A".into());
             }
         } else {
-            if r.host != "local" {
+            if r.host == "mesh" {
+                lines.push(self.fleet_summary());
+            } else if r.host != "local" {
                 lines.push(format!("SSH {}   Read only   Clock uncertain", r.host));
+            }
+            if self.replay {
+                lines.push("Events-only replay. Source status is archived.".into());
             }
             let last_good = |name: &str| {
                 let time = self
@@ -873,8 +996,22 @@ impl App {
                 for error in r.errors.iter().filter(|e| e.source == *name) {
                     lines.push(format!("! {}", error.message));
                 }
-                if src.state != State::Fresh {
-                    lines.push("Check provider availability and access. Press r to retry.".into());
+                if src.state != State::Fresh && !self.replay && self.fixture.is_none() {
+                    let missing_config = r.errors.iter().any(|error| {
+                        error.source == *name && error.message == "Sleepi configuration missing"
+                    });
+                    let missing_binary = r.errors.iter().any(|error| {
+                        error.source == *name && error.message == "Provider binary not found"
+                    });
+                    let next = match name.as_str() {
+                        _ if missing_binary => "ndu doctor",
+                        "sleepi" if missing_config => "sleepi init --guide",
+                        "sleepi" => "sleepi status",
+                        "rcop" => "rcop status",
+                        "mesh" => "ndu mesh status",
+                        _ => "ops-man doctor --json",
+                    };
+                    lines.push(format!("Next        {next}"));
                 }
                 lines.push(String::new());
             }

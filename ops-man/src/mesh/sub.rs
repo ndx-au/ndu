@@ -1,5 +1,5 @@
 //! Bounded, read-only local meshd subscription adapter.
-//! Activated only on explicit `--mesh`. Never binds listeners, announces, or discovers peers.
+//! The broker owns session lifetime and network policy.
 
 use super::protocol::MAX_FRAME_BYTES;
 use std::{
@@ -23,6 +23,9 @@ pub const BACKOFF_CAP_MS: u64 = 15_000;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SubscriptionState {
     Disconnected,
+    Starting,
+    Disabled,
+    Missing(String),
     Connected,
     Unavailable(String),
     Oversized(String),
@@ -78,6 +81,22 @@ pub fn validate_endpoint(raw: &str) -> Result<PathBuf, &'static str> {
         return Err("meshd endpoint must not contain parent traversal");
     }
     Ok(path.to_path_buf())
+}
+
+pub fn mesh_disabled() -> bool {
+    if env::var_os("NDU_MESH_DISABLED").is_some_and(|value| value == "1") {
+        return true;
+    }
+    let config = env::var_os("XDG_CONFIG_HOME")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")));
+    config.is_some_and(
+        |dir| match dir.join("ndu/mesh-disabled").symlink_metadata() {
+            Ok(_) => true,
+            Err(error) => error.kind() != io::ErrorKind::NotFound,
+        },
+    )
 }
 
 pub fn default_endpoint() -> Result<PathBuf, &'static str> {
@@ -190,6 +209,9 @@ fn read_frame<R: BufRead>(
 /// spawning any background worker or listener.
 pub fn poll_local_once(endpoint: &Path, timeout: Duration) -> Result<Vec<u8>, SubscriptionState> {
     let deadline = Instant::now() + timeout;
+    if mesh_disabled() {
+        return Err(SubscriptionState::Disabled);
+    }
     let mut reader = subscribe(endpoint, deadline, || false)?;
     match read_frame(&mut reader, || false, Some(deadline)) {
         Ok(frame) => Ok(frame),
@@ -271,7 +293,16 @@ fn subscribe(
         SubscriptionState::Unavailable(format!("local meshd unavailable: {error}"))
     }
 
-    let mut stream = connect_subscriber(endpoint).map_err(unavailable)?;
+    let mut stream = connect_subscriber(endpoint).map_err(|error| {
+        if matches!(
+            error.kind(),
+            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+        ) {
+            SubscriptionState::Missing(format!("Local meshd unavailable: {error}"))
+        } else {
+            unavailable(error)
+        }
+    })?;
     if !same_user(&stream) {
         return Err(SubscriptionState::RejectedEndpoint(
             "Local meshd has a different owner".into(),
@@ -367,6 +398,22 @@ pub struct MeshSubscriber {
 
 impl MeshSubscriber {
     pub fn spawn(endpoint: PathBuf) -> Self {
+        Self::spawn_inner(endpoint, false, None)
+    }
+
+    pub fn spawn_with_session(
+        endpoint: PathBuf,
+        start_broker: bool,
+        consume: impl Fn(Vec<u8>) + Send + 'static,
+    ) -> Self {
+        Self::spawn_inner(endpoint, start_broker, Some(Box::new(consume)))
+    }
+
+    fn spawn_inner(
+        endpoint: PathBuf,
+        start_broker: bool,
+        consume: Option<Box<dyn Fn(Vec<u8>) + Send>>,
+    ) -> Self {
         let slot = LatestFrameSlot::default();
         let state = Arc::new(Mutex::new(SubscriptionState::Disconnected));
         let retries = Arc::new(AtomicU64::new(0));
@@ -379,22 +426,50 @@ impl MeshSubscriber {
 
         let worker = thread::spawn(move || {
             let mut attempt = 0u32;
+            let mut child: Option<std::process::Child> = None;
             while !stop_bg.load(Ordering::Relaxed) {
+                if mesh_disabled() {
+                    slot_bg.take();
+                    if let Ok(mut state) = state_bg.lock() {
+                        *state = SubscriptionState::Disabled;
+                    }
+                    return;
+                }
+                if child
+                    .as_mut()
+                    .is_some_and(|process| !matches!(process.try_wait(), Ok(None)))
+                {
+                    child = None;
+                }
                 match subscribe(
                     &endpoint,
                     Instant::now() + Duration::from_millis(500),
-                    || stop_bg.load(Ordering::Relaxed),
+                    || stop_bg.load(Ordering::Relaxed) || mesh_disabled(),
                 ) {
                     Ok(mut reader) => {
                         if let Ok(mut s) = state_bg.lock() {
                             *s = SubscriptionState::Connected;
                         }
                         while !stop_bg.load(Ordering::Relaxed) {
-                            match read_frame(&mut reader, || stop_bg.load(Ordering::Relaxed), None)
-                            {
+                            if mesh_disabled() {
+                                slot_bg.take();
+                                if let Ok(mut state) = state_bg.lock() {
+                                    *state = SubscriptionState::Disabled;
+                                }
+                                return;
+                            }
+                            match read_frame(
+                                &mut reader,
+                                || stop_bg.load(Ordering::Relaxed) || mesh_disabled(),
+                                None,
+                            ) {
                                 Ok(frame) if !frame.is_empty() => {
                                     attempt = 0;
-                                    slot_bg.store(frame);
+                                    if let Some(consume) = &consume {
+                                        consume(frame);
+                                    } else {
+                                        slot_bg.store(frame);
+                                    }
                                 }
                                 Ok(_) => {}
                                 Err(ReadFrameError::Timeout) => continue,
@@ -421,6 +496,28 @@ impl MeshSubscriber {
                                     break;
                                 }
                             }
+                        }
+                    }
+                    Err(SubscriptionState::Missing(_))
+                        if start_broker && child.is_none() && !mesh_disabled() =>
+                    {
+                        use std::process::{Command, Stdio};
+                        let result = Command::new("meshd")
+                            .args(["run", "--auto"])
+                            .stdin(Stdio::null())
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::null())
+                            .spawn();
+                        if let Ok(mut state) = state_bg.lock() {
+                            *state = match result {
+                                Ok(process) => {
+                                    child = Some(process);
+                                    SubscriptionState::Starting
+                                }
+                                Err(_) => SubscriptionState::Unavailable(
+                                    "Cannot start meshd. Run ndu mesh status.".into(),
+                                ),
+                            };
                         }
                     }
                     Err(state) => {

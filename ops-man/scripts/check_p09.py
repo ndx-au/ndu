@@ -213,7 +213,7 @@ def check_s03_cli_tui_parity_and_8peers():
         ]:
             with terminal(BIN, size, fixture=None, flags=flags, **env) as tty:
                 display = tty.wait("MESH FLOOR (READ-ONLY)", "MESH PEERS", "p-00000001", "p-00000008")
-                assert "Fresh 6" in display and "Stale 1" in display and "Malformed 1" in display
+                assert "Reporting 6" in display and "Stale 1" in display and "Malformed 1" in display
                 assert "fixture.example" not in display
                 if size == (80, 24):
                     detail = tty.wait("PEER / INSPECT", "Namespace   mesh", keys=ENTER)

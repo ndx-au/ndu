@@ -140,7 +140,7 @@ def check_terminal_and_branding(scratch):
         tty.quit()
 
     # Below-minimum narrow fallback
-    with terminal(BIN, (70, 20), fixture="demo", **env) as tty:
+    with terminal(BIN, (31, 11), fixture="demo", **env) as tty:
         narrow = tty.wait("q quit | Resize to 80x24")
         tty.quit()
 

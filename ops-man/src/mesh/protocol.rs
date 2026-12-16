@@ -528,6 +528,7 @@ impl MeshTracker {
                     "degraded_reason": tracked.degraded_reason_override.as_deref().unwrap_or("malformed_frame"),
                     "pressure": null,
                     "availability": "unavailable",
+                    "telemetry": "unavailable",
                     "providers": {
                         "ops-mon": {"availability": "unavailable", "age_ms": null, "cpu_percent": null, "memory_available_bytes": null},
                         "resource-cop": {"availability": "unavailable", "age_ms": null, "pressure": null},
@@ -552,102 +553,89 @@ impl MeshTracker {
                 Freshness::Unavailable => unavailable += 1,
             }
 
-            let provider_state = |age_ms: Option<u64>| -> &'static str {
-                match peer_freshness {
-                    Freshness::Expired => "expired",
-                    Freshness::Stale => "stale",
-                    Freshness::Fresh => match age_ms {
-                        None => "unknown",
-                        Some(a) if a >= EXPIRE_AFTER_MS => "expired",
-                        Some(a) if a >= STALE_AFTER_MS => "stale",
-                        Some(_) => "fresh",
-                    },
-                    Freshness::Malformed => "malformed",
-                    Freshness::Unavailable => "unavailable",
+            let measure = |age: Option<u64>, present: bool| {
+                if !present {
+                    return ("unavailable", None);
+                }
+                let Some(age) = age.map(|age| age.saturating_add(elapsed)) else {
+                    return ("unavailable", None);
+                };
+                if age >= EXPIRE_AFTER_MS {
+                    ("expired", None)
+                } else if age >= STALE_AFTER_MS {
+                    ("stale", Some(age))
+                } else {
+                    ("fresh", Some(age))
                 }
             };
-
-            let expired = peer_freshness == Freshness::Expired;
-            let ops_mon = match (&summary.providers.ops_mon, expired) {
-                (Some(_), true) => json!({
-                    "availability": "expired",
-                    "age_ms": null,
-                    "cpu_percent": null,
-                    "memory_available_bytes": null,
-                }),
-                (Some(om), false) => json!({
-                    "availability": provider_state(om.age_ms),
-                    "age_ms": om.age_ms,
-                    "cpu_percent": om.cpu_percent,
-                    "memory_available_bytes": om.memory_available_bytes,
-                }),
-                (None, _) => json!({
-                    "availability": "unavailable",
-                    "age_ms": null,
-                    "cpu_percent": null,
-                    "memory_available_bytes": null,
-                }),
-            };
-
-            let resource_cop = match (&summary.providers.resource_cop, expired) {
-                (Some(_), true) => json!({
-                    "availability": "expired",
-                    "age_ms": null,
-                    "pressure": null,
-                }),
-                (Some(rc), false) => json!({
-                    "availability": provider_state(rc.age_ms),
-                    "age_ms": rc.age_ms,
-                    "pressure": rc.pressure.map(Pressure::as_str),
-                }),
-                (None, _) => json!({
-                    "availability": "unavailable",
-                    "age_ms": null,
-                    "pressure": null,
-                }),
-            };
-
-            let sleepi = match (&summary.providers.sleepi, expired) {
-                (Some(_), true) => json!({
-                    "availability": "expired",
-                    "age_ms": null,
-                    "awake": null,
-                    "asleep": null,
-                }),
-                (Some(sl), false) => json!({
-                    "availability": provider_state(sl.age_ms),
-                    "age_ms": sl.age_ms,
-                    "awake": sl.awake,
-                    "asleep": sl.asleep,
-                }),
-                (None, _) => json!({
-                    "availability": "unavailable",
-                    "age_ms": null,
-                    "awake": null,
-                    "asleep": null,
-                }),
-            };
-
-            let any_provider = summary.providers.ops_mon.is_some()
-                || summary.providers.resource_cop.is_some()
-                || summary.providers.sleepi.is_some();
-            let availability = match (peer_freshness, any_provider) {
-                (Freshness::Expired, _) => "expired",
-                (_, false) => "unavailable",
-                (Freshness::Stale, true) => "degraded",
-                (Freshness::Fresh, true) => "available",
-                _ => "unavailable",
-            };
-
-            let pressure = if expired {
-                None
-            } else {
+            let (om_state, om_age) =
                 summary
                     .providers
-                    .resource_cop
+                    .ops_mon
                     .as_ref()
-                    .and_then(|r| r.pressure)
-                    .map(Pressure::as_str)
+                    .map_or(("unavailable", None), |om| {
+                        measure(
+                            om.age_ms,
+                            om.cpu_percent.is_some() || om.memory_available_bytes.is_some(),
+                        )
+                    });
+            let (rc_state, rc_age) = summary
+                .providers
+                .resource_cop
+                .as_ref()
+                .map_or(("unavailable", None), |rc| {
+                    measure(rc.age_ms, rc.pressure.is_some())
+                });
+            let (sl_state, sl_age) = summary
+                .providers
+                .sleepi
+                .as_ref()
+                .map_or(("unavailable", None), |sl| {
+                    measure(sl.age_ms, sl.awake.is_some() || sl.asleep.is_some())
+                });
+            let om = summary
+                .providers
+                .ops_mon
+                .as_ref()
+                .filter(|_| om_age.is_some());
+            let rc = summary
+                .providers
+                .resource_cop
+                .as_ref()
+                .filter(|_| rc_age.is_some());
+            let sl = summary
+                .providers
+                .sleepi
+                .as_ref()
+                .filter(|_| sl_age.is_some());
+            let pressure = rc.and_then(|rc| rc.pressure).map(Pressure::as_str);
+            let ops_mon = json!({
+                "availability": om_state,
+                "age_ms": om_age,
+                "cpu_percent": om.and_then(|om| om.cpu_percent),
+                "memory_available_bytes": om.and_then(|om| om.memory_available_bytes),
+            });
+            let resource_cop = json!({
+                "availability": rc_state,
+                "age_ms": rc_age,
+                "pressure": pressure,
+            });
+            let sleepi = json!({
+                "availability": sl_state,
+                "age_ms": sl_age,
+                "awake": sl.and_then(|sl| sl.awake),
+                "asleep": sl.and_then(|sl| sl.asleep),
+            });
+
+            let states = [om_state, rc_state, sl_state];
+            let (telemetry, availability) = if states.contains(&"fresh") {
+                ("reporting", "available")
+            } else if states.contains(&"stale") {
+                ("stale", "degraded")
+            } else if states.contains(&"expired") {
+                ("unavailable", "expired")
+            } else {
+                ("unavailable", "unavailable")
             };
 
             // Link/connection health is strictly independent of host/provider resource pressure.
@@ -679,6 +667,7 @@ impl MeshTracker {
                 "degraded_reason": degraded_reason,
                 "pressure": pressure,
                 "availability": availability,
+                "telemetry": telemetry,
                 "providers": {
                     "ops-mon": ops_mon,
                     "resource-cop": resource_cop,
@@ -690,6 +679,8 @@ impl MeshTracker {
 
         let summary = json!({
             "total": rows.len(),
+            "reporting": rows.iter().filter(|row| row["telemetry"] == "reporting").count(),
+            "telemetry_stale": rows.iter().filter(|row| row["telemetry"] == "stale").count(),
             "fresh": fresh,
             "stale": stale,
             "expired": expired,

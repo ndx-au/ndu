@@ -114,7 +114,7 @@ def journey(binary, size, captures, **env):
         tty.wait("[5 Events]", "indexer", keys=b"5")
         tty.wait("[6 Diagnostics]", "Last good", keys=b"6")
         tty.resize(64, 15)
-        tty.wait("Resize to 80x24")
+        tty.wait("local / Diagnostics", "Last good")
         tty.resize(*size)
         tty.wait("[6 Diagnostics]")
         tty.quit()
@@ -124,7 +124,7 @@ def journey(binary, size, captures, **env):
 
 
 def narrow(binary, **env):
-    with terminal(binary, (60, 20), **env) as tty:
+    with terminal(binary, (30, 10), **env) as tty:
         tty.wait("Resize to 80x24", timeout=1)
         tty.quit()
 

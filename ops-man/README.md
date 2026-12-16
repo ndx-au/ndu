@@ -48,7 +48,7 @@ ops-man doctor --json
 ops-man tui --fixture demo
 ```
 
-In an ordinary SSH session on the installed host, run `ops-man tui` for local readings, or `ops-man tui --mesh --fixture demo` for the offline mesh floor demo. Bare `ops-man` prints concise usage; unusable human invocations print usage, a valid example, and the [wiki](https://github.com/ndx-au/ops-man/wiki) to stderr with exit 2. Use **1–6** to switch views, **Enter** to inspect, **?** for help and **q** to exit. The [terminal guide](docs/terminal.md) covers the 80×24 minimum, `--ascii` / narrow-terminal [NDU branding fallbacks](docs/branding/README.md) and recovery. Explicit fixture mode shows REPLAY. No daemon or root access is required.
+Run `ops-man` or `ops-man tui` in an interactive terminal. The local dashboard opens immediately, and **f** switches to the read-only Fleet view. Use `ops-man tui --standalone` to keep the session local, or `ops-man tui --fixture demo` for a labeled read-only demo. Use **1–6** to switch views, **Enter** to inspect, **?** for help and **q** to exit. Press **6** for provider readiness and troubleshooting commands. The [terminal guide](docs/terminal.md) covers narrow layouts, accessibility and recovery.
 
 ## First operator check
 

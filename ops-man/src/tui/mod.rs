@@ -14,7 +14,7 @@ use ops_man::action::{self, Plan};
 use ops_man::mesh::{
     assemble_mesh_report,
     protocol::{MeshError, MeshTracker},
-    sub::{MeshSubscriber, SubscriptionState, default_endpoint},
+    sub::{MeshSubscriber, SubscriptionState, default_endpoint, mesh_disabled},
 };
 use ops_man::{Report, Request, Session, State, now_ms};
 use ratatui::{Terminal, backend::CrosstermBackend};
@@ -30,7 +30,7 @@ use std::{
     io::{self, BufWriter, IsTerminal, stdout},
     process::ExitCode,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
@@ -42,6 +42,7 @@ use std::{
 pub struct Display {
     pub ascii: bool,
     pub plain: bool,
+    pub standalone: bool,
 }
 
 struct Restore;
@@ -119,13 +120,18 @@ fn session(request: Request, display: Display) -> io::Result<()> {
     for signal in [SIGINT, SIGTERM, SIGHUP] {
         flag::register(signal, stop.clone())?;
     }
-    // One independent session per explicitly requested host or mesh. No implicit
-    // local read until the operator switches to the local tab.
+    let automatic = !display.standalone
+        && !request.mesh
+        && request.hosts.is_empty()
+        && request.timeline.file.is_none()
+        && request.fixture.is_none();
+    let fleet_mode = request.mesh || automatic;
     let mut requests: Vec<Request> = Vec::new();
-    if request.mesh {
+    if fleet_mode {
         requests.push(Request {
             command: "mesh".into(),
             hosts: Vec::new(),
+            mesh: true,
             controls: false,
             confirm: false,
             ..request.clone()
@@ -145,7 +151,8 @@ fn session(request: Request, display: Display) -> io::Result<()> {
     thread::scope(move |scope| {
         let mut targets = Vec::new();
         let _stop_workers = StopWorkers(stop.clone());
-        let mut active = 0;
+        let local = count - 1;
+        let mut active = if automatic { local } else { 0 };
         for request in requests {
             let mut initial_report = Report::new(&request);
             if request.command == "mesh" {
@@ -153,6 +160,9 @@ fn session(request: Request, display: Display) -> io::Result<()> {
             }
             let mut app = App::new(initial_report, display);
             app.multi = count > 1;
+            app.automatic = automatic && request.command != "mesh";
+            app.fixture = request.fixture.clone();
+            app.replay = request.timeline.file.is_some();
             app.controls = request.controls
                 && request.hosts.is_empty()
                 && !request.mesh
@@ -169,16 +179,25 @@ fn session(request: Request, display: Display) -> io::Result<()> {
             scope.spawn(move || {
                 Session::with_shutdown(worker_stop.clone(), || {
                     if request.command == "mesh" {
-                        let mut tracker = MeshTracker::default();
+                        let samples = Arc::new(Mutex::new((MeshTracker::default(), None)));
+                        let receive_samples = samples.clone();
                         let endpoint = if request.fixture.is_none() {
                             default_endpoint()
                         } else {
                             Err("fixture")
                         };
-                        let mut subscriber = endpoint
-                            .as_ref()
-                            .ok()
-                            .map(|p| MeshSubscriber::spawn(p.clone()));
+                        let may_start = env::var_os("NDU_MESHD_SOCKET").is_none();
+                        let mut subscriber = endpoint.as_ref().ok().map(|path| {
+                            MeshSubscriber::spawn_with_session(
+                                path.clone(),
+                                may_start,
+                                move |frame| {
+                                    if let Ok(mut samples) = receive_samples.lock() {
+                                        samples.1 = samples.0.apply_frame(&frame, now_ms()).err();
+                                    }
+                                },
+                            )
+                        });
                         while let Ok(_task) = work.recv() {
                             if worker_stop.load(Ordering::Relaxed) {
                                 break;
@@ -187,12 +206,13 @@ fn session(request: Request, display: Display) -> io::Result<()> {
                                 ops_man::collect(&request)
                             } else {
                                 let now = now_ms();
+                                let mut samples = samples.lock().expect("mesh tracker worker lock");
+                                let (tracker, decode_error) = &mut *samples;
                                 let mut errors = Vec::new();
-                                let mut transport_state = State::Fresh;
+                                let mut transport_state = State::Unavailable;
+                                let mut status = "Broker unavailable";
                                 if let Some(sub) = &subscriber {
-                                    if let Some(frame) = sub.take_latest()
-                                        && let Err(err) = tracker.apply_frame(&frame, now)
-                                    {
+                                    if let Some(err) = decode_error.take() {
                                         transport_state = match err {
                                             MeshError::Oversized => State::Oversized,
                                             MeshError::UnsupportedVersion(_) => State::Unsupported,
@@ -205,6 +225,11 @@ fn session(request: Request, display: Display) -> io::Result<()> {
                                         });
                                     }
                                     match sub.state() {
+                                        SubscriptionState::Disabled => {
+                                            *tracker = MeshTracker::default();
+                                            status = "Mesh disabled by policy";
+                                        }
+                                        SubscriptionState::Starting => status = "Broker starting",
                                         SubscriptionState::RejectedEndpoint(why) => {
                                             transport_state = State::Denied;
                                             tracker.set_transport_status(
@@ -231,7 +256,8 @@ fn session(request: Request, display: Display) -> io::Result<()> {
                                                 message: why,
                                             });
                                         }
-                                        SubscriptionState::Unavailable(why)
+                                        SubscriptionState::Missing(why)
+                                        | SubscriptionState::Unavailable(why)
                                             if errors.is_empty() =>
                                         {
                                             transport_state = State::Unavailable;
@@ -247,6 +273,7 @@ fn session(request: Request, display: Display) -> io::Result<()> {
                                             });
                                         }
                                         SubscriptionState::Disconnected => {
+                                            status = "Broker disconnected";
                                             tracker.set_transport_status(
                                                 "local_ipc",
                                                 sub.retries(),
@@ -254,6 +281,10 @@ fn session(request: Request, display: Display) -> io::Result<()> {
                                             );
                                         }
                                         SubscriptionState::Connected => {
+                                            if errors.is_empty() {
+                                                transport_state = State::Fresh;
+                                            }
+                                            status = "Broker running";
                                             tracker.set_transport_status(
                                                 "local_ipc",
                                                 sub.retries(),
@@ -273,7 +304,20 @@ fn session(request: Request, display: Display) -> io::Result<()> {
                                 let mut base = Report::new(&request);
                                 base.host = "mesh".into();
                                 base.collected_ms = now;
-                                assemble_mesh_report(base, &tracker, transport_state, errors, now)
+                                if mesh_disabled() {
+                                    *tracker = MeshTracker::default();
+                                    status = "Mesh disabled by policy";
+                                    transport_state = State::Unavailable;
+                                }
+                                let mut report = assemble_mesh_report(
+                                    base,
+                                    &tracker,
+                                    transport_state,
+                                    errors,
+                                    now,
+                                );
+                                report.data["broker_status"] = serde_json::json!(status);
+                                report
                             };
                             if publish.send(report).is_err() {
                                 break;
@@ -324,8 +368,21 @@ fn session(request: Request, display: Display) -> io::Result<()> {
         };
         let mut dirty = true;
         while !stop.load(Ordering::Relaxed) {
+            if automatic {
+                let fleet = &mut targets[0];
+                let changed = fleet.poll()?;
+                if active != 0 && changed {
+                    let state = fleet.app.fleet_summary();
+                    targets[local].app.fleet_status = state;
+                    dirty = true;
+                } else if active == 0 {
+                    dirty |= changed;
+                }
+            }
             let target = &mut targets[active];
-            dirty |= target.poll()?;
+            if !automatic || active != 0 {
+                dirty |= target.poll()?;
+            }
             let app = &mut target.app;
             if dirty {
                 screen.terminal.draw(|frame| app.draw(frame))?;
@@ -349,10 +406,16 @@ fn session(request: Request, display: Display) -> io::Result<()> {
                             && !app.editing
                             && !app.help
                             && !app.compact
-                            && matches!(k.code, Key::Char('[' | ']'))
+                            && (matches!(k.code, Key::Char('[' | ']'))
+                                || (automatic && k.code == Key::Char('f')))
                         {
+                            app.pending = None;
+                            if automatic {
+                                let state = targets[0].app.fleet_summary();
+                                targets[local].app.fleet_status = state;
+                            }
                             active = (active
-                                + if k.code == Key::Char(']') {
+                                + if matches!(k.code, Key::Char(']' | 'f')) {
                                     1
                                 } else {
                                     count - 1
@@ -459,6 +522,10 @@ impl Target {
 
 struct App {
     multi: bool,
+    automatic: bool,
+    fixture: Option<String>,
+    replay: bool,
+    fleet_status: String,
     report: Report,
     display: Display,
     view: View,
@@ -475,6 +542,7 @@ struct App {
     sorted: bool,
     scroll: u16,
     compact: bool,
+    narrow: bool,
     controls: bool,
     pending: Option<Plan>,
     submit: Option<Plan>,
@@ -510,6 +578,10 @@ impl App {
             report,
             display,
             multi: false,
+            automatic: false,
+            fixture: None,
+            replay: false,
+            fleet_status: "Broker connecting".into(),
             view: View::Overview,
             last_good: BTreeMap::default(),
             count: 0,
@@ -524,12 +596,30 @@ impl App {
             sorted: false,
             scroll: 0,
             compact: false,
+            narrow: false,
             controls: false,
             pending: None,
             submit: None,
             last_action: None,
         }
     }
+    fn fleet_summary(&self) -> String {
+        let summary = &self.report.data["summary"];
+        let status = self.report.data["broker_status"]
+            .as_str()
+            .unwrap_or("Broker connecting");
+        let discovered = summary["total"].as_u64().unwrap_or(0);
+        if status == "Broker running" && discovered == 0 {
+            return "Waiting for live peers".into();
+        }
+        if discovered == 0 {
+            return status.into();
+        }
+        let reporting = summary["reporting"].as_u64().unwrap_or(0);
+        let stale = summary["telemetry_stale"].as_u64().unwrap_or(0);
+        format!("{status} | {discovered} seen | {reporting} reporting | {stale} stale")
+    }
+
     fn filtered(&self) -> Vec<&Value> {
         let query = self.query.to_lowercase();
         let mut result: Vec<_> = rows(&self.report, self.view)
@@ -652,6 +742,9 @@ impl App {
         !self.view.field().is_empty() || (self.report.host == "mesh" && self.view == View::Overview)
     }
     fn action_preview(&self, verb: &str) -> Result<Plan, &'static str> {
+        if self.narrow {
+            return Err("Resize to 80x24 to review the full confirmation");
+        }
         if self.loading {
             return Err("Wait for refresh");
         }

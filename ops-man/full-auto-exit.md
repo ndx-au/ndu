@@ -1,5 +1,11 @@
 # Full-Auto Exit Report
 
+## Suite M7 · Partial qualification
+
+Provider diagnostics, labeled replay and terminal layout trials passed. The [viewer retest](../docs/ux/viewer-acceptance.md) records partial acceptance for P16 and P17. Live controls remain separate from read-only mesh. The exact comparison binaries for [#98](https://github.com/ndx-au/ndu/issues/98) were unavailable in the inspected local and hosted artifacts. Source pins and a frozen Python wheel do not establish the same executable comparison. Recover the exact pins and repeat the same state assertions on the bound and omitted-binding cases before #99 and #165 can close.
+
+## Previous run
+
 - **Repository:** `ndx-au/ops-man` (`qualify/pinned-r7-ssh`, draft PR #79)
 - **Run window UTC:** 2026-12-15T09:17:39Z to 2026-12-16T00:08:35Z
 - **Start revision:** `cbad022` · **Integrated revision before this report:** `ba218f6`

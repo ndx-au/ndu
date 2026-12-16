@@ -1,5 +1,22 @@
 # Full-auto exit report
 
+## M7 · PARTIAL_WITH_BLOCKERS
+
+The candidate is on `candidate/ndu-m7`. The public installer still selects alpha.6. The last production source change is signed `6fd2987`. M7 adds automatic scoped mesh participation, a standalone override, live provider summaries, a diagnostic single-host view, automatic fleet transitions and revised operator diagnostics.
+
+### Verified operator outcomes
+
+- [P28](phase-fix-P28.md) independently reproduced the released installer baseline and challenged the automatic sharing policy. The released baseline remains available for regression comparison.
+- [Ops Mon](docs/ux/ops-mon-retest.md) identified the CPU workload and showed device and interface activity. The [fleet and Herdr workload](docs/ux/monitor-performance.md) passed. The [independent viewer checks](docs/ux/viewer-acceptance.md) covered missing observations, partial incidents, narrow layouts, history and local-only isolation.
+- [Installer verification](docs/ux/installer-retest.md) exercised user service ownership, quiet mode, standalone, and LAN decisions with simulated service managers. [Sleepi parity](docs/ux/sleepi-parity.md) covered live and offline states. [Consent withdrawal](docs/ux/provider-consent.md) stopped remote delivery while local observation continued.
+- [P29](phase-fix-P29.md) verified remote CPU and memory and the Sleepi handoff. The [installed provider harness](docs/ux/provider-controls.md) exposed and verified fixes for retained sampler children and stale frames after viewer suspension. Linux namespaces, test signing and simulated tailnet membership do not establish physical fleet compatibility.
+
+### Resume
+
+Complete the [Resource Cop export gate](https://github.com/ndx-au/ndu/issues/155), then recheck #171 and #173. Preserve the Ops Man #98 and #99 action provenance requirements. Complete the component platform gates, managed Linux and macOS user sessions, separate real LAN and tailnet runs, WSL and physical Moshi evidence. Keep the candidate unpublished until P32 passes. No website deployment or live infrastructure changes were made during this run.
+
+## Earlier releases
+
 ## M6 · PARTIAL_WITH_BLOCKERS
 
 P18–P26 passed for [v0.1.0-alpha.5](https://github.com/ndx-au/ndu/releases/tag/v0.1.0-alpha.5) at signed source `8ec057f`. P27 remains partial. The [artifact workflow](https://github.com/ndx-au/ndu/actions/runs/49776375097) built 36 executables on four targets. All eleven source workflows passed. Resource Cop's tray handoff test encountered a temporary executable-busy error and passed on rerun. The SSH fixture budget was raised to 15 seconds while retaining its deliberate 30-second timeout control.

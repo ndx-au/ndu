@@ -1,5 +1,11 @@
 # Full-Auto Exit Report
 
+## Suite M7 · Partial qualification
+
+P25 passed the Linux [runtime and policy comparison](../docs/ux/sleepi-parity.md). First-use startup still preserves existing files. The passive aggregate socket supports broker polling and standalone isolation. P26 remains partial pending all component and integrated controls. See [provider controls](../docs/ux/provider-controls.md) for state changes, cancellation and expiry evidence.
+
+## Previous run
+
 ## Shipping update
 
 The owner approved the Rust cutover for alpha.4. Sleepi integrated the

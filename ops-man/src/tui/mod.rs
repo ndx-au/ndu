@@ -1,7 +1,7 @@
 //! Terminal lifecycle and operator interaction. The collector never draws.
 mod render;
 
-use crate::terminal_output::{NonblockingFd, TerminalOutput};
+use crate::terminal_output::{NonblockingFd, ShutdownRequested, TerminalOutput};
 
 use crossterm::{
     cursor::Show,
@@ -106,13 +106,35 @@ pub fn run(mut request: Request, mut display: Display) -> ExitCode {
     }
     display.plain |= env::var_os("NO_COLOR").is_some();
     request.command = "status".into();
-    match session(request, display) {
+    match session(request, display).or_else(handle_shutdown) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             crate::terminal_output::report_error(&format!("Terminal closed: {e}\n"));
             ExitCode::FAILURE
         }
     }
+}
+
+// A signal can arrive mid-frame. Only our writer's explicit cancellation
+// means clean shutdown. Preserve real PTY failures, including output stalls.
+fn handle_shutdown(error: io::Error) -> io::Result<()> {
+    if error.get_ref().is_some_and(|e| e.is::<ShutdownRequested>()) {
+        Ok(())
+    } else {
+        Err(error)
+    }
+}
+
+#[test]
+fn signal_during_draw_is_clean_but_output_failure_is_not() {
+    use std::io::Write;
+    let stop = AtomicBool::new(true);
+    TerminalOutput::new(&stop)
+        .write_all(b"frame")
+        .or_else(handle_shutdown)
+        .unwrap();
+    assert!(handle_shutdown(io::Error::other("terminal shutdown requested")).is_err());
+    assert!(handle_shutdown(io::ErrorKind::TimedOut.into()).is_err());
 }
 
 fn session(request: Request, display: Display) -> io::Result<()> {
@@ -395,10 +417,16 @@ fn session(request: Request, display: Display) -> io::Result<()> {
             }
             let input = {
                 let _input = NonblockingInput::start()?;
-                if event::poll(Duration::from_millis(40))? {
-                    Some(event::read()?)
-                } else {
-                    None
+                let event = event::poll(Duration::from_millis(40))
+                    .and_then(|ready| ready.then(event::read).transpose());
+                match event {
+                    Err(e)
+                        if e.kind() == io::ErrorKind::Interrupted
+                            && stop.load(Ordering::Relaxed) =>
+                    {
+                        break;
+                    }
+                    other => other?,
                 }
             };
             if let Some(input) = input {

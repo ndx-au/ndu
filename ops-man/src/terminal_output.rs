@@ -46,6 +46,17 @@ fn write_fd(fd: RawFd, bytes: &[u8]) -> io::Result<usize> {
     }
 }
 
+#[derive(Debug)]
+pub(crate) struct ShutdownRequested;
+
+impl std::fmt::Display for ShutdownRequested {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("terminal shutdown requested")
+    }
+}
+
+impl std::error::Error for ShutdownRequested {}
+
 pub(crate) struct TerminalOutput<'a> {
     stop: Option<&'a AtomicBool>,
     recovery: Option<&'a Cell<bool>>,
@@ -83,7 +94,7 @@ impl Write for TerminalOutput<'_> {
         loop {
             if stop.load(Ordering::Relaxed) {
                 // Write::write_all automatically retries Interrupted.
-                return Err(io::Error::other("terminal shutdown requested"));
+                return Err(io::Error::other(ShutdownRequested));
             }
             match write_fd(libc::STDOUT_FILENO, bytes) {
                 Err(error)

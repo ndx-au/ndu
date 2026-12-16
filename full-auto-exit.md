@@ -2,11 +2,11 @@
 
 ## M7 · PARTIAL_WITH_BLOCKERS
 
-The candidate is on `candidate/ndu-m7`. The public installer still selects alpha.6. The last production source change is signed `3b3b706`. M7 adds automatic scoped mesh participation, a standalone override, live provider summaries, a diagnostic single-host view, automatic fleet transitions and revised operator diagnostics.
+The candidate is on `candidate/ndu-m7`. The public installer still selects alpha.6. The installer retest used signed `3b3b706`. M7 adds automatic scoped mesh participation, a standalone override, live provider summaries, a diagnostic single-host view, automatic fleet transitions and revised operator diagnostics.
 
 ### Verified operator outcomes
 
-All ten regular workflows and the [native package matrix](https://github.com/ndx-au/ndu/actions/runs/49823619461) passed on the source revision. [Ops Man terminal CI](https://github.com/ndx-au/ndu/actions/runs/49823622410) required a retry after a macOS shutdown failure during incomplete input. The cause remains unresolved.
+All ten regular workflows and the [native package matrix](https://github.com/ndx-au/ndu/actions/runs/49823619461) passed on `3b3b706`. [Ops Man terminal CI](https://github.com/ndx-au/ndu/actions/runs/49823622410) required a retry after a macOS shutdown failure during incomplete input. The [same exit code recurred in mesh mode](https://github.com/ndx-au/ndu/actions/runs/49826188718). A subsequent fix distinguishes explicit writer cancellation from genuine output failures and handles interrupted input during shutdown. The original logs did not capture the exact error. Check the candidate head for subsequent CI results.
 
 - [P28](phase-fix-P28.md) independently reproduced the released installer baseline and challenged the automatic sharing policy. The released baseline remains available for regression comparison.
 - [Ops Mon](docs/ux/ops-mon-retest.md) identified the CPU workload and showed device and interface activity. The [fleet and Herdr workload](docs/ux/monitor-performance.md) passed. The [independent viewer checks](docs/ux/viewer-acceptance.md) covered missing observations, partial incidents, narrow layouts, history and local-only isolation.

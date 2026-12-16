@@ -200,6 +200,43 @@ fn detect(home: &Path) -> Vec<String> {
         .collect()
 }
 
+fn target_id(home: &Path, target: &Path) -> &'static str {
+    TARGETS
+        .iter()
+        .find(|(_, path)| home.join(path) == target)
+        .expect("validated harness destination")
+        .0
+}
+
+fn require_managed(home: &Path, state: &State, requested: &[String]) -> Result<(), String> {
+    for name in requested {
+        let target = target_root(home, name, false);
+        if let Ok(Some(path)) = &target
+            && state.targets.contains_key(target_id(home, path))
+        {
+            continue;
+        }
+        let hint = if state.targets.is_empty() {
+            "No harnesses are opted in. Run --list-skills or --install-skills.".to_string()
+        } else {
+            let scopes = state
+                .targets
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!(
+                "Opted-in targets: {scopes}. Select one with --skill-harness or run --list-skills."
+            )
+        };
+        return Err(match target {
+            Ok(_) => format!("Skill harness {name} is missing or unmanaged. {hint}"),
+            Err(error) => format!("{error}. {hint}"),
+        });
+    }
+    Ok(())
+}
+
 fn apply(
     home: &Path,
     root: &Path,
@@ -208,6 +245,9 @@ fn apply(
     requested: &[String],
     quiet: bool,
 ) -> Result<(), String> {
+    if action != Action::Install {
+        require_managed(home, &state, requested)?;
+    }
     let requested = if requested.is_empty() {
         if action == Action::Install {
             detect(home)
@@ -223,18 +263,14 @@ fn apply(
     let mut handled = BTreeSet::new();
     for name in requested {
         let Some(target) = target_root(home, &name, action == Action::Install)? else {
-            // Explicit removal still ends the opt-in when the target was deleted.
+            // Unqualified removal clears opt-ins for deleted directories.
             if action == Action::Remove {
                 state.targets.remove(&name);
                 save(root, &state)?;
             }
             continue;
         };
-        let canonical = TARGETS
-            .iter()
-            .find(|(_, path)| home.join(path) == target)
-            .expect("validated harness destination")
-            .0;
+        let canonical = target_id(home, &target);
         if !handled.insert(canonical) {
             continue;
         }
@@ -266,7 +302,15 @@ fn apply(
                 .iter()
                 .map(|(relative, data)| ((*relative).to_string(), checksum(data)))
                 .collect();
-            if old == Some(&current) && matches(&path, &current) {
+            if let Some(owned) = old
+                && matches(&path, &current)
+            {
+                // The previous write may have activated the skill before
+                // persisting the updated manifest. Recover known ownership.
+                if owned != &current {
+                    state_entry.insert((*skill).into(), current);
+                    save(root, &state)?;
+                }
                 continue;
             }
             if replace(&target, skill, assets, old)? {
@@ -283,6 +327,15 @@ fn apply(
         save(root, &state)?;
     }
     Ok(())
+}
+
+fn skill_status(path: &Path, hashes: Option<&Hashes>) -> Option<&'static str> {
+    match hashes {
+        Some(hashes) if matches(path, hashes) => Some("managed"),
+        Some(_) => Some("modified or missing"),
+        None if fs::symlink_metadata(path).is_ok() => Some("unmanaged"),
+        None => None,
+    }
 }
 
 fn list(home: &Path, state: &State, requested: &[String]) {
@@ -305,13 +358,9 @@ fn list(home: &Path, state: &State, requested: &[String]) {
                         "unmanaged"
                     }
                 );
-                if let Some(owned) = selected {
-                    for (skill, hashes) in owned {
-                        let status = if matches(&path.join(skill), hashes) {
-                            "managed"
-                        } else {
-                            "modified or missing"
-                        };
+                for (skill, _) in SHIPPED_SKILLS {
+                    let hashes = selected.and_then(|owned| owned.get(*skill));
+                    if let Some(status) = skill_status(&path.join(skill), hashes) {
                         println!("  {skill}: {status}");
                     }
                 }
@@ -347,7 +396,7 @@ pub fn run(action: Action, harnesses: &[String], quiet: bool) -> Result<(), Stri
         return Ok(());
     }
     if action != Action::Install && !root.exists() {
-        return Ok(());
+        return require_managed(&home, &State::default(), harnesses);
     }
     create_beneath(&home, relative)?;
     let _lock = FileLock::acquire(&root.join(".lock"))?;
@@ -442,6 +491,29 @@ mod tests {
             b"operator content"
         );
 
+        let mut installed = load(&root).unwrap();
+        assert_eq!(
+            skill_status(&occupied, installed.targets["claude"].get("ndu-sleepi")),
+            Some("unmanaged")
+        );
+
+        // Simulate activation succeeding while updating ownership failed.
+        installed
+            .targets
+            .get_mut("claude")
+            .unwrap()
+            .get_mut("ndu")
+            .unwrap()
+            .insert("SKILL.md".into(), checksum(b"older ownership hash"));
+        save(&root, &installed).unwrap();
+        apply(&home, &root, installed, Action::Update, &[], true).unwrap();
+        let repaired = load(&root).unwrap();
+        assert_eq!(
+            skill_status(&target.join("ndu"), repaired.targets["claude"].get("ndu")),
+            Some("managed")
+        );
+        assert!(!repaired.targets["claude"].contains_key("ndu-sleepi"));
+
         let extra = target.join("ndu-install/operator-extra-dir");
         fs::create_dir(&extra).unwrap();
         apply(
@@ -483,5 +555,30 @@ mod tests {
         fs::create_dir(home.join(".claude")).unwrap();
         symlink(&root, home.join(".claude/skills")).unwrap();
         assert!(target_root(&home, "claude", true).is_err());
+
+        fs::remove_file(home.join(".codex/skills")).unwrap();
+        let error = apply(
+            &home,
+            &root,
+            load(&root).unwrap(),
+            Action::Remove,
+            &["codex".into()],
+            true,
+        )
+        .unwrap_err();
+        assert!(error.contains("codex is missing or unmanaged"));
+        assert!(error.contains("Opted-in targets: agents"));
+        assert_eq!(fs::read_dir(&target).unwrap().count(), SHIPPED_SKILLS.len());
+        assert!(load(&root).unwrap().targets.contains_key("agents"));
+        apply(
+            &home,
+            &root,
+            load(&root).unwrap(),
+            Action::Remove,
+            &["agents".into()],
+            true,
+        )
+        .unwrap();
+        assert_eq!(fs::read_dir(&target).unwrap().count(), 0);
     }
 }

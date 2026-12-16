@@ -238,3 +238,40 @@ fn direct_fallback_enforces_memory_ceiling_when_systemd_scope_unavailable() {
         .unwrap();
     assert!(status_out.status.success());
 }
+
+#[test]
+fn group_limit_includes_siblings_and_survives_launcher_exit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let socket = tmp.path().join("resource-cop/daemon.sock");
+    let _daemon = spawn_daemon(tmp.path(), &socket);
+    for launcher in ["wait", "exit 0"] {
+        let script = format!(
+            "for i in 1 2; do python3 -c 'import time; time.sleep(.15); b=bytearray(32*1024*1024); time.sleep(.5)' & done; {launcher}"
+        );
+        let out = Command::new(env!("CARGO_BIN_EXE_rcop"))
+            .env_remove("XDG_RUNTIME_DIR")
+            .env_remove("DBUS_SESSION_BUS_ADDRESS")
+            .arg("--socket")
+            .arg(&socket)
+            .args([
+                "run",
+                "--profile",
+                "test",
+                "--ram",
+                "56M",
+                "--report-json",
+                "--",
+                "sh",
+                "-c",
+                &script,
+            ])
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(137), "{launcher}: {stderr}");
+        let report: serde_json::Value =
+            serde_json::from_str(stderr.lines().last().unwrap()).unwrap();
+        assert_eq!(report["memory_events_high"], 1);
+        assert_eq!(report["memory_guard"], "sampled_group_rss");
+    }
+}

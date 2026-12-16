@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndu",
-  "reconciled_at": "2026-12-16T13:49:05Z",
+  "reconciled_at": "2026-12-16T14:08:15Z",
   "roadmap_sha256": "5fa29a344bae091a56cfef84e728c94156d0bbb0bef0e4c7f6fae0cf98e6dd41",
   "phases": {
     "P00": {
@@ -1755,9 +1755,13 @@
           "url": "https://github.com/ndx-au/ndu/issues/170",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-16T13:47:26Z",
-          "comments": [],
-          "evidence": []
+          "updated_at": "2026-12-16T14:07:20Z",
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/170#issuecomment-7773418854"
+          ],
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/170#issuecomment-7773418854"
+          ]
         },
         {
           "id": "P29-S02",
@@ -1766,9 +1770,13 @@
           "url": "https://github.com/ndx-au/ndu/issues/171",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-16T13:47:27Z",
-          "comments": [],
-          "evidence": []
+          "updated_at": "2026-12-16T14:07:18Z",
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/171#issuecomment-7773418186"
+          ],
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/171#issuecomment-7773418186"
+          ]
         },
         {
           "id": "P29-S03",
@@ -1777,9 +1785,13 @@
           "url": "https://github.com/ndx-au/ndu/issues/172",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-16T13:47:29Z",
-          "comments": [],
-          "evidence": []
+          "updated_at": "2026-12-16T14:07:19Z",
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/172#issuecomment-7773418526"
+          ],
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/172#issuecomment-7773418526"
+          ]
         },
         {
           "id": "P29-S04",
@@ -1788,13 +1800,19 @@
           "url": "https://github.com/ndx-au/ndu/issues/173",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-16T13:47:31Z",
-          "comments": [],
-          "evidence": []
+          "updated_at": "2026-12-16T14:07:18Z",
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/173#issuecomment-7773418241"
+          ],
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/173#issuecomment-7773418241"
+          ]
         }
       ],
       "integrated_review": false,
-      "alerts": []
+      "alerts": [
+        "Independent installed qualification incomplete"
+      ]
     },
     "P30": {
       "planned": false,

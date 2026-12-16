@@ -1,5 +1,8 @@
 # NDU · NDX Developer Utilities
 
+**Workspace candidate** · [Diagnose compilation pressure](docs/pressure-console.md) with `ndu --agent`. In either viewer press **h** to toggle guidance and **p** to toggle anomaly pinning. Check installed help before using these options on older releases.
+
+
 Find out why a workstation is slowing down, decide where to run a build and monitor a fleet from a terminal or coding agent.
 
 - [Resource Cop](resource-cop/) records pressure incidents and helps pace workloads.

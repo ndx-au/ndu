@@ -6,7 +6,7 @@
 
 Open `ops-mon` to see local diagnostics. When another participating machine sends a fresh observation, the dashboard switches to the fleet grid. A discovered peer can be waiting for its first reading. Compare `ndu mesh status` and `ndu mesh peers` to distinguish an inactive broker, a missing route and missing measurements.
 
-Normal installations use a managed user service when available. Interactive viewers can start a temporary broker. Automatic mode uses the Tailscale CLI and the selected tailnet interface, subject to network policy. If Tailscale is unavailable, local monitoring continues. LAN publication requires consent for the identified LAN. Unknown networks remain off. The automatic TCP port is 43111.
+Normal installations use a managed user service when available. Interactive viewers read a permitted running broker and never start one. Automatic mode uses the Tailscale CLI and the selected tailnet interface, subject to network policy. If Tailscale is unavailable, local monitoring continues. LAN publication requires consent for the identified LAN. Unknown networks remain off. The automatic TCP port is 43111.
 
 **Who can read the data?** Mesh has no application login. Treat every reachable peer on a participating network as a potential reader. The stream carries aggregate measurements such as CPU, available memory, pressure and service counts. Process names, PIDs, command lines and service names stay local. Peer identifiers are labels and do not establish identity.
 

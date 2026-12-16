@@ -119,12 +119,12 @@ See the [ten-minute release measurements](docs/performance.md) for dashboard CPU
 
 ## Local diagnostics and mesh
 
-Ops Mon opens local diagnostics, reuses an owner-scoped `meshd` when available, or starts the installed sibling broker with `meshd run --auto`. The broker applies NDU LAN and tailnet permissions. Ops Mon uses the local Unix socket at `$XDG_RUNTIME_DIR/ndu/meshd.sock`; when the runtime variable is unset it uses `$HOME/.local/state/ndu/run` as its private runtime. `--mesh` explicitly selects the same interactive behavior. `--standalone` opens diagnostics without contacting the broker. A profile's `"mesh": false`, `NDU_MESH_DISABLED=1` or the presence of `${XDG_CONFIG_HOME:-$HOME/.config}/ndu/mesh-disabled` also suppresses mesh use. Offline validation and single-shot JSON collection are independent of the broker.
+Ops Mon opens local diagnostics, reads a permitted owner-scoped `meshd` when available and leaves a stopped broker alone. The broker applies NDU LAN and tailnet permissions. Ops Mon uses the local Unix socket at `$XDG_RUNTIME_DIR/ndu/meshd.sock`; when the runtime variable is unset it uses `$HOME/.local/state/ndu/run` as its private runtime. `--mesh` explicitly selects the same interactive behavior. `--standalone` opens diagnostics without contacting the broker. A profile's `"mesh": false`, `NDU_MESH_DISABLED=1` or the presence of `${XDG_CONFIG_HOME:-$HOME/.config}/ndu/mesh-disabled` also suppresses mesh use. Offline validation and single-shot JSON collection are independent of the broker.
 
 - Start with **1** for the overview. Use **2** to find a PID and its CPU or resident memory usage, **3** to inspect cores, **4** to compare device activity with mount capacity, and **5** for network rates. Use **6** for the recent in-memory history. In Processes, **m** switches the sort metric and **i** shows available process I/O counters.
 - Read the sample age and the trend window before attributing a resource spike. Warmup means the collector needs another valid interval. Restricted counters, unsupported observations and gaps have their own labels. Use the Devices tab to compare block-device traffic with I/O pressure and occupied mount capacity.
 - A bare launch opens the fleet grid when a remote peer reports fresh CPU or available memory. **d** keeps local diagnostics open. **g** returns to the grid and **s** opens slideshow. Press **a** to resume automatic view switching. The automatic view returns to diagnostics if live peers or the broker disappear.
-- In the fleet, use **h/l** or the arrow keys to select a host and **Enter** to inspect it. **Esc** returns to the previous view. **o** cycles grid sort through profile order, I/O pressure, CPU, available memory, connection state and name. **Space** pauses or resumes multi-host slideshow rotation while collection continues.
+- In the fleet, use **Left/Right** or **BackTab/l** to select a host and **Enter** to inspect it. **Esc** returns to the previous view. **o** cycles grid sort through profile order, I/O pressure, CPU, available memory, connection state and name. **Space** pauses or resumes multi-host slideshow rotation while collection continues.
 - On a narrow terminal, use **1–6** or **Tab** to navigate local sections and **j/k** when a section scrolls. Press **?** for mode-specific help and **q** to quit. Closing a viewer releases its observer connection.
 
 ## Remove
@@ -144,3 +144,5 @@ Read the [requirements](PRD.md), [roadmap](ROADMAP.md) and [agent workflow](AGEN
 ## License and attribution
 
 [MIT](LICENSE). The bundled dotProgress specification and optional agent integration come from [upstream revision 64c6d08](https://github.com/ndx-au/dotProgress/tree/64c6d08a2dcc81d56f218dab9b0f9c55d0227bcc). Their [MIT notice](.progress/LICENSE) covers those materials.
+
+Press **h** or **H** for hints, **p** for pressure pinning and **/** to filter the fleet grid. **Esc** clears the filter. Both hints and pinning start enabled. See [pressure diagnosis](../docs/pressure-console.md).

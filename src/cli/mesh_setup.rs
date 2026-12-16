@@ -193,13 +193,17 @@ pub fn report() -> Result<Value, String> {
     let saved = decision_path()
         .and_then(|path| decisions(&path))
         .map_err(|error| error.to_string())?;
-    let mut result = if installed && disabled.is_none() {
+    // A passive local query can still find a manually managed broker after
+    // automatic participation has been disabled.
+    let mut result = if installed {
         daemon(&executable, &["peers", "--json"])
             .unwrap_or_else(|error| json!({"state":"degraded","readiness_error":error}))
     } else {
         json!({"state": if disabled.is_some() { "disabled" } else { "unavailable" }})
     };
-    let reason = if ownership == "conflict" {
+    let reason = if disabled.is_some() && result["state"] == "running" {
+        "Automatic participation is disabled. A broker is still running. Check meshd status and its owner."
+    } else if ownership == "conflict" {
         "A separately owned service controls its own listeners."
     } else if let Some(disabled) = disabled {
         if disabled == "user-disabled" {

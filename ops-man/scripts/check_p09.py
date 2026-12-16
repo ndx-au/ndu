@@ -363,12 +363,10 @@ def check_automatic_fleet_readiness():
 
         env = {"PATH": f"{path_dir}:/usr/bin:/bin", "HOME": tmp, "TMPDIR": tmp}
         with patch.dict(os.environ, env, clear=True), socket.socket(socket.AF_UNIX) as server:
-            # Keep the endpoint absent until the TUI requests a local broker.
+            # A passive viewer must work before the endpoint appears.
             with terminal(binary, (120, 40), fixture=None) as tty:
-                deadline = time.monotonic() + 3
-                while not (root / "sibling-args").exists() and time.monotonic() < deadline:
-                    time.sleep(0.01)
-                assert (root / "sibling-args").read_text().splitlines() == ["run", "--auto"]
+                tty.wait("Overview", "f Fleet", timeout=3)
+                assert not (root / "sibling-args").exists()
                 assert not (root / "path-broker").exists()
                 server.bind(str(sock))
                 server.listen(1)
@@ -387,7 +385,9 @@ def check_automatic_fleet_readiness():
                     conn.sendall(frame)
                     tty.wait("fleet-peer", "Seen 1", "Reporting 1", timeout=7)
                     tty.quit()
-    print("Automatic fleet readiness passed")
+            assert not (root / "sibling-args").exists()
+            assert not (root / "path-broker").exists()
+    print("Passive fleet readiness passed")
 
 
 if __name__ == "__main__":

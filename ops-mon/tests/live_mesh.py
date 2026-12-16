@@ -206,10 +206,10 @@ def automatic(cleanup, binary, env, root, endpoint):
     endpoint.unlink()
 
     viewer = Viewer(cleanup, monitor, env)
-    eventually(launch.is_file, 3, "viewer did not start a sibling broker")
-    assert launch.read_text() == "run --auto\n"
     eventually(lambda: viewer.contains("Mesh unavailable"), 2, "unavailable fallback missing")
-    return viewer.exit("quit")
+    elapsed = viewer.exit("quit")
+    assert not launch.exists(), "viewer launched a missing broker"
+    return elapsed
 
 
 def main():

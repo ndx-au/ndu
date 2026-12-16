@@ -99,15 +99,19 @@ ndx_install() (
         LC_ALL=C awk -F '"' -v key="$1" '
             $2 == "schema" {
                 if (++schema != 1 || $3 !~ /^[[:space:]]*:[[:space:]]*1,[[:space:]]*$/)
-                    exit 1
+                    malformed = 1
             }
             $2 == key {
                 if (++count != 1 || NF != 5 || $1 !~ /^[[:space:]]*$/ ||
                     $3 !~ /^[[:space:]]*:[[:space:]]*$/ || $5 !~ /^,?[[:space:]]*$/)
-                    exit 1
+                    malformed = 1
                 value = $4
             }
-            END { if (schema != 1 || count != 1) exit 1; print value }
+            END {
+                if (malformed || schema != 1) exit 1
+                if (!count) exit 2
+                print value
+            }
         ' "$work/catalogue"
     }
 
@@ -217,6 +221,25 @@ ndx_install() (
             if [ -z "$installer_sha" ]; then
                 installer_sha=$(catalogue_field "installer_sha256_$host") ||
                     fail "Invalid release catalogue digest for $host."
+            fi
+            if [ "$os" = linux ]; then
+                if minimum=$(catalogue_field "minimum_glibc_$host"); then
+                    installed=$(getconf GNU_LIBC_VERSION 2>/dev/null) || installed=
+                    LC_ALL=C awk -v installed="${installed#glibc }" -v minimum="$minimum" '
+                        BEGIN {
+                            if (installed !~ /^[0-9]+\.[0-9]+(\.[0-9]+)?$/ ||
+                                minimum !~ /^[0-9]+\.[0-9]+(\.[0-9]+)?$/) exit 1
+                            split(installed, actual, ".")
+                            split(minimum, needed, ".")
+                            for (i = 1; i <= 3; i++) {
+                                if (actual[i] + 0 > needed[i] + 0) exit 0
+                                if (actual[i] + 0 < needed[i] + 0) exit 1
+                            }
+                        }
+                    ' || fail "$tag for $host requires glibc $minimum or newer (found ${installed:-no glibc version}). Use a distribution with a supported glibc version."
+                else
+                    [ "$?" -eq 2 ] || fail "Invalid release catalogue glibc requirement for $host."
+                fi
             fi
         fi
         case "$public_channel:$tag" in

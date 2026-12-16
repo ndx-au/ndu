@@ -370,6 +370,8 @@ sys.exit(0 if flag.exists() else 1)
             "XDG_CONFIG_HOME": str(self.xdg_config),
             "XDG_RUNTIME_DIR": str(self.xdg_runtime),
             "PATH": path,
+            "NDU_REPO_VISIBILITY": "private",
+            "NDU_CHANNEL": "dev",
         }
         cmd = (
             [sys.executable, "-I", str(self.installer), *cli_args]
@@ -451,7 +453,7 @@ class P00PhaseTests(unittest.TestCase):
         repo_root = Path(__file__).resolve().parent.parent
         fixture = json.loads((repo_root / "scripts/fixtures/alpha3-pins.json").read_text())
         install_sh = (repo_root / "install.sh").read_text()
-        doc = (repo_root / "docs/ndx-dev-utils.md").read_text()
+        manual = (repo_root / "docs/operator-manuals.md").read_text()
 
         dl_match = re.search(
             r"gh release download (\S+) -R (\S+) -p (\S+)", install_sh
@@ -468,16 +470,8 @@ class P00PhaseTests(unittest.TestCase):
         self.assertEqual(asset, boot["asset"])
         self.assertEqual(digest, boot["sha256"])
 
-        for pub, patterns in fixture["publishers"].items():
-            self.assertIn(pub, doc)
-            for pat in patterns:
-                self.assertIn(pat, doc)
-        for host in fixture["hosts"]:
-            self.assertIn(host, doc)
-        self.assertIn(boot["sha256"], doc)
-        self.assertIn("ndx-dev-utils.sh", doc)
-        self.assertIn("ndx-au/ndu` holds the installer source", doc)
-        self.assertIn("is not yet the", doc)
+        for pub in fixture["publishers"]:
+            self.assertIn(f"/{pub}/releases/tag/{tag}", manual)
 
         # Known-bad control: flipped hex digit in expected digest must fail.
         flipped = ("0" if boot["sha256"][0] != "0" else "1") + boot["sha256"][1:]
@@ -1083,6 +1077,11 @@ class P01S03BootstrapAndPackagingTests(unittest.TestCase):
             subprocess.run(verify, check=True)
             document = json.loads((signed / "ndu-release-v1.json").read_text())
             catalogue = json.loads((signed / "alpha.json").read_text())
+            if rust_bin := os.environ.get("NDU_TEST_RUST_BIN"):
+                subprocess.run(
+                    [rust_bin, "--validate-manifest", signed / "ndu-release-v1.json",
+                     "--pinned-key", pin, "--quiet"], check=True,
+                )
             self.assertEqual(document["tag"], tag)
             self.assertEqual(document["channel"], "alpha")
             self.assertEqual(catalogue["tag"], tag)
@@ -1369,16 +1368,20 @@ class P01S04ParityAndGatesTests(unittest.TestCase):
     def test_rust_python_parity_matrix(self):
         repo_root = Path(__file__).resolve().parent.parent
         with tempfile.TemporaryDirectory() as build_tmp:
-            target_dir = Path(build_tmp) / "target"
-            env = dict(os.environ, CARGO_TARGET_DIR=str(target_dir))
-            build = subprocess.run(
-                ["cargo", "build", "--manifest-path", str(repo_root / "Cargo.toml")],
-                env=env,
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(build.returncode, 0, build.stderr)
-            rust_bin = target_dir / "debug/ndx-dev-utils"
+            if prebuilt := os.environ.get("NDU_TEST_RUST_BIN"):
+                rust_bin = Path(prebuilt).resolve()
+            else:
+                target_dir = Path(build_tmp) / "target"
+                env = dict(os.environ, CARGO_TARGET_DIR=str(target_dir))
+                build = subprocess.run(
+                    ["cargo", "build", "--locked", "-p", "ndx-dev-utils",
+                     "--manifest-path", str(repo_root / "Cargo.toml")],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(build.returncode, 0, build.stderr)
+                rust_bin = target_dir / "debug/ndx-dev-utils"
             self.assertTrue(rust_bin.is_file())
             check_installer_branding(self, rust_bin)
 

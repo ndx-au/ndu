@@ -1,61 +1,70 @@
 # Consolidated NDU prerelease artifacts
 
 The Native suite artifacts workflow builds the five NDU products from one
-workspace revision for Linux and macOS on x86-64 and ARM64. Its flat
-`suite-release` artifact is assembled from all 20 native build artifacts.
-Assembly requires all 36 executables and includes the shell entry point,
-optional Python installer, first-party MIT and Crossterm notices, source
-attribution, release marker and SHA-256 inventory.
+workspace revision. It targets Linux and macOS on x86-64 and ARM64. The
+`ndu-native-suite` workflow artifact contains all 36 native executables,
+the shell entry point, licenses, source attribution,
+`ndu-consolidated-v1.json` and `SHA256SUMS`.
 
-Download the flat bundle from the successful workflow run for the intended
-revision. Verify `SHA256SUMS` and use the normal signed tag and GitHub draft
-release process. Upload the complete bundle to one release in `ndx-au/ndu`
-before publishing the draft. The marker `ndu-consolidated-v1.json` identifies
-the asset layout. GitHub's authenticated per-asset SHA-256 values are checked
-on download. An incomplete marked release fails before changing the active
-installation.
+## Prepare and verify a release
 
-## First migration from alpha.4
-
-Run the **new authenticated Rust bootstrap** from the consolidation source
-after the consolidated prerelease is published. An installed alpha.4
-updater still looks up product releases in their original repositories.
-It does not understand the consolidated layout.
+Identify the successful Native suite artifacts workflow run for the
+reviewed source revision. Download its `ndu-native-suite` artifact into a
+new candidate directory. Verify the run's source commit and all five build
+jobs before signing. Use Python 3.11 or later, OpenSSL 3 and GNU readelf on the signing
+host. Keep the Ed25519 private key in the release custodian's protected
+storage. The installer embeds the corresponding public key.
 
 ```sh
-gh api --hostname github.com -H 'Accept: application/vnd.github.raw+json'   'repos/ndx-au/ndu/contents/install.sh?ref=main' | sh
+tag=v0.1.0-alpha.5
+python3 -B scripts/sign-release.py sign "$candidate" "$signed" \
+  --tag "$tag" --signing-key "$signing_key"
+python3 -B scripts/sign-release.py verify "$signed" --tag "$tag"
 ```
 
-The authenticated bootstrap selects the newest alpha containing the
-consolidated release marker. Once selected, all executable downloads
-for that invocation come from that release in NDU. If a newer release
-appears while the bootstrap is running, it does not change the selection.
-The Rust installer also maintains the `ndu` alias and the opt-in mesh
-executable. Use that installer for the first full-suite migration.
+Set `candidate` to the unpacked workflow artifact directory, `signed` to a
+new output directory and `signing_key` to the authorized private key's
+path. Signing verifies the assembled files and writes a separate release
+directory containing the signed `ndu-release-v1.json`, a versioned
+`alpha.json` catalogue and a complete checksum inventory. The catalogue's
+installer hashes match the per-target hashes in the signed manifest.
+The Linux entries also record the greatest glibc symbol version required by
+the executables for each architecture.
 
-Set `NDU_TAG` in the shell command's environment to choose a specific
-published alpha. A marked release requires its complete set of assets.
-An earlier, unmarked tag selects the historic installer, whose product
-versions follow the historic resolver. A tag override does not override
-downgrade protection. Use the installed Rust launcher's `--rollback`
-command to restore the previous verified installer and product set
-after a completed upgrade.
+Create the signed tag on the verified source revision. Upload every file
+from the signed directory to one GitHub draft release in `ndx-au/ndu`.
+Compare the draft asset names and digests against the signed directory
+before publishing. Publish the alpha as a prerelease. Verify the actual
+public downloads before moving the default channel pointer.
 
-## Release rehearsal
+```sh
+python3 -B scripts/sign-release.py verify-public --tag "$tag"
+```
 
-`scripts/test_dev_utils.py` checks bootstrap selection and explicit tag
-overrides. The installer matrix runs clean installation, upgrade from
-an unmarked release, rollback and the missing-asset control for both
-installer implementations. Its temporary GitHub fixture presents a
-second, newer consolidated release alongside the bootstrap-selected tag
-and denies access to the four original repositories during consolidation.
+Promote the release by copying the exact released `alpha.json` to
+`distribution/alpha.json` on `main` through the repository's review
+process. The mutable channel path selects the current tag. Each tagged
+release carries its own copy of the catalogue for explicit version
+selection.
 
-For the published rehearsal, create a disposable home and install the
-actual alpha.4 artifacts with `NDU_TAG=v0.1.0-alpha.4` and `--no-services`.
-Add a marker under Sleepi's user state, then run the new bootstrap from
-the verified candidate with `--no-services`. Confirm that all product
-publishers are `ndx-au/ndu` at one tag, verify the digests, and use
-`ndx-dev-utils --rollback --no-services` to return to the original
-installation. Check that the marker, original installed artifacts and
-working links survive. This rehearsal needs the complete published
-workspace bundle.
+## Rehearse anonymous installation
+
+From a disposable home, fetch and run the bootstrap on a supported host
+with curl, sh and a SHA-256 utility.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh |
+  sh -s -- --version v0.1.0-alpha.5 --no-services
+```
+
+The bootstrap checks the selected installer against the catalogue's
+host-specific hash before executing it. The native installer verifies the
+release manifest with its pinned Ed25519 key, checks the downloaded
+executables against that manifest and activates them together.
+
+After promotion, repeat the clean installation without `--version`.
+Exercise update using the installed `ndu` launcher. For migration coverage,
+upgrade a disposable alpha.4 install through the new bootstrap. Confirm
+its Sleepi state, working links and verified rollback remain available.
+Record observed platforms separately from fixture and hosted build
+coverage.

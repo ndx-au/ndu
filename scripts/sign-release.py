@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -110,8 +111,27 @@ def manifest(tag, digests):
     }
 
 
-def catalogue(tag, digests):
-    return {
+def minimum_glibc(directory, host):
+    versions = []
+    for bins in BUNDLES.values():
+        for binary in bins:
+            asset = directory / f"{binary}-{host}"
+            with asset.open("rb") as stream:
+                if stream.read(4) != b"\x7fELF":
+                    continue
+            elf_versions = subprocess.check_output(
+                ["readelf", "--wide", "--version-info", asset],
+                env={**os.environ, "LC_ALL": "C"}, text=True, stderr=subprocess.PIPE,
+            )
+            versions.extend(
+                tuple(map(int, version.split(".")))
+                for version in re.findall(r"\bName: GLIBC_([0-9]+(?:\.[0-9]+)+)\s", elf_versions)
+            )
+    return ".".join(map(str, max(versions))) if versions else None
+
+
+def catalogue(directory, tag, digests):
+    result = {
         "schema": 1,
         "tag": tag,
         **{
@@ -119,6 +139,10 @@ def catalogue(tag, digests):
             for host in sorted(HOSTS)
         },
     }
+    for host in sorted(HOSTS):
+        if host.startswith("linux-") and (version := minimum_glibc(directory, host)):
+            result[f"minimum_glibc_{host}"] = version
+    return result
 
 
 def canonical_json(document):
@@ -158,7 +182,7 @@ def sign(directory, output, tag, signing_key, pin):
             shutil.copy2(directory / name, output / name)
         write_json(output / MANIFEST, document)
         channel_file = f"{channel}.json"
-        write_json(output / channel_file, catalogue(tag, digests))
+        write_json(output / channel_file, catalogue(output, tag, digests))
         digests.update({name: sha256(output / name) for name in (MANIFEST, channel_file)})
         (output / "SHA256SUMS").write_text(sums(digests))
         verify(output, tag, pin)
@@ -170,7 +194,7 @@ def sign(directory, output, tag, signing_key, pin):
 def verify(directory, tag, pin):
     channel_file = f"{tag_channel(tag)}.json"
     digests = checked_digests(directory, {MANIFEST, channel_file})
-    if json.loads((directory / channel_file).read_bytes()) != catalogue(tag, digests):
+    if json.loads((directory / channel_file).read_bytes()) != catalogue(directory, tag, digests):
         raise ValueError("Public catalogue does not match the signed release assets")
     document = json.loads((directory / MANIFEST).read_bytes())
     signature = document.get("signature")
@@ -236,7 +260,10 @@ def main():
         else:
             verify_public(args.tag, args.public_key)
     except subprocess.CalledProcessError as error:
-        parser.exit(1, f"{error.cmd[0]} failed: {error.stderr.decode(errors='replace')}\n")
+        detail = error.stderr
+        if isinstance(detail, bytes):
+            detail = detail.decode(errors="replace")
+        parser.exit(1, f"{error.cmd[0]} failed: {(detail or '').strip()}\n")
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
 

@@ -15,7 +15,9 @@ jobs:
       - run: cargo clippy --locked -p ndx-dev-utils --all-targets -- -D warnings
       - run: cargo test --locked -p ndx-dev-utils
       - run: sh -n install.sh && shellcheck install.sh
-      - run: python3 -B scripts/test_dev_utils.py
+      - run: |
+          cargo build --locked -p ndx-dev-utils --bin ndx-dev-utils
+          NDU_TEST_RUST_BIN="$PWD/target/debug/ndx-dev-utils" python3 -B scripts/test_dev_utils.py
       - run: python3 -B scripts/test_skills.py
       - run: find protocol -name 'test_*.py' -print0 | sort -z | xargs -r -0 -n1 python3 -B
         env:

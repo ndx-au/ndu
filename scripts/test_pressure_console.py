@@ -1,4 +1,5 @@
 """Black-box P33 checks. Pass a workspace --bins output directory."""
+import errno
 import fcntl
 import json
 import os
@@ -183,6 +184,18 @@ fi""")
                     if child.poll() is None:
                         os.write(master, key)
                 child.wait(timeout=3)
+                # A fast command can exit before the first poll. Drain the
+                # terminal queue even if its writer has already closed.
+                while select.select([master], [], [], 0)[0]:
+                    try:
+                        chunk = os.read(master, 65536)
+                    except OSError as exc:
+                        if exc.errno == errno.EIO:
+                            break
+                        raise
+                    if not chunk:
+                        break
+                    buf.extend(chunk)
                 self.assertEqual(child.returncode, expected, bytes(buf[-400:]))
             finally:
                 if child.poll() is None:

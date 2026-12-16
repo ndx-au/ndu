@@ -62,7 +62,7 @@ def template():
     return {
         "revision": REVISION, "source": "unverified", "limits": dict.fromkeys(LIMITS),
         "participants": dict.fromkeys("ABCD", participant),
-        "runs": {t: [{"cycle": 1, "controls": dict.fromkeys(CONTROLS),
+        "runs": {t: [{"cycle": 1, "start_ms": None, "end_ms": None, "controls": dict.fromkeys(CONTROLS),
                       "paths": dict.fromkeys(PAIRS, row)}] for t in TRANSPORTS},
     }
 
@@ -111,7 +111,7 @@ def path_failure(row, transport, limits):
     return None
 
 
-def review(doc, assets):
+def review(doc, assets, approved_limits):
     gaps = []
     if doc.get("revision") != REVISION or doc.get("source") != "physical":
         gaps.append("physical_source_or_revision")
@@ -120,6 +120,9 @@ def review(doc, assets):
             or not 0 < limits["age_ms"] <= 10000 or limits["cpu_points"] > 100):
         gaps.append("invalid_limits")
         limits = None
+    if (not isinstance(approved_limits, dict) or limits != approved_limits
+            or not all(number(approved_limits.get(k)) for k in LIMITS)):
+        gaps.append("unapproved_limits")
     people = doc.get("participants")
     if not isinstance(people, dict) or set(people) != set("ABCD"):
         gaps.append("participants")
@@ -136,16 +139,24 @@ def review(doc, assets):
     if set(runs) != set(TRANSPORTS):
         gaps.append("transport_set")
     summary = {}
+    windows = []
     for transport in TRANSPORTS:
         streak = 0
         failures = []
         cycles = runs.get(transport, [])
         if not isinstance(cycles, list):
             raise ValueError("invalid cycle list")
-        previous = {}
+        previous_end = 0
         for index, run in enumerate(cycles, 1):
             if not integer(run.get("cycle")) or run["cycle"] != index:
                 raise ValueError("cycles must be contiguous starting at one")
+            start, end = run.get("start_ms"), run.get("end_ms")
+            window_ok = integer(start) and integer(end) and previous_end < start < end
+            if window_ok:
+                windows.append((start, end))
+                previous_end = end
+            else:
+                gaps.append(f"{transport}.{index}.invalid_window")
             paths = run.get("paths", {})
             reasons = [k for k in CONTROLS if run.get("controls", {}).get(k) is not True]
             if "policy_restored" in reasons:
@@ -157,10 +168,10 @@ def review(doc, assets):
                     row = paths.get(pair)
                     why = path_failure(row, transport, limits)
                     stamp = row.get("observed_at_ms") if isinstance(row, dict) else None
-                    if not why and (not integer(stamp) or stamp <= previous.get(pair, 0)):
-                        why = "missing_or_reused_observation"
-                    if integer(stamp):
-                        previous[pair] = max(stamp, previous.get(pair, 0))
+                    if not why and (not window_ok or not integer(stamp)
+                                    or not start <= stamp <= end
+                                    or row["first_ms"] > end - stamp):
+                        why = "outside_cycle"
                     if why:
                         reasons.append(pair + "." + why)
             else:
@@ -173,6 +184,9 @@ def review(doc, assets):
         summary[transport] = {"cycles": len(cycles), "streak": streak, "failures": failures}
         if streak < 10:
             gaps.append(transport + ".streak")
+    windows.sort()
+    if any(left[1] >= right[0] for left, right in zip(windows, windows[1:])):
+        gaps.append("overlapping_transport_windows")
     return {"revision": REVISION, "status": "hold" if gaps else "ready_for_review",
             "gaps": gaps, "transports": summary}
 
@@ -184,6 +198,8 @@ def main():
     group.add_argument("--bin-dir", type=Path, help="hash installed executables without running them")
     group.add_argument("--evidence", type=Path)
     parser.add_argument("--marker", type=Path, help="verified ndu-consolidated-v1.json")
+    parser.add_argument("--approved-limits", type=Path,
+                        help="separate JSON record of preapproved tolerances")
     args = parser.parse_args()
     try:
         if args.template:
@@ -196,7 +212,8 @@ def main():
         else:
             if not args.marker:
                 parser.error("--evidence requires --marker")
-            report = review(read(args.evidence), inventory(args.marker))
+            limits = read(args.approved_limits) if args.approved_limits else None
+            report = review(read(args.evidence), inventory(args.marker), limits)
     except (OSError, ValueError, AttributeError, TypeError, OverflowError, RecursionError):
         print("Invalid or unreadable input. Check file paths, inventory and evidence format.",
               file=sys.stderr)

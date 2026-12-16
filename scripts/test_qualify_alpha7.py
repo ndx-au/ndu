@@ -20,15 +20,16 @@ def control():
     for transport in q.TRANSPORTS:
         cycles = []
         for index in range(1, 11):
+            start = index * 10000 + (1000000 if transport == "tailnet" else 0)
             paths = {}
             for pair in q.PAIRS:
                 samples = [dict(age_ms=10, sequence=i, cpu=i, reference_cpu=i,
                                 memory_bytes=12000+i, reference_memory_bytes=12000+i)
                            for i in range(2)]
-                paths[pair] = dict(transport=transport, observed_at_ms=index * 10000,
+                paths[pair] = dict(transport=transport, observed_at_ms=start,
                                    discovery_ms=0, connected_ms=12, first_ms=24,
                                    payload_bytes=50, interface_bytes=120, samples=samples)
-            cycles.append(dict(cycle=index, controls=dict.fromkeys(q.CONTROLS, True), paths=paths))
+            cycles.append(dict(cycle=index, start_ms=start, end_ms=start+9000, controls=dict.fromkeys(q.CONTROLS, True), paths=paths))
         doc["runs"][transport] = cycles
     return doc, assets
 
@@ -36,9 +37,10 @@ def control():
 class Gate(unittest.TestCase):
     def setUp(self):
         self.doc, self.assets = control()
+        self.limits = self.doc["limits"].copy()
 
     def test_complete_matrix(self):
-        report = q.review(self.doc, self.assets)
+        report = q.review(self.doc, self.assets, self.limits)
         self.assertEqual(report["status"], "ready_for_review")
         self.assertEqual(len(q.PAIRS), 12)
         self.assertEqual(report["transports"]["lan"]["streak"], 10)
@@ -47,18 +49,18 @@ class Gate(unittest.TestCase):
     def test_failed_cycle_requires_ten_more(self):
         cycles = self.doc["runs"]["lan"]
         cycles[0]["paths"]["A>B"] = {"failure": "connect_timeout"}
-        result = q.review(self.doc, self.assets)
+        result = q.review(self.doc, self.assets, self.limits)
         self.assertEqual(result["status"], "hold")
         self.assertEqual(result["transports"]["lan"]["streak"], 9)
         self.assertEqual(result["transports"]["tailnet"]["streak"], 10)
         recovery = copy.deepcopy(cycles[-1])
-        recovery["cycle"] = 11
+        recovery.update(cycle=11, start_ms=110000, end_ms=119000)
         for path in recovery["paths"].values():
             path["observed_at_ms"] += 10000
         cycles.append(recovery)
-        self.assertEqual(q.review(self.doc, self.assets)["status"], "ready_for_review")
+        self.assertEqual(q.review(self.doc, self.assets, self.limits)["status"], "ready_for_review")
         cycles[0]["controls"]["policy_restored"] = False
-        self.assertEqual(q.review(self.doc, self.assets)["status"], "hold")
+        self.assertEqual(q.review(self.doc, self.assets, self.limits)["status"], "hold")
 
     def test_negative_controls(self):
         for mutate in [
@@ -74,7 +76,7 @@ class Gate(unittest.TestCase):
         ]:
             trial = copy.deepcopy(self.doc)
             mutate(trial)
-            self.assertEqual(q.review(trial, self.assets)["status"], "hold")
+            self.assertEqual(q.review(trial, self.assets, self.limits)["status"], "hold")
 
     def test_bad_readings(self):
         for mutate in [
@@ -92,7 +94,22 @@ class Gate(unittest.TestCase):
         ]:
             trial = copy.deepcopy(self.doc)
             mutate(trial["runs"]["tailnet"][-1]["paths"]["C>D"])
-            self.assertEqual(q.review(trial, self.assets)["status"], "hold")
+            self.assertEqual(q.review(trial, self.assets, self.limits)["status"], "hold")
+
+    def test_cross_transport_replay_and_limits(self):
+        trial = copy.deepcopy(self.doc)
+        trial["runs"]["tailnet"] = copy.deepcopy(trial["runs"]["lan"])
+        for cycle in trial["runs"]["tailnet"]:
+            for row in cycle["paths"].values():
+                row["transport"] = "tailnet"
+        self.assertIn("overlapping_transport_windows",
+                      q.review(trial, self.assets, self.limits)["gaps"])
+        self.doc["runs"]["lan"][0]["paths"]["B>C"]["observed_at_ms"] += 110000
+        self.assertEqual(q.review(self.doc, self.assets, self.limits)["status"], "hold")
+        self.doc, _ = control()
+        self.doc["limits"].update(cpu_points=100, memory_bytes=10**12)
+        self.assertIn("unapproved_limits", q.review(self.doc, self.assets, self.limits)["gaps"])
+        self.assertEqual(q.review(self.doc, self.assets, None)["status"], "hold")
 
     def test_duplicate_or_tampered_input(self):
         with self.assertRaises(ValueError):

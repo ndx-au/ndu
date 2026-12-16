@@ -282,7 +282,7 @@ impl LocalView {
                         "{}  {}",
                         fit(
                             &terminal_text(name.split(' ').next().unwrap_or(name), ctx.ascii),
-                            9
+                            width.saturating_sub(32).max(9)
                         ),
                         field(*value, |[r, w, busy]| format!(
                             "{} {} {busy:.0}%",
@@ -298,7 +298,10 @@ impl LocalView {
                 list(details.map(|d| &d.interfaces), &mut lines, |name, value| {
                     format!(
                         "{}  {}",
-                        fit(&terminal_text(name, ctx.ascii), 9),
+                        fit(
+                            &terminal_text(name, ctx.ascii),
+                            width.saturating_sub(24).max(9)
+                        ),
                         field(*value, |[r, w]| format!("{} {}", rate(r), rate(w)))
                     )
                 });

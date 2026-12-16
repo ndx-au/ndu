@@ -594,15 +594,15 @@ fn default_incidents_dir() -> PathBuf {
 
 #[cfg(not(target_os = "linux"))]
 fn default_incidents_dir() -> PathBuf {
-    if let Ok(state_home) = std::env::var("XDG_STATE_HOME") {
-        if !state_home.is_empty() {
-            return PathBuf::from(state_home).join("resource-cop/incidents");
-        }
+    if let Ok(state_home) = std::env::var("XDG_STATE_HOME")
+        && !state_home.is_empty()
+    {
+        return PathBuf::from(state_home).join("resource-cop/incidents");
     }
-    if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
-        if !runtime_dir.is_empty() {
-            return PathBuf::from(runtime_dir).join("resource-cop/incidents");
-        }
+    if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR")
+        && !runtime_dir.is_empty()
+    {
+        return PathBuf::from(runtime_dir).join("resource-cop/incidents");
     }
     PathBuf::from(format!("/tmp/resource-cop-incidents-{}", current_uid()))
 }

@@ -1,16 +1,17 @@
 # Full-auto exit report
 
-This checkpoint covers the native workspace integration branch. The [earlier candidate in PR #84](https://github.com/ndx-au/ndu/pull/84) is already in the parent history, along with prior work from PRs #43 and #80. P12 acceptance is underway.
+This report covers the independently verified native workspace integration. The [earlier candidate in PR #84](https://github.com/ndx-au/ndu/pull/84) is in the parent history, along with prior work from PRs #43 and #80.
 
 - Repository and branch — `ndx-au/ndu`, `integrate/native-suite`
 - Started UTC — 2026-12-15T15:17:42Z (earliest composition commit in the integration stack)
 - Earlier autonomous run finished UTC — 2026-12-15T23:48:39Z
-- Consolidation checkpoint reviewed revision — `2c30e13`
+- Consolidation verification completed UTC — 2026-12-16T04:13:59Z
+- Consolidation source revision tested — `2a8145b505d96a25fcb5ed1f042e8f032a5b1517`. The subsequent report and state update change documentation only.
 - Start revision — `4cd3741`
 - P11 independently reviewed revision — `fe5c906`
 - Outcome — `PARTIAL_WITH_BLOCKERS`
-- Phases — 9 clean, 4 partial, 0 blocked, 0 unplanned
-- Workslices — 59 of 72 closed
+- Phases — 10 clean, 3 partial, 0 blocked, 0 unplanned
+- Workslices — 62 of 72 closed
 
 ## Phase outcome matrix
 
@@ -28,7 +29,7 @@ This checkpoint covers the native workspace integration branch. The [earlier can
 | P09 | M2 | PHASE_CLEAN | 3/3 | [Independent build client review #77](https://github.com/ndx-au/ndu/issues/77) |
 | P10 | M2 | PHASE_CLEAN | 2/2 | [Independent workspace rehearsal #79](https://github.com/ndx-au/ndu/issues/79) |
 | P11 | M3 | PHASE_CLEAN | 3/3 | [Independent live ingress review #83](https://github.com/ndx-au/ndu/issues/83#issuecomment-7753747552) |
-| P12 | M4 | PARTIAL | 1/4 | [Signed source and locked workspace #85](https://github.com/ndx-au/ndu/issues/85#issuecomment-7758266533) verified. Packaging, hosted matrix and independent review remain open on #86–88. |
+| P12 | M4 | PHASE_CLEAN | 4/4 | [Signed import #85](https://github.com/ndx-au/ndu/issues/85), [packaging #86](https://github.com/ndx-au/ndu/issues/86), [hosted CI #87](https://github.com/ndx-au/ndu/issues/87) and [independent verification #88](https://github.com/ndx-au/ndu/issues/88) passed. |
 
 ## Post-review test maintenance
 
@@ -42,9 +43,15 @@ Strict all-targets Clippy, the full Rust suite with parallel test execution and
 five additional eight-thread IPC runs passed on Linux. The two native
 network-namespace IPC tests retain their existing opt-in instructions.
 
-## Consolidation checkpoint
+## Native workspace verification
 
-The signed import preserves product prefixes and original issue URLs. New product work uses the scoped NDU map. The workflow port adds one bounded Linux run of `cargo test --workspace --locked` and native product checks for Linux, macOS and the existing Windows Resource Cop targets. CI can assemble the component outputs from a single revision without publishing a release. Early hosted checks found edition-specific changes needed by Resource Cop and invalid multiline package version metadata. The integration branch contains corrections and is awaiting the exact candidate results. The isolated venue and remaining live qualification follow their existing gates.
+The signed import preserves the four product prefixes and original issue URLs. New work uses the corresponding NDU roadmap map. The shared manifest resolves 13 first-party MIT packages and 11 unique binary targets on Rust 1.97.1. The build worker stays in the separate NDU Build repository. [Source verification](https://github.com/ndx-au/ndu/issues/85#issuecomment-7758266533)
+
+All nine hosted workflows passed at the tested revision. The locked Linux workspace run recorded 322 passing tests and three existing opt-in meshd cases left out of the default run. Resource Cop’s strict Linux, macOS and Windows checks, desktop fixture smoke tests and Linux packages passed. Linux and macOS dashboard PTY tests and the other product contract checks passed. [Workspace test](https://github.com/ndx-au/ndu/actions/runs/49713775240) · [Native CI evidence](https://github.com/ndx-au/ndu/issues/87#issuecomment-7758949740)
+
+All 21 native artifact and assembly jobs passed. Independent review downloaded the 20 component archives and reconstructed the complete 44-file bundle byte for byte. The bundle includes 36 binaries for Linux and macOS on both Intel and ARM, plus the bootstrap, fallback installer, license and attribution files, marker and checksum manifest. All 43 payload and marker checksums passed. [Artifact run](https://github.com/ndx-au/ndu/actions/runs/49713775297) · [Independent packaging evidence](https://github.com/ndx-au/ndu/issues/86#issuecomment-7758887290)
+
+In disposable Linux x86-64 homes with fixture release metadata, the candidate bootstrap installed the actual hosted bytes on a clean system and over the actual published alpha.4 suite. Offline rollback restored all old binary hashes and links and preserved the Sleepi state marker. Removing a native artifact prevented assembly or activation, as applicable. Tests used no services. The suite bundle remains a hosted artifact for a separate release decision.
 
 ## Outstanding qualification
 
@@ -52,7 +59,7 @@ The signed import preserves product prefixes and original issue URLs. New produc
 - P08 #67–69 require matched native Linux and macOS experiments on operator-approved LAN and tailnet interfaces. Measure actual transport separately from SSH and local Unix socket bytes.
 - P06 #60–63 require owner-approved staging, sibling beta qualification, public-source install and rollback, and explicit publication and visibility decisions. Maintain alpha access.
 - Replay the approved field handoff under Resource Cop #95 and the Ops Man native fleet issues after host and artifact approval. The isolated three-product test already passed.
-- P12 #86–88 require the hosted artifact checks, clean install, upgrade and rollback from the published suite, and independent integrated review. The four imported source pins already have MIT first-party metadata, including Resource Cop’s signed conversion. Sleepi ships the native runtime in alpha.4. Existing platform and live rollout requirements remain with their original issues. The remote build CLI passed an isolated worker test. Live worker provisioning requires a separate approved deployment and qualification.
+- P12 source, hosted artifact, installed lifecycle and independent review checks passed. The first consolidated release remains separate from the candidate verification. Existing physical platform and live rollout requirements retain their original issues. The remote build CLI passed an isolated worker test. Live worker provisioning requires a separate approved deployment and qualification.
 
 ## Retained fix ledgers
 
@@ -60,6 +67,6 @@ No `phase-fix-Pxx.md` ledger remains in this candidate. P11 cleared independent 
 
 ## Resume order
 
-1. Complete the exact P12 CI, packaging and independent review. Verify issue origin links before handing off canonical development.
+1. Use the verified workspace and its product maps for future edits. Keep historical issue evidence and releases in their original repositories.
 2. Arrange approved artifacts, hosts and interfaces. Collect P04 and P08 evidence in the same native fleet trial where possible.
 3. Verify all release gates and obtain the publication decisions. Repeat deployment-specific checks when approved.

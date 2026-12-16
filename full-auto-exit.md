@@ -2,16 +2,21 @@
 
 ## M7 · PARTIAL_WITH_BLOCKERS
 
-The candidate is on `candidate/ndu-m7`. The public installer still selects alpha.6. The last production source change is signed `6fd2987`. M7 adds automatic scoped mesh participation, a standalone override, live provider summaries, a diagnostic single-host view, automatic fleet transitions and revised operator diagnostics.
+The candidate is on `candidate/ndu-m7`. The public installer still selects alpha.6. The last production source change is signed `3b3b706`. M7 adds automatic scoped mesh participation, a standalone override, live provider summaries, a diagnostic single-host view, automatic fleet transitions and revised operator diagnostics.
 
 ### Verified operator outcomes
+
+All ten regular workflows and the [native package matrix](https://github.com/ndx-au/ndu/actions/runs/49823619461) passed on the source revision. [Ops Man terminal CI](https://github.com/ndx-au/ndu/actions/runs/49823622410) required a retry after a macOS shutdown failure during incomplete input. The cause remains unresolved.
 
 - [P28](phase-fix-P28.md) independently reproduced the released installer baseline and challenged the automatic sharing policy. The released baseline remains available for regression comparison.
 - [Ops Mon](docs/ux/ops-mon-retest.md) identified the CPU workload and showed device and interface activity. The [fleet and Herdr workload](docs/ux/monitor-performance.md) passed. The [independent viewer checks](docs/ux/viewer-acceptance.md) covered missing observations, partial incidents, narrow layouts, history and local-only isolation.
 - [Installer verification](docs/ux/installer-retest.md) exercised user service ownership, quiet mode, standalone, and LAN decisions with simulated service managers. [Sleepi parity](docs/ux/sleepi-parity.md) covered live and offline states. [Consent withdrawal](docs/ux/provider-consent.md) stopped remote delivery while local observation continued.
 - [P29](phase-fix-P29.md) verified remote CPU and memory and the Sleepi handoff. The [installed provider harness](docs/ux/provider-controls.md) exposed and verified fixes for retained sampler children and stale frames after viewer suspension. Linux namespaces, test signing and simulated tailnet membership do not establish physical fleet compatibility.
 
-### Resume
+#- [P30](phase-fix-P30.md) records scoped LAN tests and remaining native and tailnet checks. [P31](phase-fix-P31.md) covers installer handoff and diagnostics. The [targeted retest](docs/ux/handoff-retest.md) passed both installation routes for printed guidance and confirmed that refusing LAN sharing leaves the port unreachable.
+- The [Resource Cop handoff](docs/ux/rcop-handoff.md) recovered after restarts. Elevated and missing pressure both removed the remote summary. A viewer cannot distinguish those states. Local incident history remained readable.
+
+## Resume
 
 Complete the [Resource Cop export gate](https://github.com/ndx-au/ndu/issues/155), then recheck #171 and #173. Preserve the Ops Man #98 and #99 action provenance requirements. Complete the component platform gates, managed Linux and macOS user sessions, separate real LAN and tailnet runs, WSL and physical Moshi evidence. Keep the candidate unpublished until P32 passes. No website deployment or live infrastructure changes were made during this run.
 

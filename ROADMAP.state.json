@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndu",
-  "reconciled_at": "2026-12-16T14:41:00Z",
-  "roadmap_sha256": "e5b509717aa07e73a6ce1bd3b3215af86889835fb341cf0dcbb55be03d1c92a5",
+  "reconciled_at": "2026-12-16T14:45:49Z",
+  "roadmap_sha256": "81ef15f77db782638a1d78ea41eee978c1fd9863aca394f840f31fb9cd0a5a86",
   "phases": {
     "P00": {
       "planned": true,
@@ -1836,9 +1836,13 @@
           "url": "https://github.com/ndx-au/ndu/issues/179",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-16T14:38:38Z",
-          "comments": [],
-          "evidence": []
+          "updated_at": "2026-12-16T14:44:19Z",
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/179#issuecomment-7774630675"
+          ],
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/179#issuecomment-7774630675"
+          ]
         },
         {
           "id": "P30-S02",
@@ -1847,9 +1851,13 @@
           "url": "https://github.com/ndx-au/ndu/issues/180",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-16T14:38:40Z",
-          "comments": [],
-          "evidence": []
+          "updated_at": "2026-12-16T14:44:19Z",
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/180#issuecomment-7774630641"
+          ],
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/180#issuecomment-7774630641"
+          ]
         },
         {
           "id": "P30-S03",
@@ -1858,14 +1866,18 @@
           "url": "https://github.com/ndx-au/ndu/issues/181",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-16T14:38:58Z",
-          "comments": [],
-          "evidence": []
+          "updated_at": "2026-12-16T14:44:19Z",
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/181#issuecomment-7774630627"
+          ],
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/181#issuecomment-7774630627"
+          ]
         }
       ],
       "integrated_review": false,
       "alerts": [
-        "Installed behavior has partial isolated Linux evidence. Independent scope, native lifecycle and process and wire qualification remain open on #181.",
+        "Controlled validated tailnet, native systemd and launchd, two-viewer lifecycle and interface traffic controls remain open on #179–#181.",
         "Managed Resource Cop qualification #171 and the combined provider gate #173 remain open."
       ]
     },
@@ -1880,9 +1892,13 @@
           "url": "https://github.com/ndx-au/ndu/issues/182",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-16T14:39:00Z",
-          "comments": [],
-          "evidence": []
+          "updated_at": "2026-12-16T14:44:19Z",
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/182#issuecomment-7774630645"
+          ],
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/182#issuecomment-7774630645"
+          ]
         },
         {
           "id": "P31-S02",
@@ -1891,9 +1907,13 @@
           "url": "https://github.com/ndx-au/ndu/issues/183",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-16T14:39:02Z",
-          "comments": [],
-          "evidence": []
+          "updated_at": "2026-12-16T14:44:19Z",
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/183#issuecomment-7774630618"
+          ],
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/183#issuecomment-7774630618"
+          ]
         },
         {
           "id": "P31-S03",
@@ -1902,14 +1922,19 @@
           "url": "https://github.com/ndx-au/ndu/issues/184",
           "state": "open",
           "state_reason": null,
-          "updated_at": "2026-12-16T14:39:17Z",
-          "comments": [],
-          "evidence": []
+          "updated_at": "2026-12-16T14:44:19Z",
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/184#issuecomment-7774630754"
+          ],
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/184#issuecomment-7774630754"
+          ]
         }
       ],
       "integrated_review": false,
       "alerts": [
-        "The installer and viewer have partial Linux evidence. Independent clean native first-use and diagnostic qualification remains open on #184."
+        "Normal installer handoff and denied-LAN guidance findings remain open on #182 and #183.",
+        "Independent clean native first-use and diagnostic qualification remains open on #184."
       ]
     },
     "P32": {

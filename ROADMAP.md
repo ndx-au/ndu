@@ -1,6 +1,6 @@
 # NDU roadmap
 
-**Resume.** [PR #43](https://github.com/ndx-au/ndu/pull/43) holds the suite integration candidate. P08-S03 needs an exact-candidate packaged impairment rerun at the integration tip because its existing evidence predates the daemon stop change. P09 remote build delegation and P10 migration preparation can proceed independently. Native fleet and public release gates remain open.
+**Resume M7.** Start with the [Resource Cop handoff](docs/ux/rcop-handoff.md) and [P29 ledger](phase-fix-P29.md). Verify the elevated-pressure projection before closing [#155](https://github.com/ndx-au/ndu/issues/155), #171 and #173. Continue independent discovery and installer qualification in P30 and P31. See the [run report](full-auto-exit.md) for physical fleet and platform dependencies. The public installer remains at alpha.6.
 
 Plan 1.1 · [Requirements](PRD.md) · [Delivery](AGENTS.md) · [Mesh draft](protocol/README.md)
 

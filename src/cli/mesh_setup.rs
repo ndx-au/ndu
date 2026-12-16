@@ -215,6 +215,17 @@ pub fn report() -> Result<Value, String> {
         "Install a suite release with meshd using ndu install."
     } else if result["readiness_error"].is_string() {
         "Run ndu mesh enable after resolving the broker error."
+    } else if scope
+        .as_ref()
+        .and_then(|key| saved.get(key))
+        .is_some_and(|v| v == "deny")
+        && !result["scopes"].as_array().is_some_and(|scopes| {
+            scopes
+                .iter()
+                .any(|s| s["kind"] == "tailnet" && s["listening"] == "active")
+        })
+    {
+        "LAN sharing is off by choice and no tailnet listener is active. Keep local monitoring or use ndu mesh lan allow on this network."
     } else if result["state"] != "running" {
         "Start Ops Mon to acquire a broker or run ndu mesh enable for persistence."
     } else if scope

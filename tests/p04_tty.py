@@ -58,13 +58,21 @@ home = Path(os.environ["HOME"])
 bootstrap = sys.argv[1]
 prompt_path = (b"to PATH in", b"no")
 prompt_skills = (b"Install optional NDU agent skills", b"yes")
+def check_handoff(transcript):
+    for command in (b"~/.local/bin/ndu doctor", b"~/.local/bin/ops-man tui --fixture demo", b"~/.local/bin/ndu update"):
+        assert command in transcript, transcript
+
+
 for flag, unit_expected in (("--quiet", True), ("--binaries-only", False)):
     other = home.parent / flag.removeprefix("--")
     transcript = run(other, [bootstrap, flag], [])
     assert b"[y/N]" not in transcript, transcript
+    if flag == "--binaries-only":
+        check_handoff(transcript)
     assert not (other / ".claude/skills/ndu").exists()
     assert (other / ".config/systemd/user/ndu-meshd.service").exists() == unit_expected
 transcript = run(home, [bootstrap], [prompt_path, prompt_skills])
+check_handoff(transcript)
 assert b"Mesh user service is active" in transcript, transcript
 if b"Share read-only CPU" in transcript:
     decisions = json.loads((home / ".config/ndu/mesh-lan.json").read_text())

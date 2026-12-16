@@ -753,9 +753,7 @@ fn services(
                 "No user service manager available. Run resource-copd --disable-governor and configured sleepi manually, or retry service setup in a logged-in user session."
             );
             if !home.join(".sleepi/config.json").is_file() {
-                println!(
-                    "Sleepi creates ~/.sleepi/config.json automatically on first run."
-                );
+                println!("Sleepi creates ~/.sleepi/config.json automatically on first run.");
             }
         }
         return Ok(());
@@ -1867,6 +1865,14 @@ pub fn install(opts: &Options) -> Result<(), String> {
     }
     if !opts.no_services {
         if files.contains_key("meshd") && mesh_unit::disabled_reason().is_none() {
+            if !opts.quiet {
+                println!(
+                    "Mesh shares aggregate readings with eligible tailnet peers automatically. LAN sharing requires separate approval."
+                );
+                println!(
+                    "A managed user service stays available after viewers exit. Disable automatic participation with ~/.local/bin/ndu mesh disable."
+                );
+            }
             configure_mesh(&mesh_link, refresh, opts.quiet);
         }
         let changed_services = ["resource-copd", "sleepi"]
@@ -1876,11 +1882,6 @@ pub fn install(opts: &Options) -> Result<(), String> {
         services(opts, &progress, &root, &changed_services, false)?;
     } else if !opts.quiet {
         println!("Service setup skipped");
-        if opts.no_skills {
-            println!("Inspect installation   ~/.local/bin/ndu doctor");
-            println!("Explore the demo       ~/.local/bin/ops-man tui --fixture demo");
-            println!("Set up user services   ~/.local/bin/ndu update");
-        }
     }
 
     if !opts.no_skills {
@@ -1895,6 +1896,11 @@ pub fn install(opts: &Options) -> Result<(), String> {
         progress.step(format_args!(
             "Finished {tag} on {host}. Fetched {fetched} and reused {reused} release files"
         ));
+    }
+    if !opts.quiet {
+        println!("Inspect installation   ~/.local/bin/ndu doctor");
+        println!("Explore read-only demo ~/.local/bin/ops-man tui --fixture demo");
+        println!("Set up or retry user services   ~/.local/bin/ndu update");
     }
     Ok(())
 }

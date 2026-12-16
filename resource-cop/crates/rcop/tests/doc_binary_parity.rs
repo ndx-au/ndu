@@ -209,7 +209,14 @@ fn documented_cli_commands_match_compiled_binaries_and_hygiene_passes() {
     ];
     for path in &hygiene_paths {
         let lower = fs::read_to_string(path).unwrap().to_ascii_lowercase();
-        for forbidden in [".lan", "tailnet", "/home/", "fixture-host", "fixture-host", "fixture-host"] {
+        for forbidden in [
+            ".lan",
+            "tailnet",
+            "/home/",
+            "fixture-host",
+            "fixture-host",
+            "fixture-host",
+        ] {
             assert!(
                 !lower.contains(forbidden),
                 "public-repo hygiene violation in {}: found '{forbidden}'",

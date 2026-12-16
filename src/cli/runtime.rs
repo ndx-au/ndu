@@ -105,7 +105,7 @@ impl Runtime {
                 );
             }
             if self.sleepi_config.state == "missing" {
-                println!("Run sleepi init before configuring Sleepi services.");
+                println!("Sleepi creates its default configuration on first run.");
             } else if self.sleepi_config.state != "json_object" {
                 println!(
                     "Check the Sleepi configuration with sleepi --validate-config {}.",

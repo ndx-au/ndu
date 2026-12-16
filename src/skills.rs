@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::{self, BufRead, IsTerminal, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 
 type SkillAssets = &'static [(&'static str, &'static [u8])];
@@ -461,12 +461,19 @@ pub fn run(action: Action, harnesses: &[String], quiet: bool) -> Result<(), Stri
     apply(&home, &root, load(&root)?, action, harnesses, quiet)
 }
 
-pub fn offer_install() -> Result<(), String> {
-    if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
-        return Ok(());
-    }
+pub fn offer_install(confirm: impl FnOnce(&str) -> Result<bool, String>) -> Result<(), String> {
     let (home, root) = home_and_state(&[])?;
-    if !load(&root)?.targets.is_empty() {
+    let state = load(&root)?;
+    if !state.targets.is_empty() {
+        let targets = state
+            .targets
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(", ");
+        println!(
+            "NDU skill opt-in already exists for {targets}. Run ndu skills list to see ownership and federated destinations."
+        );
         return Ok(());
     }
     let harnesses: Vec<_> = detect(&home)
@@ -474,28 +481,18 @@ pub fn offer_install() -> Result<(), String> {
         .filter(|name| target_root(&home, name, false).is_ok())
         .collect();
     if harnesses.is_empty() {
+        println!(
+            "No supported agent skill destination detected. Run ndu skills list to inspect harnesses."
+        );
         return Ok(());
     }
 
-    let Ok(mut tty) = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open("/dev/tty")
-    else {
-        return Ok(());
-    };
-    write!(
-        tty,
-        "Install optional NDU agent skills for {} and keep them updated? [y/N] ",
+    let question = format!(
+        "Install optional NDU agent skills for {} and keep them updated?",
         harnesses.join(", ")
-    )
-    .and_then(|()| tty.flush())
-    .map_err(|e| format!("Cannot prompt for agent skills: {e}"))?;
-    let mut answer = String::new();
-    io::BufReader::new(tty)
-        .read_line(&mut answer)
-        .map_err(|e| format!("Cannot read agent skill preference: {e}"))?;
-    if !matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+    );
+    if !confirm(&question)? {
+        println!("Skipped optional agent skills. Run ndu skills install to opt in later.");
         return Ok(());
     }
 

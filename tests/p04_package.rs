@@ -1,7 +1,7 @@
 use ed25519_dalek::{Signer, SigningKey};
 use ndx_dev_utils::manifest::{
-    canonical_signing_bytes, sha256_file, ActiveManifest, MeshDaemonInfo, SignatureInfo,
-    SignedManifest, TargetArtifact,
+    ActiveManifest, MeshDaemonInfo, SignatureInfo, SignedManifest, TargetArtifact,
+    canonical_signing_bytes, sha256_file,
 };
 use ndx_dev_utils::updater::target_host;
 use serde_json::Value;
@@ -260,10 +260,12 @@ chmod 700 "$executable""#,
         assert_eq!(report["persistent"], false);
         assert!(report["interfaces"].as_array().unwrap().is_empty());
         assert!(!self.runtime.join("ndu/meshd.sock").exists());
-        assert!(!self
-            .home
-            .join(".config/systemd/user/ndu-meshd.service")
-            .exists());
+        assert!(
+            !self
+                .home
+                .join(".config/systemd/user/ndu-meshd.service")
+                .exists()
+        );
         let manager_calls = fs::read_to_string(&self.log).unwrap_or_default();
         assert!(
             !manager_calls.contains("meshd"),
@@ -425,9 +427,11 @@ fn upgrade_and_removal_preserve_only_user_owned_mesh_state() {
     );
     assert_eq!(sha256_file(&provider_data).unwrap(), history_digest);
     assert!(!unit.exists());
-    assert!(fs::read_to_string(&fixture.log)
-        .unwrap()
-        .contains("--user disable --now ndu-meshd.service"));
+    assert!(
+        fs::read_to_string(&fixture.log)
+            .unwrap()
+            .contains("--user disable --now ndu-meshd.service")
+    );
 
     fs::write(&unit, format!("{opt_in}# locally edited\n")).unwrap();
     success(fixture.install(&v1, &["--replace", "--no-services"]));
@@ -518,22 +522,26 @@ fn p09_packaged_build_cli_and_ownership() {
     assert!(!ndu.exists());
     success(fixture.install(&first, &["--no-services"]));
     assert!(ndu.exists(), "packaged ndu alias missing");
-    assert!(String::from_utf8_lossy(
-        &success(
-            fixture
-                .command(&ndu)
-                .args(["build", "--help"])
-                .output()
-                .unwrap(),
+    assert!(
+        String::from_utf8_lossy(
+            &success(
+                fixture
+                    .command(&ndu)
+                    .args(["build", "--help"])
+                    .output()
+                    .unwrap(),
+            )
+            .stdout
         )
-        .stdout
-    )
-    .contains("usage: ndu build"));
+        .contains("usage: ndu build")
+    );
     let historical = fixture.installed("ndx-dev-utils");
-    assert!(String::from_utf8_lossy(
-        &success(fixture.command(&historical).arg("--help").output().unwrap(),).stdout
-    )
-    .contains("usage: ndx-dev-utils"));
+    assert!(
+        String::from_utf8_lossy(
+            &success(fixture.command(&historical).arg("--help").output().unwrap(),).stdout
+        )
+        .contains("usage: ndx-dev-utils")
+    );
     let worker = fixture.stubs.join("ndu-build-ssh");
     script(
         &worker,
@@ -645,4 +653,79 @@ exit "${FIXTURE_STATUS:-0}""#,
     assert_eq!(fs::read_to_string(ssh_config).unwrap(), "user-owned config");
     assert!(worker.exists());
     assert!(package.join("packaging-manifest.json").exists());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn piped_bootstrap_uses_foreground_terminal_for_optional_setup() {
+    let fixture = Fixture::new("piped-setup");
+    fixture.package();
+    let release = fixture.write_release_with_ndu("alpha", "0.2.0-alpha.6", Bundle::Present, true);
+    let pin = hex::encode(SigningKey::from_bytes(&[41; 32]).verifying_key().to_bytes());
+    // The production bootstrap changes to /. Its downloaded fixture switches
+    // back to the signed local component assets without replacing stdin.
+    let bootstrap_installer = fixture.stubs.join("bootstrap-installer");
+    script(
+        &bootstrap_installer,
+        r#"cd "$NDU_TEST_RELEASE"
+exec "$NDU_TEST_INSTALLER" "$@""#,
+    );
+    let digest = sha256_file(&bootstrap_installer).unwrap();
+    fs::create_dir(fixture.home.join(".claude")).unwrap();
+    script(
+        &fixture.stubs.join("curl"),
+        r#"while [ "$#" -gt 0 ]; do
+    if [ "$1" = --output ]; then
+        cp "$NDU_TEST_BOOTSTRAP" "$2"
+        exit
+    fi
+    shift
+done
+exit 98"#,
+    );
+    script(
+        &fixture.stubs.join("systemctl"),
+        r#"printf '%s\n' "$*" >> "$P04_MANAGER_LOG"
+case "$2:${3-}" in
+    enable:--now)
+        if [ "$4" = ndu-meshd.service ]; then : > "$P04_MANAGER_LOG.mesh"; fi
+        ;;
+    is-active:--quiet|is-enabled:--quiet)
+        if [ "$4" = ndu-meshd.service ]; then [ -f "$P04_MANAGER_LOG.mesh" ]; fi
+        ;;
+    disable:--now)
+        if [ "$4" = ndu-meshd.service ]; then rm -f "$P04_MANAGER_LOG.mesh"; fi
+        ;;
+esac"#,
+    );
+    let output = fixture
+        .command("python3")
+        .args(["-B", "-c", include_str!("p04_tty.py")])
+        .arg(Path::new(SOURCE).join("install.sh"))
+        .current_dir(&release)
+        .env("TMPDIR", &fixture.root)
+        .env("SHELL", "/bin/bash")
+        .env("TERM", "dumb")
+        .env("NDU_TEST_INSTALLER", UPDATER)
+        .env("NDU_TEST_BOOTSTRAP", bootstrap_installer)
+        .env("NDU_TEST_RELEASE", release)
+        .env("NDU_TEST_PIN", pin)
+        .env("NDU_RELEASE_TAG", "v0.2.0-alpha.6")
+        .env("NDU_INSTALLER_SHA256", digest.trim_start_matches("sha256:"))
+        .output()
+        .unwrap();
+    success(output);
+    let calls = fs::read_to_string(&fixture.log).unwrap();
+    assert_eq!(
+        calls
+            .matches("--user enable --now ndu-meshd.service")
+            .count(),
+        1
+    );
+    assert!(calls.contains("--user is-active --quiet ndu-meshd.service"));
+    assert!(fixture.home.join(".claude/skills/ndu/SKILL.md").is_file());
+    let unit = fixture.home.join(".config/systemd/user/ndu-meshd.service");
+    let contents = fs::read_to_string(&unit).unwrap();
+    assert!(contents.contains("run --persistent"));
+    assert!(!contents.contains("--listen"));
 }

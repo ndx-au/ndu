@@ -17,6 +17,8 @@ curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh
 
 The bootstrap verifies the native installer. The installer checks the signed release manifest and executable hashes before activation. To inspect the script first, read [install.sh](https://github.com/ndx-au/ndu/blob/main/install.sh). For binaries only, replace `| sh` with `| sh -s -- --binaries-only`. Add `$HOME/.local/bin` to PATH if necessary.
 
+Watch the terminal for the selected version, transfer progress, verification results and service paths. After installation, choose whether to install agent skills and, on Linux with a user service manager, whether to start the persistent local mesh daemon. You can decline either and enable it later.
+
 ## First run and maintenance
 
 ```sh
@@ -29,7 +31,7 @@ ndu check
 ndu update --quiet
 ```
 
-Use `ndu rollback` to restore the previous installation offline or `ndu uninstall` to remove the suite with confirmation. If you have an older private alpha, run the public bootstrap once to migrate. Keep your Sleepi configuration. Use `sleepi init` only when setting up a new configuration and review it before enabling services.
+Use `ndu rollback` to restore the previous installation offline or `ndu uninstall` to remove the suite with confirmation. If you have an older private alpha, run the public bootstrap once to migrate. Running `sleepi` for the first time creates the starter configuration at `~/.sleepi/config.json` if missing and continues startup. Existing configurations are preserved.
 
 ## Monitor several hosts
 

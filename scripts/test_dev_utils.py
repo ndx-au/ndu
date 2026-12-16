@@ -1166,7 +1166,8 @@ class P01S03BootstrapAndPackagingTests(unittest.TestCase):
             # Build a restricted bin dir with NO python3 and NO uv.
             restricted_bin = tmp_path / "bin"
             restricted_bin.mkdir()
-            for tool in ("sh", "uname", "mkdir", "rmdir", "rm", "cp", "chmod", "mktemp", "sha256sum", "awk", "grep", "curl"):
+            for tool in ("sh", "uname", "mkdir", "rmdir", "rm", "cp", "chmod", "mktemp",
+                         "sha256sum", "awk", "grep", "curl", "date", "sleep"):
                 found = shutil.which(tool)
                 if found:
                     (restricted_bin / tool).symlink_to(found)
@@ -1280,11 +1281,14 @@ exit 1
             }, indent=2).encode()
             paths = []
             retry_path = f"/download/{selected_tag}/alpha.json"
+            catalogue_path = "/ndx-au/ndu/main/distribution/alpha.json"
+            asset_path = f"/download/{selected_tag}/ndx-dev-utils-{host}"
             transient_failures = {retry_path}
+            slow_paths = set()
             replies = {
-                "/ndx-au/ndu/main/distribution/alpha.json": catalogue,
+                catalogue_path: catalogue,
                 retry_path: catalogue,
-                f"/download/{selected_tag}/ndx-dev-utils-{host}": payload,
+                asset_path: payload,
                 f"/ndx-au/ndu/v0.1.0-alpha.4/ndx-dev-utils-{host}": payload,
             }
 
@@ -1299,10 +1303,24 @@ exit 1
                         self.send_error(404)
                         return
                     body = replies[self.path]
+                    if self.path == catalogue_path and self.path in slow_paths:
+                        # Delay headers, then deliver a response of unknown size.
+                        time.sleep(2.1)
+                        self.send_response(200)
+                        self.end_headers()
+                        self.wfile.write(body)
+                        return
                     self.send_response(200)
                     self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
-                    self.wfile.write(body)
+                    if self.path in slow_paths:
+                        half = len(body) // 2
+                        self.wfile.write(body[:half])
+                        self.wfile.flush()
+                        time.sleep(2.1)
+                        self.wfile.write(body[half:])
+                    else:
+                        self.wfile.write(body)
 
                 def log_message(self, *args):
                     pass
@@ -1327,12 +1345,69 @@ exit 1
                     text=True,
                 )
                 self.assertEqual(res_pub.returncode, 0, res_pub.stderr)
+                self.assertEqual((res_pub.stdout, res_pub.stderr), ("", ""))
                 self.assertEqual(marker.read_text(), f"{host}:1:--quiet")
                 self.assertEqual(effective_pin.read_text(), selected_tag)
                 self.assertEqual(paths, [
-                    "/ndx-au/ndu/main/distribution/alpha.json",
-                    f"/download/{selected_tag}/ndx-dev-utils-{host}",
+                    catalogue_path,
+                    asset_path,
                 ])
+
+                command = [str(restricted_bin / "sh"), "-s", "--", "--no-services"]
+                script = install_sh.read_bytes()
+                plain = subprocess.run(command, input=script, env=pub_env, capture_output=True)
+                self.assertEqual(plain.returncode, 0, plain.stderr)
+                self.assertEqual(plain.stdout, b"")
+                expected_stages = (
+                    "Detecting installation platform",
+                    f"Detected {host}",
+                    "Selecting release from the alpha channel",
+                    "Downloading alpha catalogue",
+                    "Reading release catalogue",
+                    f"Selected {selected_tag} for {host}",
+                    f"Downloading ndx-dev-utils-{host}",
+                    "Verifying installer SHA-256",
+                    f"Starting verified installer for {selected_tag}",
+                )
+                output = plain.stderr.decode()
+                self.assertEqual(sorted(output.index(stage) for stage in expected_stages),
+                                 [output.index(stage) for stage in expected_stages])
+                self.assertNotIn("\r", output)
+                self.assertNotIn("\x1b", output)
+
+                slow_paths.update((catalogue_path, asset_path))
+                master, slave = pty.openpty()
+                try:
+                    with subprocess.Popen(
+                        command, env={**pub_env, "TERM": "xterm"},
+                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=slave,
+                    ) as process:
+                        os.close(slave)
+                        slave = None
+                        stdout, _ = process.communicate(script, timeout=15)
+                        output = bytearray()
+                        while True:
+                            try:
+                                chunk = os.read(master, 4096)
+                            except OSError as error:
+                                if error.errno != errno.EIO:
+                                    raise
+                                break
+                            if not chunk:
+                                break
+                            output.extend(chunk)
+                        self.assertEqual(process.returncode, 0, output)
+                        self.assertEqual(stdout, b"")
+                finally:
+                    if slave is not None:
+                        os.close(slave)
+                    os.close(master)
+                    slow_paths.clear()
+                output = output.decode()
+                self.assertIn("[===-----------------] Downloading (size pending)  0s", output)
+                self.assertRegex(output, r"\[-+===-*\] Downloading \(size pending\) +[1-9][0-9]*s")
+                self.assertRegex(output, r"\[#+-+\] +(?:4[0-9]|50)\.[0-9]% +[1-9][0-9]*s")
+                self.assertIn("[####################] 100.0%", output)
 
                 for args, env, expected_path in (
                     (["--version", selected_tag], pub_env,
@@ -1354,11 +1429,12 @@ exit 1
                 marker.unlink()
                 replies[f"/download/{selected_tag}/ndx-dev-utils-{host}"] = bytes(corrupted)
                 bad_public = subprocess.run(
-                    [str(restricted_bin / "sh"), str(install_sh)],
+                    [str(restricted_bin / "sh"), str(install_sh), "-q"],
                     env=pub_env, capture_output=True, text=True,
                 )
                 self.assertNotEqual(bad_public.returncode, 0)
                 self.assertIn("checksum mismatch", bad_public.stderr)
+                self.assertNotIn("Verifying installer", bad_public.stderr)
                 self.assertFalse(marker.exists())
 
                 if host.startswith("linux-"):

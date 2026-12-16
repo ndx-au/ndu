@@ -331,10 +331,12 @@ fn abrupt_final_client_exit_removes_endpoint() {
     let runtime = Runtime::new();
     let mut daemon = runtime.start();
     let mut viewer = subscribe(&runtime, &["ops-man.inspect"]);
-    assert!(frame(&mut viewer)["providers"]
-        .as_object()
-        .unwrap()
-        .is_empty());
+    assert!(
+        frame(&mut viewer)["providers"]
+            .as_object()
+            .unwrap()
+            .is_empty()
+    );
     drop(viewer);
     let deadline = Instant::now() + Duration::from_secs(2);
     while daemon.0.try_wait().unwrap().is_none() {
@@ -366,6 +368,11 @@ if [ -f "$NDX_TEST_MANAGER_DENIED" ]; then
     printf '%s\n' 'stub denied operation' >&2
     exit 1
 fi
+case "$2" in
+    enable) : > "$NDX_TEST_MANAGER_CALLS.active" ;;
+    disable) : > "$NDX_TEST_MANAGER_CALLS.disabled" ;;
+    is-enabled|is-active) [ -f "$NDX_TEST_MANAGER_CALLS.active" ] && [ ! -f "$NDX_TEST_MANAGER_CALLS.disabled" ] ;;
+esac
 "#,
     )
     .unwrap();
@@ -428,9 +435,14 @@ fi
         !runtime.socket().exists(),
         "stub never starts a live system service"
     );
-    assert!(fs::read_to_string(&calls)
-        .unwrap()
-        .contains("--user enable --now ndu-meshd.service"));
+    let commands = fs::read_to_string(&calls).unwrap();
+    assert_eq!(
+        commands
+            .matches("--user enable --now ndu-meshd.service")
+            .count(),
+        1
+    );
+    assert!(commands.contains("--user is-active --quiet ndu-meshd.service"));
 
     // Exercise the exact daemon arguments in the unit without contacting systemd.
     let mut daemon = Daemon(
@@ -443,10 +455,12 @@ fi
             .unwrap(),
     );
     let mut viewer = subscribe(&runtime, &["ops-man.inspect"]);
-    assert!(frame(&mut viewer)["providers"]
-        .as_object()
-        .unwrap()
-        .is_empty());
+    assert!(
+        frame(&mut viewer)["providers"]
+            .as_object()
+            .unwrap()
+            .is_empty()
+    );
     drop(viewer);
     thread::sleep(Duration::from_millis(650));
     assert!(daemon.0.try_wait().unwrap().is_none());
@@ -474,9 +488,11 @@ fi
     assert!(!unit_path.exists());
     assert_json_state(&["status", "--json"], "disabled");
     assert!(!trap.exists(), "management reached a provider executable");
-    assert!(fs::read_to_string(&calls)
-        .unwrap()
-        .contains("--user disable --now ndu-meshd.service"));
+    assert!(
+        fs::read_to_string(&calls)
+            .unwrap()
+            .contains("--user disable --now ndu-meshd.service")
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -686,14 +702,16 @@ fn isolated_lan_discovery_observes_goodbye_and_interface_loss() {
     let b = Runtime::new();
     let c = Runtime::new();
     let mut cold = start_network(&c, "lo=127.0.0.1:0", &[]);
-    assert!(!fs::read_to_string("/proc/net/udp")
-        .unwrap()
-        .lines()
-        .any(|line| {
-            line.split_whitespace()
-                .nth(1)
-                .is_some_and(|address| address.ends_with(":14E9"))
-        }));
+    assert!(
+        !fs::read_to_string("/proc/net/udp")
+            .unwrap()
+            .lines()
+            .any(|line| {
+                line.split_whitespace()
+                    .nth(1)
+                    .is_some_and(|address| address.ends_with(":14E9"))
+            })
+    );
     let mut one = start_network(&a, "lo=127.0.0.1:0", &["--lan"]);
     let mut two = start_network(&b, "lo=127.0.0.1:0", &["--lan"]);
     let first = wait_peers(&a, 1);
@@ -736,11 +754,13 @@ fn isolated_lan_discovery_observes_goodbye_and_interface_loss() {
         .as_str()
         .unwrap()
         .to_owned();
-    assert!(Command::new("ip")
-        .args(["address", "del", "198.18.0.1/24", "dev", "mesh-left"])
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        Command::new("ip")
+            .args(["address", "del", "198.18.0.1/24", "dev", "mesh-left"])
+            .status()
+            .unwrap()
+            .success()
+    );
     let degraded = wait_for(Duration::from_secs(3), || {
         let status = cli_json(&d, "status");
         (status["state"] == "degraded").then_some(status)

@@ -1,3 +1,4 @@
+mod mesh_setup;
 mod runtime;
 mod terminal;
 
@@ -319,13 +320,26 @@ fn executable(path: &Path) -> bool {
 }
 
 pub fn offer_setup(options: &Options) -> Result<(), String> {
-    if options.quiet || options.no_skills || options.no_services {
+    if options.quiet || options.no_skills {
         return Ok(());
     }
-    if let Err(error) = terminal::offer_path() {
+    let Some(mut tty) = terminal::open() else {
+        return Ok(());
+    };
+    if !options.no_services
+        && let Err(error) = terminal::offer_path(&mut tty)
+    {
         eprintln!("ndu: {error}. Add ~/.local/bin to PATH in your shell startup configuration.");
     }
-    skills::offer_install()
+    if let Err(error) = skills::offer_install(|question| terminal::confirm(&mut tty, question)) {
+        eprintln!("ndu: {error}");
+    }
+    if !options.no_services
+        && let Err(error) = mesh_setup::offer(&mut tty, options.plain)
+    {
+        eprintln!("ndu: {error}");
+    }
+    Ok(())
 }
 
 pub fn run(args: impl Iterator<Item = OsString>) -> i32 {
@@ -365,10 +379,13 @@ pub fn run(args: impl Iterator<Item = OsString>) -> i32 {
 
     let result = match command {
         "install" | "update" | "check" | "rollback" | "uninstall" => {
-            let (options, json) = match release_options(command, args.into_iter()) {
+            let (mut options, json) = match release_options(command, args.into_iter()) {
                 Ok(parsed) => parsed,
                 Err(error) => return invalid(error),
             };
+            if json {
+                options.quiet = true;
+            }
             match command {
                 "rollback" => updater::rollback(&options).map(|()| 0),
                 "uninstall" => updater::uninstall(&options).map(|()| 0),
@@ -397,7 +414,13 @@ pub fn run(args: impl Iterator<Item = OsString>) -> i32 {
                     Ok(0)
                 }),
                 _ => updater::install(&options)
-                    .and_then(|()| offer_setup(&options))
+                    .and_then(|()| {
+                        if command == "install" {
+                            offer_setup(&options)
+                        } else {
+                            Ok(())
+                        }
+                    })
                     .map(|()| 0),
             }
         }

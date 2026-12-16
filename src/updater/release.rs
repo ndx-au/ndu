@@ -44,10 +44,10 @@ fn public_tag(tag: &str, channel: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn resolve(opts: &Options, host: &str) -> Result<Release, String> {
+pub(super) fn resolve(opts: &Options, host: &str, progress: &Progress) -> Result<Release, String> {
     let channel = crate::channel::install_channel(&opts.channel, &opts.visibility)?;
     if opts.visibility == "private" && opts.manifest.is_none() {
-        let (tag, files, versions) = resolve_from_gh(host)?;
+        let (tag, files, versions) = resolve_from_gh(host, progress)?;
         return Ok(Release {
             tag,
             files,
@@ -86,7 +86,10 @@ pub(super) fn resolve(opts: &Options, host: &str) -> Result<Release, String> {
                         raw_base.trim_end_matches('/')
                     )
                 });
-                let raw = http_get_bytes(&catalogue_url)
+                let raw = progress
+                    .activity(format_args!("Fetching {channel} channel catalogue"), || {
+                        http_get_bytes(&catalogue_url)
+                    })
                     .map_err(|e| format!("Cannot discover the {channel} channel: {e}"))?;
                 let catalogue: Catalogue = serde_json::from_slice(&raw)
                     .map_err(|e| format!("Invalid {channel} channel catalogue: {e}"))?;
@@ -105,14 +108,20 @@ pub(super) fn resolve(opts: &Options, host: &str) -> Result<Release, String> {
     let source = explicit_source
         .or(manifest_url.as_deref())
         .expect("manifest source");
-    let raw = if source.starts_with("http://")
-        || source.starts_with("https://")
-        || source.starts_with("file://")
-    {
-        http_get_bytes(source)?
-    } else {
-        fs::read(source).map_err(|e| format!("Cannot read manifest {source}: {e}"))?
-    };
+    let manifest_label = discovered_tag.as_ref().map_or_else(
+        || "Reading the specified release manifest".to_string(),
+        |tag| format!("Fetching release manifest for {tag}"),
+    );
+    let raw = progress.activity(manifest_label, || {
+        if source.starts_with("http://")
+            || source.starts_with("https://")
+            || source.starts_with("file://")
+        {
+            http_get_bytes(source)
+        } else {
+            fs::read(source).map_err(|e| format!("Cannot read manifest {source}: {e}"))
+        }
+    })?;
     let manifest: SignedManifest =
         serde_json::from_slice(&raw).map_err(|e| format!("Invalid manifest JSON: {e}"))?;
     let pin = if public {
@@ -123,7 +132,14 @@ pub(super) fn resolve(opts: &Options, host: &str) -> Result<Release, String> {
             .clone()
             .or_else(|| (opts.visibility == "public").then(|| RELEASE_PIN.to_string()))
     };
-    validate_manifest_full(&manifest, pin.as_deref(), None)?;
+    let validation = if pin.is_some() {
+        "Verifying the Ed25519 release manifest"
+    } else {
+        "Validating the release manifest"
+    };
+    progress.activity(validation, || {
+        validate_manifest_full(&manifest, pin.as_deref(), None)
+    })?;
 
     let tag = manifest
         .tag

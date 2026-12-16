@@ -1,7 +1,8 @@
 use ndx_dev_utils::updater::home_dir;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, c_int};
 use std::fs::{self, OpenOptions};
-use std::io::{self, BufRead, IsTerminal, Read, Write};
+use std::io::{self, BufRead, Read, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::{env, fmt};
@@ -17,18 +18,39 @@ const FISH_PATH: &str = r#"if not contains -- "$HOME/.local/bin" $PATH
 end
 "#;
 
-pub fn offer_path() -> Result<(), String> {
-    if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
-        return Ok(());
-    }
+pub fn open() -> Option<fs::File> {
+    let tty = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/tty")
+        .ok()?;
+    // SAFETY: tty is an open descriptor and getpgrp has no preconditions.
+    let (foreground, current): (c_int, c_int) =
+        unsafe { (libc::tcgetpgrp(tty.as_raw_fd()), libc::getpgrp()) };
+    (foreground == current).then_some(tty)
+}
+
+pub fn confirm(tty: &mut fs::File, question: &str) -> Result<bool, String> {
+    write!(tty, "{question} [y/N] ")
+        .and_then(|()| tty.flush())
+        .map_err(|error| format!("Cannot write setup prompt: {error}"))?;
+    let mut answer = String::new();
+    // Leave any queued answers on the terminal for subsequent setup questions.
+    io::BufReader::with_capacity(1, tty)
+        .read_line(&mut answer)
+        .map_err(|error| format!("Cannot read setup preference: {error}"))?;
+    Ok(matches!(
+        answer.trim().to_ascii_lowercase().as_str(),
+        "y" | "yes"
+    ))
+}
+
+pub fn offer_path(tty: &mut fs::File) -> Result<(), String> {
     let home = home_dir()?;
     let bin = home.join(".local/bin");
     if env::var_os("PATH").is_some_and(|path| env::split_paths(&path).any(|dir| dir == bin)) {
         return Ok(());
     }
-    let Ok(mut tty) = OpenOptions::new().read(true).write(true).open("/dev/tty") else {
-        return Ok(());
-    };
     let shell = env::var_os("SHELL");
     let Some((profile, script)) = profile(&home, shell.as_deref()) else {
         return terminal_message(
@@ -50,26 +72,15 @@ pub fn offer_path() -> Result<(), String> {
         return terminal_message(tty, format_args!("{}", already_configured()));
     }
 
-    write!(
-        tty,
-        "Add {} to PATH in {}? [y/N] ",
-        bin.display(),
-        profile.display()
-    )
-    .and_then(|()| tty.flush())
-    .map_err(|error| format!("Cannot prompt for PATH preferences: {error}"))?;
-    let mut answer = String::new();
-    io::BufReader::new(&mut tty)
-        .read_line(&mut answer)
-        .map_err(|error| format!("Cannot read PATH preference: {error}"))?;
-    if matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+    let question = format!("Add {} to PATH in {}?", bin.display(), profile.display());
+    if confirm(tty, &question)? {
         write_profile(&profile, script)?;
         terminal_message(tty, format_args!("{}", already_configured()))?;
     }
     Ok(())
 }
 
-fn terminal_message(mut tty: fs::File, message: fmt::Arguments<'_>) -> Result<(), String> {
+fn terminal_message(tty: &mut fs::File, message: fmt::Arguments<'_>) -> Result<(), String> {
     tty.write_fmt(message)
         .map_err(|error| format!("Cannot write PATH guidance: {error}"))
 }

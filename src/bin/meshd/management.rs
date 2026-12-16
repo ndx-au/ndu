@@ -1,18 +1,22 @@
 use super::local;
 use ndx_dev_utils::mesh_unit::{
-    executable_for_unit, manager, unit_content, unit_path, MARKER, UNIT,
+    MARKER, UNIT, executable_for_unit, manager, unit_content, unit_path,
 };
-use serde_json::{json, Value};
+use ndx_dev_utils::updater::Progress;
+use serde_json::{Value, json};
 use std::env;
 use std::fs::{self, OpenOptions};
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, IsTerminal, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
 
 pub fn inspect(operation: &str, json: bool) -> io::Result<()> {
-    let result = match request(operation)? {
+    let progress = Progress::new(json || !io::stderr().is_terminal(), false);
+    let result = match progress.activity(format_args!("Requesting mesh {operation}"), || {
+        request(operation)
+    })? {
         Some(result) => result,
         None => {
             let configured = match unit_path() {
@@ -79,13 +83,13 @@ fn request(operation: &str) -> io::Result<Option<Value>> {
             if env::var_os("XDG_RUNTIME_DIR").is_none_or(|value| value.is_empty())
                 || error.kind() == io::ErrorKind::NotFound =>
         {
-            return Ok(None)
+            return Ok(None);
         }
         Err(error) => return Err(error),
     };
     match fs::symlink_metadata(&path) {
         Ok(metadata) if !is_private_socket(&metadata) => {
-            return Err(io::Error::other("unsafe meshd control socket"))
+            return Err(io::Error::other("unsafe meshd control socket"));
         }
         Ok(_) => (),
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -99,7 +103,7 @@ fn request(operation: &str) -> io::Result<Option<Value>> {
                 io::ErrorKind::ConnectionRefused | io::ErrorKind::NotFound
             ) =>
         {
-            return Ok(None)
+            return Ok(None);
         }
         Err(error) => return Err(error),
     };
@@ -134,28 +138,69 @@ pub fn enable() -> io::Result<()> {
     match read_unit(&path)? {
         Some(existing) if existing != content => {
             return Err(io::Error::other(
-                "meshd unit differs from this executable; disable it before enabling again",
-            ))
+                "meshd unit differs from this executable; inspect it before retrying",
+            ));
         }
-        Some(_) => (),
+        Some(_) => {
+            if manager(&["is-enabled", "--quiet", UNIT]).is_ok()
+                && manager(&["is-active", "--quiet", UNIT]).is_ok()
+            {
+                println!(
+                    "Mesh user service is already enabled and active ({}).",
+                    path.display()
+                );
+                return Ok(());
+            }
+            println!("Reusing mesh user service file {}.", path.display());
+        }
         None => {
             fs::create_dir_all(path.parent().expect("unit has parent"))?;
             publish_unit(&path, &content)?;
+            println!("Installed mesh user service file {}.", path.display());
         }
     }
-    manager(&["daemon-reload"])?;
-    manager(&["enable", "--now", UNIT])
+    let progress = Progress::new(false, false);
+    progress.activity("Running systemctl --user daemon-reload", || {
+        manager(&["daemon-reload"])
+    })?;
+    progress.activity(
+        format_args!("Running systemctl --user enable --now {UNIT}"),
+        || manager(&["enable", "--now", UNIT]),
+    )?;
+    progress.activity(
+        format_args!("Verifying {UNIT} is enabled and active"),
+        || {
+            manager(&["is-enabled", "--quiet", UNIT])?;
+            manager(&["is-active", "--quiet", UNIT])
+        },
+    )?;
+    println!(
+        "Mesh user service is enabled and active. Local read-only telemetry uses the user socket. No network listener is configured."
+    );
+    println!("Run meshd status to inspect the service or meshd disable to turn it off.");
+    Ok(())
 }
 
 pub fn disable() -> io::Result<()> {
     require_manager()?;
     let path = unit_path()?;
     if read_unit(&path)?.is_some() {
-        manager(&["disable", "--now", UNIT])?;
-        fs::remove_file(path)?;
-        manager(&["daemon-reload"])?;
+        let progress = Progress::new(false, false);
+        progress.activity(
+            format_args!("Running systemctl --user disable --now {UNIT}"),
+            || manager(&["disable", "--now", UNIT]),
+        )?;
+        fs::remove_file(&path)?;
+        println!("Removed mesh user service file {}.", path.display());
+        progress.activity("Running systemctl --user daemon-reload", || {
+            manager(&["daemon-reload"])
+        })?;
+    } else {
+        println!("No managed mesh user service file at {}.", path.display());
     }
-    stop()
+    stop()?;
+    println!("Mesh persistence is disabled. Run meshd status to inspect the local endpoint.");
+    Ok(())
 }
 
 fn read_unit(path: &Path) -> io::Result<Option<String>> {

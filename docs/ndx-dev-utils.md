@@ -10,6 +10,17 @@ curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh
 
 The bootstrap verifies the native installer. The installer checks the signed release manifest and executable hashes before activation. To inspect the script first, read [install.sh](https://github.com/ndx-au/ndu/blob/main/install.sh). For binaries only, replace `| sh` with `| sh -s -- --binaries-only`. Add `$HOME/.local/bin` to PATH if necessary.
 
+## What the installer is doing
+
+The shell reports platform and catalogue selection before downloading the native installer. The installer verifies the signed release, checks local files and reports which executables it downloads or reuses. A moving bar indicates activity when the total is unknown. It does not estimate time remaining. Redirect output for plain logs or use `ndu update --quiet` for unattended refresh.
+
+Check the printed locations when troubleshooting. The active release is under `~/.local/share/ndx-dev-utils/current` and command links are under `~/.local/bin`. Linux user units use `${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/`. macOS user services use `~/Library/LaunchAgents/`. A skipped service is not a failed binary installation.
+
+The interactive bootstrap reads your answers from the controlling terminal, even when piped to `sh`. It offers agent skills for detected harnesses first, then persistent meshd on supported systems. Existing opt-ins are reported without repeating the question. The choices are independent. Quiet and binaries-only installs skip optional prompts.
+
+- To inspect or install skills later, run `ndu skills list` or `ndu skills install`.
+- On Linux with user systemd, `meshd enable` manages `ndu-meshd.service`. Check `meshd status` or run `meshd disable` to remove that opt-in. Persistent local operation does not enable a network listener. See [mesh configuration](https://github.com/ndx-au/ndu/blob/main/docs/meshd.md) before sharing telemetry.
+
 ## First run and maintenance
 
 ```sh
@@ -22,7 +33,7 @@ ndu check
 ndu update --quiet
 ```
 
-Use `ndu rollback` to restore the previous installation offline or `ndu uninstall` to remove the suite with confirmation. If you have an older private alpha, run the public bootstrap once to migrate. Keep your Sleepi configuration. Use `sleepi init` only when setting up a new configuration and review it before enabling services.
+Use `ndu rollback` to restore the previous installation offline or `ndu uninstall` to remove the suite with confirmation. If you have an older private alpha, run the public bootstrap once to migrate. Running `sleepi` for the first time creates the starter configuration at `~/.sleepi/config.json` if missing and continues startup. Existing configurations are preserved.
 
 ## Monitor several hosts
 
@@ -50,7 +61,7 @@ Existing unmanaged commands require confirmation. The noninteractive replacement
 
 ## Services
 
-After activation the installer sets up user systemd units on Linux and WSL 2 or LaunchAgents in a macOS GUI login. No root access is required. Resource Cop runs with `--disable-governor`. Sleepi requires a valid, nonempty [configuration](https://github.com/ndx-au/ndu/blob/main/sleepi/docs/configuration.md). If absent, create it and rerun the installer when ready. No demo service is started. Dashboards, UI and tray run on demand.
+After activation the installer sets up user systemd units on Linux and WSL 2 or LaunchAgents in a macOS GUI login. No root access is required. Resource Cop runs with `--disable-governor`. Sleepi requires a valid, nonempty [configuration](https://github.com/ndx-au/ndu/blob/main/sleepi/docs/configuration.md). If absent, the installer skips the Sleepi user service. Running `sleepi` initializes the starter configuration automatically. A later `ndu update` can set up the service. No demo service is started. Dashboards, UI and tray run on demand.
 
 The Linux units are `ndx-resource-copd.service` and `ndx-sleepi.service`. On macOS look for `au.ndx.dev-utils.resource-copd` and `au.ndx.dev-utils.sleepi`. The installer skips existing unmanaged definitions and checks for running daemons. Run from a logged-in user session. Without a user manager, start `resource-copd --disable-governor` and configured `sleepi` manually. Service setup errors leave the installed binaries in place. Correct the reported problem and rerun.
 

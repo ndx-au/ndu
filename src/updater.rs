@@ -20,7 +20,10 @@ use crate::mesh_unit;
 
 #[cfg(target_os = "linux")]
 mod elf_compat;
+mod progress;
 mod release;
+
+pub use progress::Progress;
 
 pub const WIKI_URL: &str = "https://github.com/ndx-au/ndu/wiki";
 
@@ -42,9 +45,9 @@ const MARKS: [(u16, &str, &str); 3] = [
     ),
 ];
 
-fn print_mark(out: &mut (impl Write + AsRawFd), plain: bool) {
+fn print_mark(out: &mut (impl Write + AsRawFd), plain: bool) -> bool {
     if plain || env::var("TERM").as_deref() == Ok("dumb") {
-        return;
+        return false;
     }
     let mut size = libc::winsize {
         ws_row: 0,
@@ -54,10 +57,10 @@ fn print_mark(out: &mut (impl Write + AsRawFd), plain: bool) {
     };
     // TIOCGWINSZ succeeds only on a terminal and fills the initialized window size.
     if unsafe { libc::ioctl(out.as_raw_fd(), libc::TIOCGWINSZ, &mut size) } == -1 {
-        return;
+        return false;
     }
     let Some((_, ascii, unicode)) = MARKS.iter().find(|(width, _, _)| *width <= size.ws_col) else {
-        return;
+        return false;
     };
     let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
         .iter()
@@ -75,7 +78,9 @@ fn print_mark(out: &mut (impl Write + AsRawFd), plain: bool) {
     } else {
         unicode
     };
-    let _ = out.write_all(mark.as_bytes()).and_then(|()| out.flush());
+    out.write_all(mark.as_bytes())
+        .and_then(|()| out.flush())
+        .is_ok()
 }
 
 #[derive(Debug, Clone)]
@@ -311,37 +316,44 @@ fn fetch_asset(
     staging_root: &Path,
     filename: &str,
     expected_digest: &str,
+    progress: &Progress,
 ) -> Result<PathBuf, String> {
     validate_asset_path(filename)?;
     validate_digest(expected_digest, filename)?;
     let dest = validate_staging_target(staging_root, &staging_root.join(filename))?;
-    let bytes = if source.starts_with("http://")
+    let remote = source.starts_with("http://")
         || source.starts_with("https://")
-        || source.starts_with("file://")
-    {
-        http_get_bytes(source)?
-    } else if source.starts_with("repos/") {
-        gh_api_bytes(source, true)?
-    } else {
-        fs::read(source).map_err(|e| format!("Cannot read asset {source}: {e}"))?
-    };
+        || source.starts_with("repos/");
+    let action = if remote { "Downloading" } else { "Reading" };
+    let bytes = progress.activity(format_args!("{action} {filename}"), || {
+        if source.starts_with("repos/") {
+            gh_api_bytes(source, true)
+        } else if remote || source.starts_with("file://") {
+            http_get_bytes(source)
+        } else {
+            fs::read(source).map_err(|e| format!("Cannot read asset {source}: {e}"))
+        }
+    })?;
+    progress.step(format_args!("{filename} received ({} bytes)", bytes.len()));
 
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&dest)
-        .map_err(|e| format!("Cannot create {}: {e}", dest.display()))?;
-    file.write_all(&bytes)
-        .map_err(|e| format!("Cannot write {}: {e}", dest.display()))?;
-    drop(file);
-
-    let actual = sha256_file(&dest)?;
+    let actual = progress.activity(format_args!("Verifying SHA-256 for {filename}"), || {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&dest)
+            .map_err(|e| format!("Cannot create {}: {e}", dest.display()))?;
+        file.write_all(&bytes)
+            .map_err(|e| format!("Cannot write {}: {e}", dest.display()))?;
+        drop(file);
+        sha256_file(&dest)
+    })?;
     if actual != expected_digest {
         return Err(format!("SHA-256 mismatch for {filename}"));
     }
     if !filename.ends_with(".whl") {
         let _ = fs::set_permissions(&dest, fs::Permissions::from_mode(0o755));
     }
+    progress.step(format_args!("Verified {filename}"));
     Ok(dest)
 }
 
@@ -428,21 +440,26 @@ fn consolidated_assets(
 
 fn resolve_from_gh(
     host: &str,
+    progress: &Progress,
 ) -> Result<(String, ReleaseAssets, BTreeMap<String, String>), String> {
-    let membership_bytes = gh_api_bytes("user/memberships/orgs/ndx-au", false).map_err(|_| {
-        "Cannot verify ndx-au membership. Check gh auth status and read:org access.".to_string()
-    })?;
+    let membership_bytes = progress
+        .activity("Checking private GitHub release access", || {
+            gh_api_bytes("user/memberships/orgs/ndx-au", false)
+        })
+        .map_err(|_| {
+            "Cannot verify ndx-au membership. Check gh auth status and read:org access.".to_string()
+        })?;
     let membership: serde_json::Value = serde_json::from_slice(&membership_bytes)
         .map_err(|_| "Invalid membership JSON".to_string())?;
     if membership.get("state").and_then(|v| v.as_str()) != Some("active") {
         return Err("Active ndx-au membership required".to_string());
     }
 
-    let rows: Vec<GhRelease> = serde_json::from_slice(&gh_api_bytes(
-        "repos/ndx-au/ndu/releases?per_page=100",
-        false,
-    )?)
-    .map_err(|_| "Invalid NDU release JSON".to_string())?;
+    let release_rows = progress.activity("Fetching private NDU release metadata", || {
+        gh_api_bytes("repos/ndx-au/ndu/releases?per_page=100", false)
+    })?;
+    let rows: Vec<GhRelease> = serde_json::from_slice(&release_rows)
+        .map_err(|_| "Invalid NDU release JSON".to_string())?;
     let installer_name = format!("ndx-dev-utils-{host}");
     let pinned_tag = std::env::var("NDU_RELEASE_TAG").ok();
     let release = rows
@@ -477,7 +494,11 @@ fn resolve_from_gh(
 
     let mut releases_by_repo: BTreeMap<&str, BTreeMap<String, Vec<GhAsset>>> = BTreeMap::new();
     for repo in TOOL_REPOS {
-        let bytes = gh_api_bytes(&format!("repos/ndx-au/{repo}/releases?per_page=100"), false)
+        let bytes = progress
+            .activity(
+                format_args!("Fetching private {repo} release metadata"),
+                || gh_api_bytes(&format!("repos/ndx-au/{repo}/releases?per_page=100"), false),
+            )
             .map_err(|_| format!("Check gh auth status and read access to ndx-au/{repo}"))?;
         let rows: Vec<GhRelease> = serde_json::from_slice(&bytes)
             .map_err(|_| format!("Invalid release JSON for {repo}"))?;
@@ -555,7 +576,7 @@ fn record_release_asset(
     Ok(())
 }
 
-fn confirm_replace(conflicts: &[PathBuf], opts: &Options) -> Result<bool, String> {
+fn confirm_replace(conflicts: &[PathBuf], opts: &Options, marked: bool) -> Result<bool, String> {
     let names: Vec<String> = conflicts
         .iter()
         .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
@@ -572,7 +593,9 @@ fn confirm_replace(conflicts: &[PathBuf], opts: &Options) -> Result<bool, String
     let (Ok(r_file), Ok(mut w_file)) = (tty_r, tty_w) else {
         return Err(fallback);
     };
-    print_mark(&mut w_file, opts.plain);
+    if !marked {
+        print_mark(&mut w_file, opts.plain);
+    }
     writeln!(
         w_file,
         "Found existing commands in ~/.local/bin\n  {}",
@@ -605,17 +628,28 @@ fn confirm_replace(conflicts: &[PathBuf], opts: &Options) -> Result<bool, String
     }
 }
 
-fn run_manager(ctl: &[&str], args: &[&str], probe: bool) -> bool {
+fn run_manager(progress: &Progress, ctl: &[&str], args: &[&str], probe: bool) -> bool {
     let mut cmd = Command::new(ctl[0]);
-    for c in &ctl[1..] {
-        cmd.arg(c);
-    }
-    cmd.args(args);
-    cmd.stdout(Stdio::null());
+    cmd.args(&ctl[1..]).args(args).stdout(Stdio::null());
     if probe {
         cmd.stderr(Stdio::null());
     }
-    cmd.status().map(|s| s.success()).unwrap_or(false)
+    let command = ctl
+        .iter()
+        .chain(args)
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let result = progress.activity(format_args!("Running {command}"), || cmd.output());
+    match result {
+        Ok(output) => {
+            if !output.stderr.is_empty() {
+                let _ = io::stderr().lock().write_all(&output.stderr);
+            }
+            output.status.success()
+        }
+        Err(_) => false,
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -669,6 +703,7 @@ fn launch_agent(label: &str, executable: &Path, home: &Path, resource_cop: bool)
 
 fn services(
     opts: &Options,
+    progress: &Progress,
     root: &Path,
     changed: &BTreeSet<&str>,
     remove: bool,
@@ -683,6 +718,10 @@ fn services(
         vec!["systemctl", "--user"]
     };
     let registry = root.join("services.json");
+    progress.step(format_args!(
+        "Checking managed service definitions in {}",
+        registry.display()
+    ));
     let mut owned: BTreeMap<String, OwnedService> = if registry.exists() {
         let txt =
             fs::read_to_string(&registry).map_err(|e| format!("Cannot read services.json: {e}"))?;
@@ -691,6 +730,7 @@ fn services(
         BTreeMap::new()
     };
     if remove && owned.is_empty() {
+        progress.step("No managed user services to remove");
         return Ok(());
     }
     let probe_args: Vec<&str> = if mac {
@@ -698,7 +738,7 @@ fn services(
     } else {
         vec!["show-environment"]
     };
-    let available = which_in_path(ctl[0]) && run_manager(&ctl, &probe_args, true);
+    let available = which_in_path(ctl[0]) && run_manager(progress, &ctl, &probe_args, true);
     if !available {
         if remove {
             return Err(
@@ -712,7 +752,7 @@ fn services(
             );
             if !home.join(".sleepi/config.json").is_file() {
                 println!(
-                    "Set up Sleepi with ~/.local/bin/sleepi init to create ~/.sleepi/config.json."
+                    "Sleepi creates ~/.sleepi/config.json automatically on first run."
                 );
             }
         }
@@ -745,6 +785,7 @@ fn services(
 
     for name in order {
         let (label, path) = unit_info(&home, mac, name);
+        progress.step(format_args!("Checking {label} at {}", path.display()));
         let is_owned = owned.contains_key(name);
         if !is_owned {
             if remove {
@@ -761,12 +802,14 @@ fn services(
         if remove {
             if mac {
                 let target_dom = format!("{domain}/{label}");
-                if run_manager(&ctl, &["print", &target_dom], true)
-                    && !run_manager(&ctl, &["bootout", &target_dom], false)
+                if run_manager(progress, &ctl, &["print", &target_dom], true)
+                    && !run_manager(progress, &ctl, &["bootout", &target_dom], false)
                 {
                     return Err(format!("Failed to unload {label}"));
                 }
-            } else if path.exists() && !run_manager(&ctl, &["disable", "--now", &label], false) {
+            } else if path.exists()
+                && !run_manager(progress, &ctl, &["disable", "--now", &label], false)
+            {
                 return Err(format!("Failed to disable {label}"));
             }
             match fs::remove_file(&path) {
@@ -775,7 +818,7 @@ fn services(
                 Err(error) => return Err(format!("Cannot remove {}: {error}", path.display())),
             }
             if !mac {
-                run_manager(&ctl, &["daemon-reload"], false);
+                run_manager(progress, &ctl, &["daemon-reload"], false);
             }
             owned.remove(name);
             let tmp = registry.with_extension("new");
@@ -787,7 +830,7 @@ fn services(
 
         if !is_owned && which_in_path("pgrep") {
             let uid_str = uid.to_string();
-            if run_manager(&["pgrep"], &["-u", &uid_str, "-x", name], true) {
+            if run_manager(progress, &["pgrep"], &["-u", &uid_str, "-x", name], true) {
                 if !opts.quiet {
                     println!("Existing {name} process detected. Skipped duplicate setup.");
                 }
@@ -814,16 +857,22 @@ fn services(
             if !valid_cfg {
                 if !opts.quiet {
                     println!(
-                        "Sleepi deferred. Run ~/.local/bin/sleepi init, review {}, and rerun ndu update.",
+                        "Sleepi service deferred. First run creates {} if missing. Existing empty files are preserved.",
                         cfg.display()
                     );
                 }
                 continue;
             }
-            let status = Command::new(root.join("current/sleepi"))
-                .arg("--validate-config")
-                .arg(&cfg)
-                .output()
+            let status = progress
+                .activity(
+                    format_args!("Validating Sleepi configuration at {}", cfg.display()),
+                    || {
+                        Command::new(root.join("current/sleepi"))
+                            .arg("--validate-config")
+                            .arg(&cfg)
+                            .output()
+                    },
+                )
                 .map_err(|e| format!("Sleepi configuration check failed: {e}"))?;
             if !status.status.success() {
                 eprintln!(
@@ -833,11 +882,17 @@ fn services(
                 );
                 continue;
             }
-        } else if !is_owned && runtime.join("resource-cop/daemon.sock").exists() {
-            if !opts.quiet {
-                println!("Existing Resource Cop socket detected. Skipped duplicate setup.");
+        } else if !is_owned {
+            let socket = runtime.join("resource-cop/daemon.sock");
+            if socket.exists() {
+                if !opts.quiet {
+                    println!(
+                        "Existing Resource Cop socket at {}. Skipped duplicate setup.",
+                        socket.display()
+                    );
+                }
+                continue;
             }
-            continue;
         }
 
         let refresh = changed.contains(name);
@@ -867,13 +922,17 @@ fn services(
         });
         if replace_placeholder {
             let target = format!("{domain}/{label}");
-            if run_manager(&ctl, &["print", &target], true)
-                && !run_manager(&ctl, &["bootout", &target], false)
+            if run_manager(progress, &ctl, &["print", &target], true)
+                && !run_manager(progress, &ctl, &["bootout", &target], false)
             {
                 return Err(format!("Failed to unload {label}"));
             }
         }
         if is_new || replace_placeholder {
+            progress.step(format_args!(
+                "Writing user service definition {}",
+                path.display()
+            ));
             if let Some(parent) = path.parent() {
                 fs::create_dir_all(parent)
                     .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
@@ -911,29 +970,36 @@ fn services(
 
         if mac {
             let target_dom = format!("{domain}/{label}");
-            let loaded = run_manager(&ctl, &["print", &target_dom], true);
+            let loaded = run_manager(progress, &ctl, &["print", &target_dom], true);
             if !loaded {
                 if !run_manager(
+                    progress,
                     &ctl,
                     &["bootstrap", &domain, &path.to_string_lossy()],
                     false,
                 ) {
                     return Err(format!("Failed to bootstrap {label}"));
                 }
-            } else if refresh && !run_manager(&ctl, &["kickstart", "-k", &target_dom], false) {
+            } else if refresh
+                && !run_manager(progress, &ctl, &["kickstart", "-k", &target_dom], false)
+            {
                 return Err(format!("Failed to kickstart {label}"));
             }
-            if !run_manager(&ctl, &["print", &target_dom], false) {
+            if !run_manager(progress, &ctl, &["print", &target_dom], false) {
                 return Err(format!("Service {label} failed verification"));
             }
         } else {
-            if is_new && !run_manager(&ctl, &["daemon-reload"], false) {
+            if is_new && !run_manager(progress, &ctl, &["daemon-reload"], false) {
                 return Err("systemctl --user daemon-reload failed".to_string());
             }
-            if !run_manager(&ctl, &["--quiet", "enable", &label], false) {
+            if !run_manager(progress, &ctl, &["--quiet", "enable", &label], false) {
                 return Err(format!("Failed to enable {label}"));
             }
-            if !refresh && !is_new && run_manager(&ctl, &["is-active", "--quiet", &label], true) {
+            if !refresh
+                && !is_new
+                && run_manager(progress, &ctl, &["is-active", "--quiet", &label], true)
+            {
+                progress.step(format_args!("{label} is already running"));
                 continue;
             }
             let verb = if refresh && !is_new {
@@ -941,10 +1007,10 @@ fn services(
             } else {
                 "start"
             };
-            if !run_manager(&ctl, &[verb, &label], false) {
+            if !run_manager(progress, &ctl, &[verb, &label], false) {
                 return Err(format!("Failed to {verb} {label}"));
             }
-            if !run_manager(&ctl, &["is-active", "--quiet", &label], false) {
+            if !run_manager(progress, &ctl, &["is-active", "--quiet", &label], false) {
                 return Err(format!("Service {label} is not active"));
             }
         }
@@ -1016,6 +1082,7 @@ fn check_mesh_can_be_removed(link: &Path) -> Result<(), String> {
 }
 
 pub fn rollback(opts: &Options) -> Result<(), String> {
+    let progress = Progress::new(opts.quiet, opts.plain);
     let home = home_dir()?;
     let root = home.join(".local/share/ndx-dev-utils");
     let current = root.join("current");
@@ -1029,7 +1096,10 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
     {
         return Err("No previous verified manifest available for rollback.".to_string());
     }
-    let _lock = FileLock::acquire(&root.join(".lock"))?;
+    let _lock = progress.activity("Acquiring the installation lock", || {
+        FileLock::acquire(&root.join(".lock"))
+    })?;
+    progress.step("Checking the previous release");
     let managed_root = fs::canonicalize(&root)
         .map_err(|error| format!("Cannot inspect managed installation: {error}"))?;
     let curr_target =
@@ -1049,14 +1119,20 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
     }
     let manifest = read_active_manifest(&manifest_path)?;
     validate_digest(&manifest.installer.digest, "installer")?;
-    if sha256_file(&prev_target.join("ndx-dev-utils"))? != manifest.installer.digest {
+    if progress.activity("Verifying previous ndx-dev-utils SHA-256", || {
+        sha256_file(&prev_target.join("ndx-dev-utils"))
+    })? != manifest.installer.digest
+    {
         return Err("Previous manifest verification failed for ndx-dev-utils.".to_string());
     }
     for (repo, tool) in &manifest.tools {
         for (asset, dig) in &tool.hashes {
             validate_asset_path(asset)?;
             validate_digest(dig, &format!("{repo}/{asset}"))?;
-            if sha256_file(&prev_target.join(asset))? != *dig {
+            if progress.activity(format_args!("Verifying previous {asset} SHA-256"), || {
+                sha256_file(&prev_target.join(asset))
+            })? != *dig
+            {
                 return Err(format!(
                     "Previous manifest verification failed for {asset}."
                 ));
@@ -1081,7 +1157,10 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
     let mut linked_mesh = false;
     if let Some(meshd) = &manifest.meshd {
         validate_digest(&meshd.digest, "meshd")?;
-        if sha256_file(&prev_target.join("meshd"))? != meshd.digest {
+        if progress.activity("Verifying previous meshd SHA-256", || {
+            sha256_file(&prev_target.join("meshd"))
+        })? != meshd.digest
+        {
             return Err("Previous manifest verification failed for meshd.".into());
         }
         if !managed_mesh_link {
@@ -1099,6 +1178,10 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
         }
         return Err(format!("Cannot restore managed ndu link: {error}"));
     }
+    progress.step(format_args!(
+        "Activating previous release at {}",
+        prev_target.display()
+    ));
     if let Err(error) = swap_release(&root, &prev_target, Some(&curr_target)) {
         if linked_ndu {
             let _ = fs::remove_file(&ndu_link);
@@ -1123,6 +1206,7 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
 }
 
 pub fn uninstall(opts: &Options) -> Result<(), String> {
+    let progress = Progress::new(opts.quiet, opts.plain);
     let home = home_dir()?;
     let root = home.join(".local/share/ndx-dev-utils");
     let current = root.join("current");
@@ -1154,7 +1238,9 @@ pub fn uninstall(opts: &Options) -> Result<(), String> {
         return Ok(());
     }
 
-    let _lock = FileLock::acquire(&root.join(".lock"))?;
+    let _lock = progress.activity("Acquiring the installation lock", || {
+        FileLock::acquire(&root.join(".lock"))
+    })?;
     let mesh_link = bindir.join("meshd");
     let ndu_link = bindir.join("ndu");
     let active = read_active_manifest(&current.join("release.json")).ok();
@@ -1165,11 +1251,18 @@ pub fn uninstall(opts: &Options) -> Result<(), String> {
         .as_ref()
         .is_some_and(|manifest| manifest.meshd.is_some());
     if owns_mesh {
-        mesh_unit::disable_installed_unit(&mesh_link)
+        progress
+            .activity("Checking for an installed meshd service to remove", || {
+                mesh_unit::disable_installed_unit(&mesh_link)
+            })
             .map_err(|error| format!("Cannot disable the installed meshd: {error}"))?;
     }
-    services(opts, &root, &BTreeSet::new(), true)?;
+    services(opts, &progress, &root, &BTreeSet::new(), true)?;
 
+    progress.step(format_args!(
+        "Removing managed command links from {} and restoring backups",
+        bindir.display()
+    ));
     let backups_path = root.join("backups.json");
     let saved: BTreeMap<String, String> = if backups_path.exists() {
         serde_json::from_str(&fs::read_to_string(&backups_path).unwrap_or_default())
@@ -1231,6 +1324,10 @@ pub fn uninstall(opts: &Options) -> Result<(), String> {
             let _ = fs::remove_dir(&p);
         }
     }
+    progress.step(format_args!(
+        "Removing staged releases from {}",
+        root.display()
+    ));
     let _ = fs::remove_file(&backups_path);
     let _ = fs::remove_file(root.join("services.json"));
     let _ = fs::remove_file(root.join("previous"));
@@ -1251,8 +1348,11 @@ pub fn uninstall(opts: &Options) -> Result<(), String> {
 }
 
 pub fn check(opts: &Options) -> Result<(String, Option<String>), String> {
-    let release = release::resolve(opts, &target_host()?)?;
+    let progress = Progress::new(opts.quiet, opts.plain);
+    let host = target_host()?;
+    let release = release::resolve(opts, &host, &progress)?;
     let active_path = home_dir()?.join(".local/share/ndx-dev-utils/current/release.json");
+    progress.step(format_args!("Checking installed release for {host}"));
     let installed = if active_path.exists() {
         let active = read_active_manifest(&active_path)?;
         Some(format!(
@@ -1266,6 +1366,8 @@ pub fn check(opts: &Options) -> Result<(String, Option<String>), String> {
 }
 
 pub fn install(opts: &Options) -> Result<(), String> {
+    let marked = !opts.quiet && print_mark(&mut io::stdout().lock(), opts.plain);
+    let progress = Progress::new(opts.quiet, opts.plain);
     let host = target_host()?;
     let home = home_dir()?;
     let root = home.join(".local/share/ndx-dev-utils");
@@ -1279,17 +1381,21 @@ pub fn install(opts: &Options) -> Result<(), String> {
         pin,
         versions: resolved_versions,
         public_channel,
-    } = release::resolve(opts, &host)?;
+    } = release::resolve(opts, &host, &progress)?;
     let installer_publisher = manifest_opt
         .as_ref()
         .map(|m| m.installer.publisher.clone())
         .unwrap_or_else(|| INSTALLER_PUBLISHER.to_string());
 
+    progress.step(format_args!("Preparing installation at {}", root.display()));
     fs::create_dir_all(&root).map_err(|e| format!("Cannot create {}: {e}", root.display()))?;
     let _ = fs::set_permissions(&root, fs::Permissions::from_mode(0o700));
     fs::create_dir_all(&bindir).map_err(|e| format!("Cannot create {}: {e}", bindir.display()))?;
 
-    let _lock = FileLock::acquire(&root.join(".lock"))?;
+    let _lock = progress.activity("Acquiring the installation lock", || {
+        FileLock::acquire(&root.join(".lock"))
+    })?;
+    progress.step("Checking the current release and command links");
 
     let old_opt = match fs::symlink_metadata(&current) {
         Ok(metadata) if metadata.file_type().is_symlink() => {
@@ -1305,7 +1411,10 @@ pub fn install(opts: &Options) -> Result<(), String> {
         Err(error) => return Err(format!("Cannot inspect {}: {error}", current.display())),
     };
     if let Some(signed) = &manifest_opt {
-        validate_manifest_full(signed, pin.as_deref(), old_opt.as_ref())?;
+        progress.activity(
+            "Checking release compatibility with the current installation",
+            || validate_manifest_full(signed, pin.as_deref(), old_opt.as_ref()),
+        )?;
     }
     let mesh_link = bindir.join("meshd");
     let removing_mesh =
@@ -1438,9 +1547,6 @@ pub fn install(opts: &Options) -> Result<(), String> {
 
     let consent_needed = !conflicts.is_empty() && !opts.replace;
     if !opts.quiet {
-        if !consent_needed {
-            print_mark(&mut io::stdout().lock(), opts.plain);
-        }
         println!("Selected {tag} for {host}.");
     }
 
@@ -1454,7 +1560,7 @@ pub fn install(opts: &Options) -> Result<(), String> {
             ));
         }
     }
-    if consent_needed && !confirm_replace(&conflicts, opts)? {
+    if consent_needed && !confirm_replace(&conflicts, opts, marked)? {
         return Ok(());
     }
 
@@ -1471,7 +1577,12 @@ pub fn install(opts: &Options) -> Result<(), String> {
         .filter(|(name, (_, digest))| {
             let path = current.join(name);
             fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_file())
-                && sha256_file(&path).is_ok_and(|hash| hash == *digest)
+                && progress
+                    .activity(
+                        format_args!("Checking installed SHA-256 for {name}"),
+                        || sha256_file(&path),
+                    )
+                    .is_ok_and(|hash| hash == *digest)
         })
         .map(|(name, _)| name.as_str())
         .collect();
@@ -1490,6 +1601,12 @@ pub fn install(opts: &Options) -> Result<(), String> {
         || !alias_intact
         || !channel_intact;
 
+    if !refresh {
+        progress.step(format_args!(
+            "All {} installed files verified. No downloads needed",
+            files.len()
+        ));
+    }
     let mut folder: Option<PathBuf> = None;
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
     let mut linked: Vec<PathBuf> = Vec::new();
@@ -1503,24 +1620,40 @@ pub fn install(opts: &Options) -> Result<(), String> {
         if refresh {
             let stage_dir = create_unique_dir(&root, &format!("{tag}-"))?;
             folder = Some(stage_dir.clone());
+            progress.step(format_args!(
+                "Staging {} files for {tag} in {}",
+                files.len(),
+                stage_dir.display()
+            ));
             for (name, (src, dig)) in &files {
                 if !opts.force && reusable.contains(name.as_str()) {
                     let staged = validate_staging_target(&stage_dir, &stage_dir.join(name))?;
-                    fs::copy(current.join(name), &staged)
+                    let bytes = progress
+                        .activity(format_args!("Reusing installed {name}"), || {
+                            fs::copy(current.join(name), &staged)
+                        })
                         .map_err(|e| format!("Failed to reuse {name}: {e}"))?;
-                    if sha256_file(&staged)? != *dig {
+                    let actual = progress.activity(
+                        format_args!("Verifying SHA-256 for reused {name} ({bytes} bytes)"),
+                        || sha256_file(&staged),
+                    )?;
+                    if actual != *dig {
                         return Err(format!("SHA-256 mismatch for reused {name}"));
                     }
+                    progress.step(format_args!("Verified reused {name}"));
                     if !name.ends_with(".whl") {
                         fs::set_permissions(&staged, fs::Permissions::from_mode(0o755))
                             .map_err(|e| format!("Cannot make {name} executable: {e}"))?;
                     }
                 } else {
-                    fetch_asset(src, &stage_dir, name, dig)?;
+                    fetch_asset(src, &stage_dir, name, dig, &progress)?;
                 }
                 #[cfg(target_os = "linux")]
                 if public_channel.is_some() {
-                    elf_compat::check(&stage_dir.join(name))?;
+                    progress.activity(
+                        format_args!("Checking Linux compatibility for {name}"),
+                        || elf_compat::check(&stage_dir.join(name)),
+                    )?;
                 }
             }
             if files.contains_key("rcop") {
@@ -1543,6 +1676,10 @@ pub fn install(opts: &Options) -> Result<(), String> {
         }
 
         if !conflicts.is_empty() {
+            progress.step(format_args!(
+                "Backing up {} conflicting commands",
+                conflicts.len()
+            ));
             original_backups = match fs::read(&backups_path) {
                 Ok(bytes) => Some(bytes),
                 Err(error) if error.kind() == io::ErrorKind::NotFound => None,
@@ -1578,6 +1715,7 @@ pub fn install(opts: &Options) -> Result<(), String> {
         }
 
         for link in &missing {
+            progress.step(format_args!("Linking {}", link.display()));
             let target_file = current.join(link.file_name().unwrap());
             symlink(&target_file, link)
                 .map_err(|e| format!("Failed to link {}: {e}", link.display()))?;
@@ -1585,6 +1723,7 @@ pub fn install(opts: &Options) -> Result<(), String> {
         }
 
         if let Some(ref fdir) = folder {
+            progress.step(format_args!("Activating {tag} at {}", current.display()));
             swap_release(&root, fdir, prev_target.as_deref().filter(|p| p.is_dir()))?;
         }
 
@@ -1592,6 +1731,7 @@ pub fn install(opts: &Options) -> Result<(), String> {
     })();
 
     if let Err(error) = stage_result {
+        progress.step("Activation failed. Cleaning up staging and restoring command links");
         for link in linked {
             let _ = fs::remove_file(link);
         }
@@ -1675,13 +1815,23 @@ pub fn install(opts: &Options) -> Result<(), String> {
             .into_iter()
             .filter(|name| files.contains_key(*name) && (opts.force || !reusable.contains(name)))
             .collect();
-        services(opts, &root, &changed_services, false)?;
+        services(opts, &progress, &root, &changed_services, false)?;
     } else if !opts.quiet {
         println!("Service setup skipped");
     }
 
     if !opts.no_skills {
+        progress.step("Checking opted-in agent skills for updates");
         crate::skills::refresh_installed(&home, &current, opts.quiet)?;
+    } else {
+        progress.step("Agent skill refresh skipped");
+    }
+    if refresh {
+        let reused = if opts.force { 0 } else { reusable.len() };
+        let fetched = files.len() - reused;
+        progress.step(format_args!(
+            "Finished {tag} on {host}. Fetched {fetched} and reused {reused} release files"
+        ));
     }
     Ok(())
 }

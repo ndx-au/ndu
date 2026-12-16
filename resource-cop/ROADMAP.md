@@ -1,5 +1,7 @@
 # Roadmap
 
+[Issue migration](docs/issue-migration.md) records the active NDU workslices and their original issue URLs.
+
 **Next suite work.** Enter P16 for constrained links. Reconcile earlier gates independently. See M7 below.
 
 - **Authoritative PRD:** [PRD.md](PRD.md) (Finalized v1.0, grounded in [insight.md](insight.md))
@@ -327,7 +329,7 @@ NDU owns release assembly, shared assets and meshd. Start with ndx-au/ndu revisi
 
 ### P13 — Passive snapshot for local consumers
 
-**Entry.** M6. Use existing daemon and IPC fixtures. P11 observation continues independently. Pin ndx-au/ndu revision `09d0941` (`protocol/README.md`, `protocol/examples/summary.json`) as the mesh fixture. Mesh export is P14. Keep [#64](https://github.com/ndx-au/resource-cop/issues/64), [#65](https://github.com/ndx-au/resource-cop/issues/65), [#69](https://github.com/ndx-au/resource-cop/issues/69), and [#70](https://github.com/ndx-au/resource-cop/issues/70) open.
+**Entry.** M6. Use existing daemon and IPC fixtures. P11 observation continues independently. Pin ndx-au/ndu revision `09d0941` (`protocol/README.md`, `protocol/examples/summary.json`) as the mesh fixture. Mesh export is P14. Keep [#64](https://github.com/ndx-au/resource-cop/issues/64), [#65](https://github.com/ndx-au/resource-cop/issues/65), [#69](https://github.com/ndx-au/resource-cop/issues/69), and [#108](https://github.com/ndx-au/ndu/issues/108) open.
 
 **Outcome.** Define versioned `rcop snapshot --json`. Separate observation from lease housekeeping. Expose capability flags, sample age, capacity, admission explanation, pressure and journal coverage. Resolve the pinned benchmark gap with a bounded export or explicit truncation and a separate full-history fixture.
 
@@ -345,7 +347,7 @@ NDU owns release assembly, shared assets and meshd. Start with ndx-au/ndu revisi
 
 ### P14 — Resource pressure mesh summary
 
-**M6 entry.** P13 and NDU P02 fixtures. Use local fixture contracts until available (NDU P02 is not yet published on `ndx-au/ndu`, so pin `09d0941` and local synthetic fixtures without blocking). Keep [#64](https://github.com/ndx-au/resource-cop/issues/64), [#65](https://github.com/ndx-au/resource-cop/issues/65), [#69](https://github.com/ndx-au/resource-cop/issues/69), and [#70](https://github.com/ndx-au/resource-cop/issues/70) open.
+**M6 entry.** P13 and NDU P02 fixtures. Use local fixture contracts until available (NDU P02 is not yet published on `ndx-au/ndu`, so pin `09d0941` and local synthetic fixtures without blocking). Keep [#64](https://github.com/ndx-au/resource-cop/issues/64), [#65](https://github.com/ndx-au/resource-cop/issues/65), [#69](https://github.com/ndx-au/resource-cop/issues/69), and [#108](https://github.com/ndx-au/ndu/issues/108) open.
 
 **Outcome.** Provide explicit mesh participation and a passive adapter exporting only aggregate pressure, governor level and capacity bands through local meshd IPC. No network listener in the governor.
 
@@ -363,13 +365,13 @@ NDU owns release assembly, shared assets and meshd. Start with ndx-au/ndu revisi
 
 ### P15 — Operator guidance and public beta
 
-**M6 entry.** Help work can start now. Final acceptance requires P13–P14 and outstanding P11 evidence. Keep [#64](https://github.com/ndx-au/resource-cop/issues/64), [#65](https://github.com/ndx-au/resource-cop/issues/65), [#69](https://github.com/ndx-au/resource-cop/issues/69), and [#70](https://github.com/ndx-au/resource-cop/issues/70) open under their existing IDs.
+**M6 entry.** Help work can start now. Final acceptance requires P13–P14 and outstanding P11 evidence. Keep [#64](https://github.com/ndx-au/resource-cop/issues/64), [#65](https://github.com/ndx-au/resource-cop/issues/65), [#69](https://github.com/ndx-au/resource-cop/issues/69), and [#108](https://github.com/ndx-au/ndu/issues/108) open under their existing IDs.
 
 **Outcome.** Update rcop and its alias, daemon usage diagnostics, CLI help and wiki references. Document observation mode, platform boundaries, storage and incident retention.
 
 **Exit gates.** Test help parity, malformed arguments, stable JSON and standalone packages. Retain the external build and matched field trials and optional paired qualification under their existing IDs. Record public-beta readiness separately.
 
-**Workslice mappings** — Composed at P15 entry (`P15-S01` through `P15-S05`). Earliest eligible slice: `P15-S01` ([#81](https://github.com/ndx-au/resource-cop/issues/81)). Technical deliverables (`P15-S01`–`P15-S04`) are separated from the final public-beta promotion and external-qualification sign-off (`P15-S05`, [#85](https://github.com/ndx-au/resource-cop/issues/85)).
+**Workslice mappings** — Composed at P15 entry (`P15-S01` through `P15-S05`). Earliest eligible slice: `P15-S01` ([#81](https://github.com/ndx-au/resource-cop/issues/81)). Technical deliverables (`P15-S01`–`P15-S04`) are separated from the final public-beta promotion and external-qualification sign-off (`P15-S05`, [#109](https://github.com/ndx-au/ndu/issues/109)).
 
 | Slice ID | Issue | Summary | Dependencies |
 | --- | --- | --- | --- |
@@ -377,7 +379,7 @@ NDU owns release assembly, shared assets and meshd. Start with ndx-au/ndu revisi
 | `P15-S02` | [#82](https://github.com/ndx-au/resource-cop/issues/82) | Document observation mode, platform boundaries, storage, and incident retention against compiled binaries | `P15-S01` |
 | `P15-S03` | [#83](https://github.com/ndx-au/resource-cop/issues/83) | Verify standalone `.deb`, tarball, and systemd packaging against compiled binaries | `P15-S01` |
 | `P15-S04` | [#84](https://github.com/ndx-au/resource-cop/issues/84) | Independently verify P15 CLI help, JSON stability, docs parity, and standalone packages | `P15-S01`, `P15-S02`, `P15-S03` |
-| `P15-S05` | [#85](https://github.com/ndx-au/resource-cop/issues/85) | Public-beta readiness audit and external-qualification sign-off | `P15-S04`, `P11-S03`, `P11-S04` |
+| `P15-S05` | [#109](https://github.com/ndx-au/ndu/issues/109) | Public-beta readiness audit and external-qualification sign-off | `P15-S04`, `P11-S03`, `P11-S04` |
 
 ## M7 · Reliable telemetry on constrained links
 
@@ -385,7 +387,7 @@ Use the [NDU contract](https://github.com/ndx-au/ndu/tree/main/protocol) and [P0
 
 ### P16 — Pressure accuracy during link failures
 
-**M7 entry.** Build on verified P13 snapshots and P14 summaries. Pin the NDU vectors (`ndx-au/ndu` revision `1a5dc004c8489c1bc5ef3d9abee3db11901bd6a9`, `protocol/README.md`, `protocol/examples/summary.json`) in local fixtures and share passive test cases with Ops Man P11. Keep [#64](https://github.com/ndx-au/resource-cop/issues/64), [#65](https://github.com/ndx-au/resource-cop/issues/65), [#69](https://github.com/ndx-au/resource-cop/issues/69), [#70](https://github.com/ndx-au/resource-cop/issues/70), and [#85](https://github.com/ndx-au/resource-cop/issues/85) open under their existing IDs.
+**M7 entry.** Build on verified P13 snapshots and P14 summaries. Pin the NDU vectors (`ndx-au/ndu` revision `1a5dc004c8489c1bc5ef3d9abee3db11901bd6a9`, `protocol/README.md`, `protocol/examples/summary.json`) in local fixtures and share passive test cases with Ops Man P11. Keep [#64](https://github.com/ndx-au/resource-cop/issues/64), [#65](https://github.com/ndx-au/resource-cop/issues/65), [#69](https://github.com/ndx-au/resource-cop/issues/69), [#108](https://github.com/ndx-au/ndu/issues/108), and [#109](https://github.com/ndx-au/ndu/issues/109) open under their existing IDs.
 
 **Outcome.** Separate source age, transport loss and local pressure. Exercise CPU, memory and I/O independently against a controlled clock. Preserve unavailable metrics and original sample age across republishing. Reproduce the cli_mesh_summary retained-count race by forcing a background tick between reads. Isolate exporter writes from scheduled recorder activity with a clock or barrier and a deliberately mutating negative control. Require 100 consecutive parallel passes without retries.
 
@@ -417,7 +419,7 @@ Use the [NDU contract](https://github.com/ndx-au/ndu/tree/main/protocol) and [P0
 | `P17-S02` | [#92](https://github.com/ndx-au/resource-cop/issues/92) | Benchmark disabled, 1-viewer, and 2-viewer slow-reader/disconnect operation in local fixture harness | `P17-S01` |
 | `P17-S03` | [#93](https://github.com/ndx-au/resource-cop/issues/93) | Verify 90 s outage local-read continuity and known-bad controls | `P17-S01`, `P17-S02` |
 | `P17-S04` | [#94](https://github.com/ndx-au/resource-cop/issues/94) | Independently verify P17 local bounded provider cost gates and known-bad controls | `P17-S01`, `P17-S02`, `P17-S03` |
-| `P17-S05` | [#95](https://github.com/ndx-au/resource-cop/issues/95) | External qualification: Pinned `meshd` and Ops Man live observation handoff | `P17-S04` |
+| `P17-S05` | [#93](https://github.com/ndx-au/ndu/issues/93) | External qualification: Pinned `meshd` and Ops Man live observation handoff | `P17-S04` |
 
 ## M8 · Short-lived workload attribution
 

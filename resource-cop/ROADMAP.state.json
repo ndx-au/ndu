@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0",
-  "repository": "ndx-au/resource-cop",
+  "repository": "ndx-au/ndu",
   "reconciled_at_utc": "2026-12-16T00:23:44Z",
   "roadmap_path": "ROADMAP.md",
-  "roadmap_sha256": "b7572bb742370461361aac0948a4dd4929a35efaaaab0dbe45eebdde17b0aaa0",
+  "roadmap_sha256": "691dda4b47f67861e457bb93c09f645258eb3d45211d6811d29af7618d6f6197",
   "phases": [
     {
       "id": "P00",
@@ -1794,9 +1794,9 @@
         },
         {
           "id": "P15-S05",
-          "issue_number": 85,
-          "issue_url": "https://github.com/ndx-au/resource-cop/issues/85",
-          "title": "[P15-S05] Public-beta readiness audit and external-qualification sign-off",
+          "issue_number": 109,
+          "issue_url": "https://github.com/ndx-au/ndu/issues/109",
+          "title": "[map:resource-cop] [P15-S05] Public-beta readiness audit and external-qualification sign-off",
           "dependencies": [
             "P15-S04",
             "P11-S03",
@@ -1804,11 +1804,11 @@
           ],
           "state": "OPEN",
           "state_reason": null,
-          "updated_at_utc": "2026-12-15T14:46:30Z",
+          "updated_at_utc": "2026-12-16T05:00:46Z",
           "evidence_links": [],
           "blocking_links": [],
           "flags": [],
-          "updated_at": "2026-12-15T14:46:30Z"
+          "updated_at": "2026-12-16T05:00:46Z"
         }
       ],
       "flags": []
@@ -2008,22 +2008,22 @@
         },
         {
           "id": "P17-S05",
-          "issue_number": 95,
-          "issue_url": "https://github.com/ndx-au/resource-cop/issues/95",
-          "title": "[P17-S05] External qualification: Pinned meshd and Ops Man live observation handoff",
+          "issue_number": 93,
+          "issue_url": "https://github.com/ndx-au/ndu/issues/93",
+          "title": "[map:resource-cop] [P17-S05] External qualification: Pinned meshd and Ops Man live observation handoff",
           "dependencies": [
             "P17-S04"
           ],
           "state": "OPEN",
           "state_reason": null,
-          "updated_at_utc": "2026-12-15T23:38:31Z",
+          "updated_at_utc": "2026-12-16T04:58:22Z",
           "evidence_links": [
             "https://github.com/ndx-au/resource-cop/issues/95",
-            "https://github.com/ndx-au/resource-cop/issues/95#issuecomment-7753537089"
+            "https://github.com/ndx-au/ndu/issues/93#issuecomment-7759765859"
           ],
           "blocking_links": [],
           "flags": [],
-          "updated_at": "2026-12-15T23:38:31Z"
+          "updated_at": "2026-12-16T04:58:22Z"
         }
       ],
       "flags": []
@@ -2112,5 +2112,10 @@
       ]
     }
   ],
-  "reconciled_at": "2026-12-16T00:23:44Z"
+  "reconciled_at": "2026-12-16T00:23:44Z",
+  "issue_migration": {
+    "original_repository": "ndx-au/resource-cop",
+    "ledger": "docs/issue-migration.md",
+    "observed_at_utc": "2026-12-16T05:04:05Z"
+  }
 }

@@ -149,6 +149,46 @@ def check_s02_bounded_subscription_and_isolation():
         assert live_rep["sources"]["mesh"]["state"] == "fresh"
         assert live_rep["data"]["peers"][0]["peer"] == "live-peer-01"
 
+        def encode(peer, sequence, providers):
+            return json.dumps({
+                "version": 1, "peer": peer, "session": "snapshot-session",
+                "seq": sequence, "providers": providers,
+            }).encode() + b"\n"
+
+        subscriber_closed = threading.Event()
+
+        def serve_snapshot():
+            conn, _ = srv.accept()
+            with conn:
+                subscribe(conn, encode("local-empty", 1, {}))
+                # The broker sends local and remote summaries on separate ticks.
+                time.sleep(0.06)
+                conn.sendall(
+                    encode("remote-live", 9, {"ops-mon": {"age_ms": 30, "cpu_percent": 0}})
+                    + encode("remote-live", 8, {"ops-mon": {"age_ms": 30, "cpu_percent": 90}})
+                    + encode("remote-stale", 1, {"sleepi": {"age_ms": 20_000, "awake": 2}})
+                )
+                if conn.recv(1) == b"":
+                    subscriber_closed.set()
+
+        t = threading.Thread(target=serve_snapshot, daemon=True)
+        t.start()
+        started = time.monotonic()
+        snapshot, _ = run_cli("--mesh", code=3, env={"NDU_MESHD_SOCKET": str(sock_path), "HOME": tmp})
+        assert time.monotonic() - started < 2, "one-shot subscriber exceeded its deadline"
+        assert subscriber_closed.wait(timeout=2), "one-shot subscriber did not close cleanly"
+        t.join(timeout=2)
+        peers = {peer["peer"]: peer for peer in snapshot["data"]["peers"]}
+        assert set(peers) == {"local-empty", "remote-live", "remote-stale"}
+        assert peers["local-empty"]["telemetry"] == "unavailable"
+        assert peers["remote-live"]["telemetry"] == "reporting"
+        assert peers["remote-live"]["providers"]["ops-mon"]["cpu_percent"] == 0
+        assert peers["remote-stale"]["telemetry"] == "stale"
+        assert peers["remote-stale"]["providers"]["sleepi"]["awake"] == 2
+        summary = snapshot["data"]["summary"]
+        assert (summary["total"], summary["reporting"], summary["telemetry_stale"]) == (3, 1, 1)
+        assert snapshot["sources"]["mesh"]["actions"] == []
+
         for mode in ("fragmented", "mismatch", "deny", "raw", "accept"):
             payload = b"" if mode == "accept" else frame
             t = threading.Thread(target=serve_once, args=(payload, mode), daemon=True)
@@ -195,6 +235,14 @@ def check_s02_bounded_subscription_and_isolation():
         t.join(timeout=2)
         assert mal_rep["sources"]["mesh"]["state"] == "malformed"
         assert b"rejected-host.example" not in json.dumps(mal_rep).encode()
+
+        private_key = b'{"rejected-key.example":"private"}\n'
+        t = threading.Thread(target=serve_once, args=(private_key,), daemon=True)
+        t.start()
+        key_rep, raw_key = run_cli("--mesh", code=4, env={"NDU_MESHD_SOCKET": str(sock_path), "HOME": tmp})
+        t.join(timeout=2)
+        assert key_rep["errors"][0]["code"] == "unknown_field"
+        assert b"rejected-key.example" not in raw_key
         srv.close()
 
         # 5. Unexpected network/wildcard endpoints rejected

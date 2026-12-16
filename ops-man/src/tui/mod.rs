@@ -191,9 +191,14 @@ fn session(request: Request, display: Display) -> io::Result<()> {
                             MeshSubscriber::spawn_with_session(
                                 path.clone(),
                                 may_start,
-                                move |frame| {
+                                move |frames| {
                                     if let Ok(mut samples) = receive_samples.lock() {
-                                        samples.1 = samples.0.apply_frame(&frame, now_ms()).err();
+                                        let now = now_ms();
+                                        for frame in frames {
+                                            if let Err(error) = samples.0.apply_frame(frame, now) {
+                                                samples.1 = Some(error);
+                                            }
+                                        }
                                     }
                                 },
                             )
@@ -506,8 +511,13 @@ impl Target {
             } else {
                 0
             };
+            let delay = if report.command == "mesh" {
+                Duration::from_millis(250)
+            } else {
+                Duration::from_secs(5 << self.failures.saturating_sub(1))
+            };
             self.app.refresh(report);
-            self.next = Instant::now() + Duration::from_secs(5 << self.failures.saturating_sub(1));
+            self.next = Instant::now() + delay;
         }
         if !self.app.loading && (self.app.submit.is_some() || Instant::now() >= self.next) {
             self.fetch

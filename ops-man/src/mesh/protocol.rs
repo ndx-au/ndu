@@ -139,8 +139,8 @@ impl MeshError {
             Self::InvalidUtf8 => "Mesh summary is not valid UTF-8".into(),
             Self::Malformed(why) => format!("Malformed mesh summary: {why}"),
             Self::UnsupportedVersion(v) => format!("Unsupported mesh summary major version: {v}"),
-            Self::UnknownField(k) => format!("Rejected unknown mesh field: {k}"),
-            Self::ForbiddenRawField(k) => format!("Rejected forbidden raw-data field: {k}"),
+            Self::UnknownField(_) => "Rejected unknown mesh field".into(),
+            Self::ForbiddenRawField(_) => "Rejected forbidden raw-data field".into(),
             Self::InvalidUnit(why) => format!("Invalid mesh unit or value: {why}"),
         }
     }
@@ -224,9 +224,7 @@ fn parse_resource_cop(val: &Value) -> Result<ResourceCopSummary, MeshError> {
             "high" => Some(Pressure::High),
             "critical" => Some(Pressure::Critical),
             _ => {
-                return Err(MeshError::InvalidUnit(format!(
-                    "unknown pressure level: {s}"
-                )));
+                return Err(MeshError::InvalidUnit("unknown pressure level".into()));
             }
         },
         Some(_) => return Err(MeshError::InvalidUnit("pressure must be a string".into())),

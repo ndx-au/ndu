@@ -40,7 +40,9 @@ For [remote inspection](remote.md) use **[** and **]** to switch between explici
 ## Live NDU mesh viewer
 
 For a read-only summary from a running NDU mesh daemon, run
-`ops-man --mesh --json`. For the floor view, press **f** in the normal TUI or run `ops-man tui --mesh`.
+`ops-man --mesh --json`. This command collects available peer summaries for up
+to 500 milliseconds. For the floor view, press **f** in the normal TUI or run
+`ops-man tui --mesh`.
 The TUI can start a `meshd` executable installed alongside `ops-man`.
 The local dashboard stays available while the broker starts or reconnects. The
 Fleet view shows how many peer identities the console has seen, which peers have

@@ -40,9 +40,9 @@ pub fn collect_report(req: &Request) -> Report {
         }
     } else {
         match sub::default_endpoint() {
-            Ok(endpoint) => match sub::poll_local_once(&endpoint, Duration::from_millis(500)) {
-                Ok(frame) => {
-                    if let Err(err) = tracker.apply_frame(&frame, now) {
+            Ok(endpoint) => {
+                match sub::poll_local_once(&endpoint, Duration::from_millis(500), |frame| {
+                    if let Err(err) = tracker.apply_frame(frame, now) {
                         source_state = match err {
                             protocol::MeshError::Oversized => State::Oversized,
                             protocol::MeshError::UnsupportedVersion(_) => State::Unsupported,
@@ -54,45 +54,48 @@ pub fn collect_report(req: &Request) -> Report {
                             message: err.message(),
                         });
                     }
+                }) {
+                    Ok(()) => {}
+                    Err(sub::SubscriptionState::RejectedEndpoint(why)) => {
+                        source_state = State::Denied;
+                        errors.push(Error {
+                            source: "mesh".into(),
+                            code: "rejected_endpoint".into(),
+                            message: why,
+                        });
+                    }
+                    Err(sub::SubscriptionState::Oversized(why)) => {
+                        source_state = State::Oversized;
+                        errors.push(Error {
+                            source: "mesh".into(),
+                            code: "oversized".into(),
+                            message: why,
+                        });
+                    }
+                    Err(
+                        sub::SubscriptionState::Missing(why)
+                        | sub::SubscriptionState::Unavailable(why),
+                    ) => {
+                        source_state = State::Unavailable;
+                        errors.push(Error {
+                            source: "mesh".into(),
+                            code: "unavailable".into(),
+                            message: why,
+                        });
+                    }
+                    Err(sub::SubscriptionState::Disabled) => {
+                        source_state = State::Unavailable;
+                        errors.push(Error {
+                            source: "mesh".into(),
+                            code: "disabled".into(),
+                            message: "Mesh disabled by policy".into(),
+                        });
+                    }
+                    Err(_) => {
+                        source_state = State::Unavailable;
+                    }
                 }
-                Err(sub::SubscriptionState::RejectedEndpoint(why)) => {
-                    source_state = State::Denied;
-                    errors.push(Error {
-                        source: "mesh".into(),
-                        code: "rejected_endpoint".into(),
-                        message: why,
-                    });
-                }
-                Err(sub::SubscriptionState::Oversized(why)) => {
-                    source_state = State::Oversized;
-                    errors.push(Error {
-                        source: "mesh".into(),
-                        code: "oversized".into(),
-                        message: why,
-                    });
-                }
-                Err(
-                    sub::SubscriptionState::Missing(why) | sub::SubscriptionState::Unavailable(why),
-                ) => {
-                    source_state = State::Unavailable;
-                    errors.push(Error {
-                        source: "mesh".into(),
-                        code: "unavailable".into(),
-                        message: why,
-                    });
-                }
-                Err(sub::SubscriptionState::Disabled) => {
-                    source_state = State::Unavailable;
-                    errors.push(Error {
-                        source: "mesh".into(),
-                        code: "disabled".into(),
-                        message: "Mesh disabled by policy".into(),
-                    });
-                }
-                Err(_) => {
-                    source_state = State::Unavailable;
-                }
-            },
+            }
             Err(why) => {
                 source_state = State::Unavailable;
                 errors.push(Error {

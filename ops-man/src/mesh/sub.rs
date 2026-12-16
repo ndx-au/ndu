@@ -21,6 +21,7 @@ use std::{
 
 pub const BACKOFF_BASE_MS: u64 = 250;
 pub const BACKOFF_CAP_MS: u64 = 15_000;
+const MAX_SNAPSHOT_FRAMES: usize = 128;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SubscriptionState {
@@ -145,6 +146,7 @@ fn read_bounded_frame<R: BufRead>(reader: &mut R) -> Result<Vec<u8>, ReadFrameEr
         reader,
         || false,
         Some(Instant::now() + Duration::from_secs(1)),
+        || {},
     )
 }
 
@@ -152,6 +154,7 @@ fn read_frame<R: BufRead>(
     reader: &mut R,
     cancelled: impl Fn() -> bool,
     deadline: Option<Instant>,
+    mut on_idle: impl FnMut(),
 ) -> Result<Vec<u8>, ReadFrameError> {
     let mut buf = Vec::with_capacity(512);
     loop {
@@ -169,6 +172,7 @@ fn read_frame<R: BufRead>(
                     io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
                 ) =>
             {
+                on_idle();
                 continue;
             }
             Err(e) => return Err(ReadFrameError::Io(e.to_string())),
@@ -210,32 +214,45 @@ fn read_frame<R: BufRead>(
     Ok(buf)
 }
 
-/// Read a single bounded snapshot from a local Unix socket `meshd` endpoint without
-/// spawning any background worker or listener.
-pub fn poll_local_once(endpoint: &Path, timeout: Duration) -> Result<Vec<u8>, SubscriptionState> {
+/// Read one bounded window of summaries from an existing local broker.
+pub fn poll_local_once(
+    endpoint: &Path,
+    timeout: Duration,
+    mut consume: impl FnMut(&[u8]),
+) -> Result<(), SubscriptionState> {
     let deadline = Instant::now() + timeout;
     if mesh_disabled() {
         return Err(SubscriptionState::Disabled);
     }
     let mut reader = subscribe(endpoint, deadline, || false)?;
-    match read_frame(&mut reader, || false, Some(deadline)) {
-        Ok(frame) => Ok(frame),
-        Err(ReadFrameError::RedirectOrUnexpectedProtocol) => Err(
-            SubscriptionState::RejectedEndpoint("Rejected redirect or unexpected protocol".into()),
-        ),
-        Err(ReadFrameError::Oversized) => Err(SubscriptionState::Oversized(
-            "Rejected oversized meshd frame".into(),
-        )),
-        Err(ReadFrameError::Timeout) => Err(SubscriptionState::Unavailable(
-            "Timed out waiting for local meshd frame".into(),
-        )),
-        Err(ReadFrameError::Eof) => Err(SubscriptionState::Unavailable(
-            "Local meshd closed stream without frame".into(),
-        )),
-        Err(ReadFrameError::Io(e)) => Err(SubscriptionState::Unavailable(format!(
-            "Local meshd read error: {e}"
-        ))),
+    for index in 0..MAX_SNAPSHOT_FRAMES {
+        let error = match read_frame(&mut reader, || false, Some(deadline), || {}) {
+            Ok(frame) => {
+                consume(&frame);
+                continue;
+            }
+            Err(ReadFrameError::Timeout | ReadFrameError::Eof) if index != 0 => return Ok(()),
+            Err(ReadFrameError::RedirectOrUnexpectedProtocol) => {
+                SubscriptionState::RejectedEndpoint(
+                    "Rejected redirect or unexpected protocol".into(),
+                )
+            }
+            Err(ReadFrameError::Oversized) => {
+                SubscriptionState::Oversized("Rejected oversized meshd frame".into())
+            }
+            Err(ReadFrameError::Timeout) => {
+                SubscriptionState::Unavailable("Timed out waiting for local meshd frame".into())
+            }
+            Err(ReadFrameError::Eof) => {
+                SubscriptionState::Unavailable("Local meshd closed stream without frame".into())
+            }
+            Err(ReadFrameError::Io(e)) => {
+                SubscriptionState::Unavailable(format!("Local meshd read error: {e}"))
+            }
+        };
+        return Err(error);
     }
+    Ok(())
 }
 
 const VIEWER_CAPABILITY: &str = "ops-man.inspect";
@@ -326,7 +343,7 @@ fn subscribe(
     writeln!(stream, "{request}").map_err(unavailable)?;
 
     let mut reader = BufReader::new(stream);
-    let ack = match read_frame(&mut reader, cancelled, Some(deadline)) {
+    let ack = match read_frame(&mut reader, cancelled, Some(deadline), || {}) {
         Ok(ack) => ack,
         Err(ReadFrameError::Oversized) => {
             return Err(SubscriptionState::Oversized(
@@ -401,6 +418,8 @@ pub struct MeshSubscriber {
     worker: Option<JoinHandle<()>>,
 }
 
+type SessionBatch = dyn Fn(&[Vec<u8>]) + Send;
+
 impl MeshSubscriber {
     pub fn spawn(endpoint: PathBuf) -> Self {
         Self::spawn_inner(endpoint, false, None)
@@ -409,7 +428,7 @@ impl MeshSubscriber {
     pub fn spawn_with_session(
         endpoint: PathBuf,
         start_broker: bool,
-        consume: impl Fn(Vec<u8>) + Send + 'static,
+        consume: impl Fn(&[Vec<u8>]) + Send + 'static,
     ) -> Self {
         Self::spawn_inner(endpoint, start_broker, Some(Box::new(consume)))
     }
@@ -417,7 +436,7 @@ impl MeshSubscriber {
     fn spawn_inner(
         endpoint: PathBuf,
         start_broker: bool,
-        consume: Option<Box<dyn Fn(Vec<u8>) + Send>>,
+        consume: Option<Box<SessionBatch>>,
     ) -> Self {
         let slot = LatestFrameSlot::default();
         let state = Arc::new(Mutex::new(SubscriptionState::Disconnected));
@@ -452,6 +471,10 @@ impl MeshSubscriber {
                     || stop_bg.load(Ordering::Relaxed) || mesh_disabled(),
                 ) {
                     Ok(mut reader) => {
+                        // Publish buffered summaries together on a quiet stream. If
+                        // the broker disconnected while the viewer was suspended,
+                        // discard the undelivered batch and reacquire current data.
+                        let mut pending = Vec::new();
                         if let Ok(mut s) = state_bg.lock() {
                             *s = SubscriptionState::Connected;
                         }
@@ -467,11 +490,23 @@ impl MeshSubscriber {
                                 &mut reader,
                                 || stop_bg.load(Ordering::Relaxed) || mesh_disabled(),
                                 None,
+                                || {
+                                    if let Some(consume) = &consume
+                                        && !pending.is_empty()
+                                    {
+                                        consume(&pending);
+                                        pending.clear();
+                                    }
+                                },
                             ) {
                                 Ok(frame) if !frame.is_empty() => {
                                     attempt = 0;
                                     if let Some(consume) = &consume {
-                                        consume(frame);
+                                        pending.push(frame);
+                                        if pending.len() == MAX_SNAPSHOT_FRAMES {
+                                            consume(&pending);
+                                            pending.clear();
+                                        }
                                     } else {
                                         slot_bg.store(frame);
                                     }

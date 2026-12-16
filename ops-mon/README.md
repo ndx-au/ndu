@@ -68,10 +68,10 @@ two usable observations.
 
 | Exit | Meaning |
 | ---: | --- |
-| 0 | Every selected host completed both polls |
+| 0 | Every selected host completed both polls with fresh data |
 | 2 | Invalid arguments or profile, or the snapshot could not be emitted |
-| 3 | At least one usable sample and at least one failed or timed-out poll |
-| 4 | No usable samples |
+| 3 | At least one fresh sample with another stale result or failed poll |
+| 4 | No fresh samples |
 
 `--sample-all` cannot be combined with `--sample`, `--check`, or `--mesh`.
 The existing local-only `--sample` mode keeps its original behavior.

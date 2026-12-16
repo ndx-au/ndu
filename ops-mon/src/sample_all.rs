@@ -243,13 +243,7 @@ fn report(profile: &Profile, mut output: impl io::Write) -> Result<u8, String> {
         });
     }
 
-    let status = if entries.iter().all(|entry| entry.outcome == Outcome::Ok) {
-        0
-    } else if entries.iter().any(|entry| entry.sample.is_some()) {
-        3
-    } else {
-        4
-    };
+    let status = fleet_status(entries.iter().map(|row| (row.outcome, &row.freshness)));
     let snapshot = Snapshot {
         version: sample::SCHEMA_VERSION,
         collected_at_unix_ms,
@@ -262,4 +256,31 @@ fn report(profile: &Profile, mut output: impl io::Write) -> Result<u8, String> {
 
 pub fn emit(profile: &Profile) -> Result<u8, String> {
     report(profile, io::stdout().lock())
+}
+
+fn fleet_status<'a>(rows: impl Iterator<Item = (Outcome, &'a Freshness)>) -> u8 {
+    let mut fresh = false;
+    let mut complete = true;
+    for (outcome, freshness) in rows {
+        let usable = matches!(freshness, Freshness::Fresh);
+        fresh |= usable;
+        complete &= usable && outcome == Outcome::Ok;
+    }
+    if !fresh {
+        4
+    } else if complete {
+        0
+    } else {
+        3
+    }
+}
+
+#[test]
+fn stale_samples_do_not_count_as_live_coverage() {
+    let old = (Outcome::Ok, &Freshness::Stale);
+    let live = (Outcome::Ok, &Freshness::Fresh);
+    let down = (Outcome::Timeout, &Freshness::Unavailable);
+    assert_eq!(fleet_status([old, down].into_iter()), 4);
+    assert_eq!(fleet_status([live, old].into_iter()), 3);
+    assert_eq!(fleet_status([live].into_iter()), 0);
 }

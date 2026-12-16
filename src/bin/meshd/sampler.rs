@@ -95,7 +95,9 @@ impl Sampler {
         if let Some(snapshot) = self.latest.take() {
             self.last = Some(snapshot);
         }
-        if self.awaiting_live && self.live.take(Instant::now()).is_some() {
+        if self.awaiting_live {
+            // Dropping the old worker cancels and joins it before a new lease.
+            self.live = Default::default();
             self.awaiting_live = false;
         }
     }

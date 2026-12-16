@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "tag": "v0.1.0-alpha.5",
-  "installer_sha256_darwin-aarch64": "e1b8397d053f86e423296eb62e20979f2a91cae3950421442b1f54a416ae0697",
-  "installer_sha256_darwin-x86_64": "03ab3f7caa2ea144ae5801d9bb45b8cbdfc4f6da51e13f3fd149b1c0c5b9d9a5",
-  "installer_sha256_linux-aarch64": "10ba0fd3a32b67b14aa0db0093f8d84feb115f4c24a8b412f2e50867dcc6870c",
-  "installer_sha256_linux-x86_64": "499b2406202570e9b1db9346a1ff42e3d7b390831b3530b9e0d3b85434aae782",
+  "tag": "v0.1.0-alpha.6",
+  "installer_sha256_darwin-aarch64": "c3f91cd1090c251b8c6e8155e79a9c86019371634c8699c6e36f70606b6395a4",
+  "installer_sha256_darwin-x86_64": "8142027e5f4df685fa4f29f224432e96f0df79880a8348365e28e930991ba2fc",
+  "installer_sha256_linux-aarch64": "a2aac82a25f4f600c46b4f209e5a81be297526a261aae2af87e524e93d5117e7",
+  "installer_sha256_linux-x86_64": "5e1a7fe0fe41693579fed89bc85e80d02851da4ba3b168cfb5d604045590c1de",
   "minimum_glibc_linux-aarch64": "2.39",
   "minimum_glibc_linux-x86_64": "2.39"
 }

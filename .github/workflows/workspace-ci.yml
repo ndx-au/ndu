@@ -1,0 +1,27 @@
+name: Native suite workspace
+on: [workflow_dispatch, push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  workspace-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install desktop fixture dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dbus libglib2.0-bin xvfb libxkbcommon-x11-0 libgl1 libegl1
+      - name: Build and test all workspace members with the shared lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture_dir="$(mktemp -d "$RUNNER_TEMP/ws.XXXXXXXX")"
+          export TMPDIR="$fixture_dir" TMP="$fixture_dir" TEMP="$fixture_dir"
+          export XDG_RUNTIME_DIR="$fixture_dir/xdg"
+          install -d -m 0700 "$XDG_RUNTIME_DIR"
+          timeout --signal=TERM --kill-after=15s 25m cargo test --workspace --locked

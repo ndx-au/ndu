@@ -436,4 +436,68 @@ fn offline_history_distinguishes_empty_and_corrupt_store() {
     assert!(!success);
     assert_eq!(corrupt["status"], "corrupt");
     assert_eq!(std::fs::read(&path).unwrap(), b"corrupt");
+    if rcop_linux::ipc::current_uid() != 0 {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let (success, denied) = run();
+        assert!(!success);
+        assert_eq!(denied["status"], "permission_denied");
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn offline_history_selects_the_most_recent_distinct_boot() {
+    use rcop_core::TelemetrySnapshot;
+    use rcop_linux::evidence::{Collector, Observation};
+    use rcop_linux::history::{Journal, Outcome, Record};
+
+    let dir = tempfile::tempdir().unwrap();
+    let proc_root = dir.path().join("proc");
+    std::fs::create_dir_all(proc_root.join("sys/kernel/random")).unwrap();
+    std::fs::write(proc_root.join("sys/kernel/random/boot_id"), "running\n").unwrap();
+
+    let mut journal = Journal::start(dir.path()).unwrap();
+    let mut collector = Collector::new(&proc_root);
+    let sample = TelemetrySnapshot::default();
+    for (idx, boot) in ["older", "previous", "previous", "running"]
+        .iter()
+        .enumerate()
+    {
+        let mut frame = collector.sample(Observation::from(&sample), idx as u64, idx as u64);
+        frame.boot_id = Some((*boot).to_string());
+        journal
+            .append(&mut Record {
+                sequence: 0,
+                onset: false,
+                action: "none".into(),
+                outcome: Outcome::Observed,
+                dropped: 0,
+                frame,
+            })
+            .unwrap();
+    }
+    drop(journal);
+    let store_path = dir.path().join("history-v1.ring");
+    let before = std::fs::read(&store_path).unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_rcop"))
+        .args(["incidents", "--previous-boot", "--json", "--incidents-dir"])
+        .arg(dir.path())
+        .arg("--proc-root")
+        .arg(&proc_root)
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    let doc: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(doc["status"], "available");
+    let records = doc["records"].as_array().unwrap();
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0]["sequence"], 3);
+    assert_eq!(records[1]["sequence"], 2);
+    assert!(
+        records
+            .iter()
+            .all(|row| row["frame"]["boot_id"] == "previous")
+    );
+    assert_eq!(std::fs::read(&store_path).unwrap(), before);
 }

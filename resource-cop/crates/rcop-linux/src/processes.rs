@@ -216,21 +216,29 @@ pub fn sample_processes_with_cpu_deltas(
 
     let elapsed = first_started.elapsed();
     let second = scan_with_identities(proc_root)?;
-    let deltas = second
-        .iter()
-        .filter_map(|(sample, start)| {
-            let &(old_start, old_ticks) = prior.get(&sample.pid)?;
-            (start == &Some(old_start))
-                .then(|| sample.cpu_ticks.checked_sub(old_ticks))
-                .flatten()
-                .map(|delta| (sample.pid, delta))
-        })
-        .collect();
+    let deltas = match_cpu_samples(&prior, &second);
     Ok(ProcessCpuSamples {
         processes: second.into_iter().map(|(sample, _)| sample).collect(),
         deltas,
         elapsed,
     })
+}
+
+fn match_cpu_samples(
+    prior: &HashMap<u32, (u64, u64)>,
+    current: &[(ProcessSample, Option<u64>)],
+) -> HashMap<u32, u64> {
+    current
+        .iter()
+        .filter_map(|(sample, start)| {
+            let &(old_start, old_ticks) = prior.get(&sample.pid)?;
+            if *start != Some(old_start) {
+                return None;
+            }
+            let delta = sample.cpu_ticks.checked_sub(old_ticks)?;
+            Some((sample.pid, delta))
+        })
+        .collect()
 }
 
 pub fn cpu_ticks_per_second() -> Option<u64> {
@@ -346,6 +354,48 @@ VmSwap:\t   45000 kB
         assert_eq!(s.total_mem_bytes(), 35_000 * 1024);
         assert_eq!(s.cpu_ticks, 20);
         assert_eq!(s.cgroup_path, "/user.slice/app.scope");
+    }
+
+    #[test]
+    fn ranks_only_cpu_counters_matched_by_live_process_identity() {
+        let prior = HashMap::from([
+            (1, (100, 50)),
+            (2, (200, 70)),
+            (3, (300, 120)),
+            (4, (400, 50)),
+            (5, (500, 50)),
+            (6, (600, 50)),
+        ]);
+        let process = |pid, start, cpu_ticks| {
+            (
+                ProcessSample {
+                    pid,
+                    ppid: 0,
+                    comm: "worker".into(),
+                    exe_path: String::new(),
+                    cmdline: Vec::new(),
+                    cgroup_path: String::new(),
+                    vm_rss_bytes: 0,
+                    vm_swap_bytes: 0,
+                    cpu_ticks,
+                    state: 'S',
+                    oom_score_adj: 0,
+                },
+                start,
+            )
+        };
+        let current = [
+            process(1, Some(100), 55),
+            process(2, Some(200), 70),
+            process(3, Some(301), 170),
+            process(5, Some(500), 40),
+            process(6, None, 0),
+            process(7, Some(700), 5),
+        ];
+        assert_eq!(
+            match_cpu_samples(&prior, &current),
+            HashMap::from([(1, 5), (2, 0)])
+        );
     }
 
     #[cfg(target_os = "linux")]

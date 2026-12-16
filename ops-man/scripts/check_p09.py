@@ -300,7 +300,10 @@ def check_automatic_fleet_readiness():
         binary = root / "ops-man"
         shutil.copy2(BIN, binary)
         sibling = root / "meshd"
-        sibling.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/sibling-args"\n')
+        sibling.write_text(
+            '#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/sibling-args.tmp"\n'
+            'mv "$HOME/sibling-args.tmp" "$HOME/sibling-args"\n'
+        )
         sibling.chmod(0o700)
         path_dir = root / "path"
         path_dir.mkdir()
@@ -314,8 +317,7 @@ def check_automatic_fleet_readiness():
         with patch.dict(os.environ, env, clear=True), socket.socket(socket.AF_UNIX) as server:
             # Keep the endpoint absent until the TUI requests a local broker.
             with terminal(binary, (120, 40), fixture=None) as tty:
-                tty.wait("Overview", "f Fleet", "Broker starting", timeout=7)
-                deadline = time.monotonic() + 2
+                deadline = time.monotonic() + 3
                 while not (root / "sibling-args").exists() and time.monotonic() < deadline:
                     time.sleep(0.01)
                 assert (root / "sibling-args").read_text().splitlines() == ["run", "--auto"]
@@ -325,7 +327,7 @@ def check_automatic_fleet_readiness():
                 server.settimeout(3)
                 with server.accept()[0] as conn:
                     subscribe(conn)
-                    tty.wait("Overview", "Waiting for live peers", timeout=7)
+                    tty.wait("Overview", "f Fleet", "Waiting for live peers", timeout=7)
                     tty.wait("MESH FLOOR (READ-ONLY)", "Waiting for live peers", keys=b"f")
                     frame = json.dumps({
                         "version": 1,

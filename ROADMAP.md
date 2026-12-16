@@ -304,3 +304,29 @@ Real LAN, tailnet and native evidence requires operator-approved participants, a
 | [P12-S04](https://github.com/ndx-au/ndu/issues/88) | Independently verify the integrated workspace and canonical development handoff | [P12-S01](https://github.com/ndx-au/ndu/issues/85), [P12-S02](https://github.com/ndx-au/ndu/issues/86), [P12-S03](https://github.com/ndx-au/ndu/issues/87) |
 
 Product roadmaps retain historical issue URLs in their original repositories. New work owned by an imported product uses that product’s absolute repository-root selector such as `map:sleepi` and the corresponding map-qualified identifiers in NDU.
+
+## M5 · Fleet-aware agent skills
+
+Use the local machine and configured remote targets by default. Keep mesh opt-in. Require explicit authorisation for installation, service changes and remediation.
+
+## P13 · Skill discovery and reporting contract
+
+- [P13-S01](https://github.com/ndx-au/ndu/issues/133) · Resolve the four product CLIs independently, identify PATH and capability gaps, offer repair and continue with partial evidence. Provide a shared report template that omits unknown measurements, preserves zero and separates observations from advice. Requires P12.
+
+## P14 · Fleet inventory and native sampling
+
+- [P14-S01](https://github.com/ndx-au/ndu/issues/134) · Implement ops-mon --sample-all with optional profile selection, local inclusion, alias deduplication, bounded read-only collection, timestamps, partial failures and machine-readable output. Test malformed profiles, timeouts and unavailable hosts without mesh discovery. Requires P13.
+
+## P15 · Diagnostic skills and specialist workflows
+
+- [P15-S01](https://github.com/ndx-au/ndu/issues/135) · Provide seven project skills, standalone specialist workflows, fleet-aware reports, example commands grounded in host capabilities, guided setup and approval boundaries. Check old binaries and conflicting evidence. Requires P13, P14.
+
+## P16 · Opt-in harness installation
+
+- [P16-S01](https://github.com/ndx-au/ndu/issues/136) · Implement list, install, update and remove skills in the native installer, preserve unrelated edits and profiles, refresh opted-in harnesses on update. Verify discovery, idempotence, conflict and removal behaviour in disposable homes. Requires P15.
+
+## P17 · Independent skill evaluation
+
+- [P17-S01](https://github.com/ndx-au/ndu/issues/137) · Exercise user requests against the integrated candidate, including missing tools, measured zero, remote failure, resource pressure and a healthy host. Verify no unintended changes, actionable commands, and conditional advice. Requires P13–P16.
+
+- [P17-S02](https://github.com/ndx-au/ndu/issues/138) · Record field results for Linux, macOS and WSL, mixed versions, constrained remote connectivity and exercised harness discovery. Preserve any outstanding conditions without treating fixtures as field results. Requires P17-S01.

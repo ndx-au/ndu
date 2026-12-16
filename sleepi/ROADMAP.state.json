@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "ndx-au/ndu",
-  "reconciledAt": "2026-12-16T14:28:24Z",
+  "reconciledAt": "2026-12-16T14:34:59Z",
   "roadmapSha256": "271ed7e3849c6ca65b64ffc8948e3ffb3a064a5e27dd2e0b4fc38ca548f82247",
   "phases": {
     "P00": {
@@ -2120,16 +2120,15 @@
           "url": "https://github.com/ndx-au/ndu/issues/159",
           "evidence": [
             "https://github.com/ndx-au/ndu/issues/159#issuecomment-7773418162",
-            "https://github.com/ndx-au/ndu/issues/159#issuecomment-7774137508"
+            "https://github.com/ndx-au/ndu/issues/159#issuecomment-7774137508",
+            "https://github.com/ndx-au/ndu/issues/159#issuecomment-7774351378"
           ],
-          "blockingEvidence": [
-            "https://github.com/ndx-au/ndu/issues/159#issuecomment-7774137508"
-          ],
+          "blockingEvidence": [],
           "phaseExitReview": false,
           "phaseExitPassed": false,
-          "state": "OPEN",
-          "stateReason": null,
-          "updatedAt": "2026-12-16T14:27:47Z"
+          "state": "CLOSED",
+          "stateReason": "COMPLETED",
+          "updatedAt": "2026-12-16T14:34:59Z"
         },
         {
           "id": "P26-S02",

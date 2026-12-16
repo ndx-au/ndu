@@ -550,7 +550,7 @@ fn audit_cargo_guardrails(roots: &AuditRoots, hw: &HostHardware) -> Option<Audit
     let build_tbl = doc
         .entry("build")
         .or_insert_with(|| toml::Value::Table(toml::Table::new()));
-    if let toml::Value::Table(ref mut t) = build_tbl {
+    if let toml::Value::Table(t) = build_tbl {
         if !jobs_ok {
             t.insert("jobs".to_string(), toml::Value::Integer(max_jobs));
         }
@@ -560,11 +560,11 @@ fn audit_cargo_guardrails(roots: &AuditRoots, hw: &HostHardware) -> Option<Audit
         let target_tbl = doc
             .entry("target")
             .or_insert_with(|| toml::Value::Table(toml::Table::new()));
-        if let toml::Value::Table(ref mut t) = target_tbl {
+        if let toml::Value::Table(t) = target_tbl {
             let linux_tbl = t
                 .entry("x86_64-unknown-linux-gnu")
                 .or_insert_with(|| toml::Value::Table(toml::Table::new()));
-            if let toml::Value::Table(ref mut lt) = linux_tbl {
+            if let toml::Value::Table(lt) = linux_tbl {
                 lt.insert(
                     "rustflags".to_string(),
                     toml::Value::Array(vec![
@@ -580,11 +580,11 @@ fn audit_cargo_guardrails(roots: &AuditRoots, hw: &HostHardware) -> Option<Audit
         let prof_tbl = doc
             .entry("profile")
             .or_insert_with(|| toml::Value::Table(toml::Table::new()));
-        if let toml::Value::Table(ref mut pt) = prof_tbl {
+        if let toml::Value::Table(pt) = prof_tbl {
             let dev_tbl = pt
                 .entry("dev")
                 .or_insert_with(|| toml::Value::Table(toml::Table::new()));
-            if let toml::Value::Table(ref mut dt) = dev_tbl {
+            if let toml::Value::Table(dt) = dev_tbl {
                 dt.insert(
                     "debug".to_string(),
                     toml::Value::String("line-tables-only".to_string()),

@@ -1,0 +1,14 @@
+---
+name: ndu-install
+description: Install or update NDU, manage opted-in agent skills, diagnose installer access and capabilities, or use supported rollback and removal.
+---
+
+# NDU installer
+
+Start with `command -v ndx-dev-utils`, then check the user-local executable and its `--help`. Verify which target and release are in scope. A tool with an unsupported command, a PATH problem and a broken installation need different fixes. Check GitHub CLI authentication and organization access for private builds. Do not change credentials, enable services, add skill directories or reinstall while diagnosing unless requested.
+
+Use the [current installer guide](https://github.com/ndx-au/ndu/blob/main/docs/ndx-dev-utils.md) for authenticated bootstrap commands and checksums. Choose the signed release or explicit candidate authorized by the operator, preserve existing settings and prior activation, and verify the installed binaries. Use `--no-services` for a binaries-only request or disposable verification. Service changes need explicit operator scope. Do not substitute an unpinned bootstrap when validation fails.
+
+When the installed version advertises these options, opt in with `ndx-dev-utils --install-skills`. Target a specific detected harness with `--skill-harness` and repeat it for multiple destinations. Review the detected directories for the current user. Use `--list-skills` to inspect managed copies, `--update-skills` to refresh and `--remove-skills` to remove verified managed files. Preserve unowned or operator-modified files and report their paths. Earlier suite releases may lack skill management. Standalone operator skills can still be obtained from the canonical project sources. Keep standalone Resource Cop's compatible `rcop skill install` command for that skill only.
+
+An upgrade can require the new bootstrap to pick the consolidated bundle. Use documented `ndx-dev-utils --rollback` and `-rm` only when asked to restore or remove an installation. Respect destructive confirmation and use `--no-services` when services should remain untouched. Verify activation, command capabilities and ownership after the change.

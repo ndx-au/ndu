@@ -138,7 +138,7 @@ pub struct SemVer {
     pub major: u64,
     pub minor: u64,
     pub patch: u64,
-    pub pre_rank: u8, // 0 = alpha, 1 = dev, 2 = rc, 3 = stable
+    pub pre_rank: u8, // 0 = alpha, 1 = dev, 2 = beta, 3 = rc, 4 = stable
     pub pre_num: u64,
 }
 
@@ -172,7 +172,7 @@ pub fn parse_semver(raw: &str) -> Result<SemVer, String> {
     }
 
     let (pre_rank, pre_num) = match pre {
-        None => (3u8, 0u64),
+        None => (4u8, 0u64),
         Some(p) => {
             if let Some(n) = p.strip_prefix("alpha.") {
                 (
@@ -186,9 +186,15 @@ pub fn parse_semver(raw: &str) -> Result<SemVer, String> {
                     n.parse::<u64>()
                         .map_err(|_| format!("Invalid dev prerelease in {raw}"))?,
                 )
-            } else if let Some(n) = p.strip_prefix("rc.") {
+            } else if let Some(n) = p.strip_prefix("beta.") {
                 (
                     2,
+                    n.parse::<u64>()
+                        .map_err(|_| format!("Invalid beta prerelease in {raw}"))?,
+                )
+            } else if let Some(n) = p.strip_prefix("rc.") {
+                (
+                    3,
                     n.parse::<u64>()
                         .map_err(|_| format!("Invalid rc prerelease in {raw}"))?,
                 )

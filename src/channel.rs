@@ -112,6 +112,31 @@ pub fn resolve_channel(
     }
 }
 
-pub fn default_channel_resolution(channel: &str, visibility: &str, tag: &str) -> Result<ChannelResolution, String> {
-    resolve_channel(channel, visibility, INSTALLER_PUBLISHER, tag, "ndx-dev-utils", None, None)
+pub fn default_channel_resolution(
+    channel: &str,
+    visibility: &str,
+    tag: &str,
+) -> Result<ChannelResolution, String> {
+    resolve_channel(
+        channel,
+        visibility,
+        INSTALLER_PUBLISHER,
+        tag,
+        "ndx-dev-utils",
+        None,
+        None,
+    )
+}
+
+pub(crate) fn install_channel(channel: &str, visibility: &str) -> Result<&'static str, String> {
+    match (channel, visibility) {
+        ("dev", "private") => Ok("dev"),
+        ("alpha" | "release", "public") => Ok("alpha"),
+        ("beta", "public") => Ok("beta"),
+        ("stable", "public") => Ok("stable"),
+        (_, "public" | "private") => Err(format!(
+            "Unsupported {visibility} install channel: {channel}"
+        )),
+        _ => Err(format!("Unsupported repository visibility: {visibility}")),
+    }
 }

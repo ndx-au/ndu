@@ -52,6 +52,9 @@ fn setup_stub_env(root: &Path) -> (PathBuf, PathBuf, PathBuf) {
     .unwrap();
     fs::set_permissions(&systemctl, fs::Permissions::from_mode(0o755)).unwrap();
 
+    let launchctl = stub_bin.join("launchctl");
+    fs::copy(&systemctl, &launchctl).unwrap();
+
     // Stub pgrep (isolates from host processes)
     let pgrep = stub_bin.join("pgrep");
     fs::write(&pgrep, "#!/bin/sh\nexit 1\n").unwrap();
@@ -134,6 +137,7 @@ fn partial_upload_missing_config_quiet_and_recovery_gates() {
 
     // 1. Clean install with missing ~/.sleepi/config.json + --quiet
     let out1 = Command::new(bin_path())
+        .args(["--channel", "dev", "--visibility", "private"])
         .args(["--manifest", m1.to_str().unwrap(), "--quiet"])
         .current_dir(&dir)
         .env("HOME", &home)
@@ -154,6 +158,7 @@ fn partial_upload_missing_config_quiet_and_recovery_gates() {
 
     // Also verify non-quiet missing config diagnostic cites ~/.sleepi/config.json
     let out_diag = Command::new(bin_path())
+        .args(["--channel", "dev", "--visibility", "private"])
         .args(["--manifest", m1.to_str().unwrap()])
         .current_dir(&dir)
         .env("HOME", &home)
@@ -185,6 +190,7 @@ fn partial_upload_missing_config_quiet_and_recovery_gates() {
         Some(format!("http://127.0.0.1:{port}/ndx-dev-utils")),
     );
     let out_partial = Command::new(bin_path())
+        .args(["--channel", "dev", "--visibility", "private"])
         .args(["--manifest", m2_bad.to_str().unwrap(), "--quiet"])
         .current_dir(&dir)
         .env("HOME", &home)
@@ -207,6 +213,7 @@ fn partial_upload_missing_config_quiet_and_recovery_gates() {
     // 3. Upgrade to v0.2.1 cleanly, then test recovery & --rollback
     let m2_ok = write_manifest_with_payload(&dir, "m2_ok.json", "0.2.1", payload_v2, None);
     let out2 = Command::new(bin_path())
+        .args(["--channel", "dev", "--visibility", "private"])
         .args(["--manifest", m2_ok.to_str().unwrap(), "--quiet"])
         .current_dir(&dir)
         .env("HOME", &home)
@@ -236,6 +243,7 @@ fn partial_upload_missing_config_quiet_and_recovery_gates() {
     fs::remove_file(&unmanaged).unwrap();
     fs::write(&unmanaged, b"unmanaged").unwrap();
     let out_conflict = Command::new(bin_path())
+        .args(["--channel", "dev", "--visibility", "private"])
         .args(["--manifest", m2_ok.to_str().unwrap(), "--quiet"])
         .current_dir(&dir)
         .env("HOME", &home)

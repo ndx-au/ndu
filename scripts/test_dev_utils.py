@@ -1115,14 +1115,16 @@ class P01S03BootstrapAndPackagingTests(unittest.TestCase):
             # Stub gh for private mode
             gh_stub = restricted_bin / "gh"
             gh_payload_file = tmp_path / "gh_payload.bin"
+            download_tag = tmp_path / "download-tag"
             gh_payload_file.write_bytes(payload)
             gh_stub.write_text(
                 f"""#!/bin/sh
 case "$*" in
   *"user/memberships/orgs/ndx-au"*) printf 'active\\n'; exit 0 ;;
   *"api user"*) exit 0 ;;
-  *"releases?per_page=1"*) printf '[]\\n'; exit 0 ;;
+  *"releases?per_page=100"*) printf '%s' "${{NDU_TEST_LATEST_TAG:-}}"; exit 0 ;;
   *"release download"*)
+    printf '%s' "$3" > '{download_tag}'
     while [ $# -gt 0 ]; do
       if [ "$1" = "-O" ]; then
         cp '{gh_payload_file}' "$2"
@@ -1155,6 +1157,19 @@ exit 1
             )
             self.assertEqual(res_priv.returncode, 0, res_priv.stderr)
             self.assertEqual(marker.read_text(), f"{host}:1:--no-services")
+
+            self.assertEqual(download_tag.read_text(), "v0.1.0-alpha.4")
+            consolidated_env = {**priv_env, "NDU_TEST_LATEST_TAG": "v0.1.0-alpha.5"}
+            for env, expected_tag in (
+                (consolidated_env, "v0.1.0-alpha.5"),
+                ({**consolidated_env, "NDU_TAG": "v0.1.0-alpha.4"}, "v0.1.0-alpha.4"),
+            ):
+                result = subprocess.run(
+                    [str(restricted_bin / "sh"), str(install_sh), "--no-services"],
+                    env=env, capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(download_tag.read_text(), expected_tag)
 
             # 2. Known-bad control: corrupt 1 byte of downloaded binary -> aborts on checksum mismatch before exec
             marker.unlink()

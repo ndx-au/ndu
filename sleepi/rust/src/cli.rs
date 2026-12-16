@@ -304,7 +304,17 @@ fn load_or_diagnose(explicit: Option<&Path>) -> Result<(PathBuf, Vec<ServiceConf
         Ok(svcs) => Ok((cfg_path, svcs)),
         Err(e) => {
             eprintln!("sleepi: config error ({}): {e}", cfg_path.display());
-            eprintln!("Run `sleepi init` to create a starter configuration. Docs: {WIKI_URL}");
+            if explicit.is_none()
+                && fs::symlink_metadata(&cfg_path)
+                    .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+            {
+                eprintln!("Run `sleepi init` to create a starter configuration. Docs: {WIKI_URL}");
+            } else {
+                eprintln!(
+                    "Check the configuration at {} or pass --config PATH. Docs: {WIKI_URL}",
+                    cfg_path.display()
+                );
+            }
             Err(())
         }
     }

@@ -3,7 +3,8 @@ use ndx_dev_utils::updater::target_host;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -41,6 +42,7 @@ impl Fixture {
             .env_clear()
             .env("HOME", &self.root)
             .env("PATH", &self.bin)
+            .env("XDG_RUNTIME_DIR", self.root.join("runtime"))
             .args(args)
             .output()
             .unwrap()
@@ -87,6 +89,27 @@ impl Fixture {
             symlink(self.current.join(name), self.bin.join(name)).unwrap();
         }
     }
+}
+
+#[test]
+fn doctor_reports_local_configuration_and_provider_socket_presence() {
+    let fixture = Fixture::new();
+    fixture.write_active_release();
+    let runtime = fixture.root.join("runtime");
+    let rcop = runtime.join("resource-cop");
+    fs::create_dir_all(&rcop).unwrap();
+    fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
+    let socket = rcop.join("daemon.sock");
+    let _listener = UnixListener::bind(&socket).unwrap();
+    fs::create_dir(fixture.root.join(".sleepi")).unwrap();
+    fs::write(fixture.root.join(".sleepi/config.json"), "{ invalid").unwrap();
+    let runtime = fixture.json(&["doctor", "--json"], 0)["runtime"].clone();
+    assert_eq!(runtime["runtime_dir_ready"], true);
+    assert_eq!(
+        runtime["resource_cop_socket"],
+        socket.to_string_lossy().as_ref()
+    );
+    assert_eq!(runtime["sleepi_config"]["state"], "invalid_json");
 }
 
 impl Drop for Fixture {

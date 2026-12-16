@@ -1034,6 +1034,10 @@ class P01S03BootstrapAndPackagingTests(unittest.TestCase):
                     bundle.mkdir(parents=True)
                     for tool in tools:
                         (bundle / f"{tool}-{host}").write_text(f"fixture {tool} {host}\n")
+            rust_bin = os.environ.get("NDU_TEST_RUST_BIN")
+            host = app.target()
+            if rust_bin and host.startswith("linux-"):
+                (artifacts / f"ndu-{host}/ndx-dev-utils-{host}").write_bytes(Path(rust_bin).read_bytes())
             missing = artifacts / "sleepi-darwin-x86_64/sleepi-darwin-x86_64"
             payload = missing.read_bytes()
             missing.unlink()
@@ -1077,11 +1081,13 @@ class P01S03BootstrapAndPackagingTests(unittest.TestCase):
             subprocess.run(verify, check=True)
             document = json.loads((signed / "ndu-release-v1.json").read_text())
             catalogue = json.loads((signed / "alpha.json").read_text())
-            if rust_bin := os.environ.get("NDU_TEST_RUST_BIN"):
+            if rust_bin:
                 subprocess.run(
                     [rust_bin, "--validate-manifest", signed / "ndu-release-v1.json",
                      "--pinned-key", pin, "--quiet"], check=True,
                 )
+                if host.startswith("linux-"):
+                    self.assertRegex(catalogue[f"minimum_glibc_{host}"], r"^2\.[0-9]+(?:\.[0-9]+)?$")
             self.assertEqual(document["tag"], tag)
             self.assertEqual(document["channel"], "alpha")
             self.assertEqual(catalogue["tag"], tag)
@@ -1273,9 +1279,11 @@ exit 1
                 f"installer_sha256_{host}": expected_sha,
             }, indent=2).encode()
             paths = []
+            retry_path = f"/download/{selected_tag}/alpha.json"
+            transient_failures = {retry_path}
             replies = {
                 "/ndx-au/ndu/main/distribution/alpha.json": catalogue,
-                f"/download/{selected_tag}/alpha.json": catalogue,
+                retry_path: catalogue,
                 f"/download/{selected_tag}/ndx-dev-utils-{host}": payload,
                 f"/ndx-au/ndu/v0.1.0-alpha.4/ndx-dev-utils-{host}": payload,
             }
@@ -1283,6 +1291,10 @@ exit 1
             class Handler(http.server.BaseHTTPRequestHandler):
                 def do_GET(self):
                     paths.append(self.path)
+                    if self.path in transient_failures:
+                        transient_failures.remove(self.path)
+                        self.send_error(503)
+                        return
                     if self.path not in replies:
                         self.send_error(404)
                         return
@@ -1336,6 +1348,8 @@ exit 1
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(paths[0], expected_path)
+                    if expected_path == retry_path:
+                        self.assertEqual(paths.count(retry_path), 2)
 
                 marker.unlink()
                 replies[f"/download/{selected_tag}/ndx-dev-utils-{host}"] = bytes(corrupted)
@@ -1346,6 +1360,25 @@ exit 1
                 self.assertNotEqual(bad_public.returncode, 0)
                 self.assertIn("checksum mismatch", bad_public.stderr)
                 self.assertFalse(marker.exists())
+
+                if host.startswith("linux-"):
+                    getconf = restricted_bin / "getconf"
+                    getconf.write_text("#!/bin/sh\nprintf 'glibc 2.9\\n'\n")
+                    getconf.chmod(0o755)
+                    glibc_catalogue = json.loads(catalogue)
+                    glibc_catalogue[f"minimum_glibc_{host}"] = "2.33"
+                    replies["/ndx-au/ndu/main/distribution/alpha.json"] = json.dumps(
+                        glibc_catalogue, indent=2
+                    ).encode()
+                    paths.clear()
+                    incompatible = subprocess.run(
+                        [str(restricted_bin / "sh"), str(install_sh)],
+                        env=pub_env, capture_output=True, text=True,
+                    )
+                    self.assertNotEqual(incompatible.returncode, 0)
+                    self.assertIn("requires glibc 2.33 or newer (found glibc 2.9)", incompatible.stderr)
+                    self.assertEqual(paths, ["/ndx-au/ndu/main/distribution/alpha.json"])
+                    self.assertFalse(marker.exists())
 
                 paths.clear()
                 replies["/ndx-au/ndu/main/distribution/alpha.json"] = catalogue.replace(

@@ -229,6 +229,8 @@ def verify_public(tag, pin):
             subprocess.run(
                 [
                     "curl", "-q", "--proto", "=https", "--proto-redir", "=https",
+                    "--connect-timeout", "10", "--max-time", "180",
+                    "--retry", "2", "--retry-connrefused", "--retry-max-time", "60",
                     "--fail", "--silent", "--show-error", "--location",
                     "--output", directory / name, "--", f"{base}/{name}",
                 ],

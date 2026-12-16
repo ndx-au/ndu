@@ -84,7 +84,9 @@ ndx_install() (
             http://*) protocols='=http,https' ;;
             *) fail 'Public download URLs must use HTTPS or HTTP.' ;;
         esac
-        curl -q --proto "$protocols" --proto-redir "$protocols" -fsSL -o "$dest" -- "$url" ||
+        curl -q --proto "$protocols" --proto-redir "$protocols" \
+            --connect-timeout 10 --max-time 180 --retry 2 --retry-connrefused --retry-max-time 60 \
+            -fsSL -o "$dest" -- "$url" ||
             fail "Failed to download $url"
     }
 

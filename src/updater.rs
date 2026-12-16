@@ -215,27 +215,34 @@ pub fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
         return fs::read(path_str).map_err(|e| format!("Cannot read {path_str}: {e}"));
     }
     if url.starts_with("https://") {
-        let out = Command::new("curl")
-            .args([
-                "-q",
-                "-fsSL",
-                "--proto",
-                "=https",
-                "--proto-redir",
-                "=https",
-                "--connect-timeout",
-                "15",
-                "--max-time",
-                "300",
-                "--",
-                url,
-            ])
-            .output()
-            .map_err(|e| format!("Failed to execute curl: {e}"))?;
-        if !out.status.success() {
-            return Err(format!("Download failed for {url}"));
+        // A retry must discard partial stdout before reading a new response.
+        for attempt in 0..3 {
+            let out = Command::new("curl")
+                .args([
+                    "-q",
+                    "-fsSL",
+                    "--proto",
+                    "=https",
+                    "--proto-redir",
+                    "=https",
+                    "--connect-timeout",
+                    "15",
+                    "--max-time",
+                    "300",
+                    "--",
+                    url,
+                ])
+                .output()
+                .map_err(|e| format!("Failed to execute curl: {e}"))?;
+            if out.status.success() {
+                return Ok(out.stdout);
+            }
+            if attempt == 2 || !matches!(out.status.code(), Some(6 | 7 | 18 | 28 | 52 | 55 | 56)) {
+                return Err(format!("Download failed for {url} ({})", out.status));
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1 << attempt));
         }
-        return Ok(out.stdout);
+        unreachable!("the third attempt always returns");
     }
     let rest = url
         .strip_prefix("http://")

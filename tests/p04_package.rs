@@ -324,6 +324,33 @@ fn failure(output: Output, diagnostic: &str) {
 }
 
 #[test]
+fn edited_provider_unit_blocks_activation_before_release_switch() {
+    let fixture = Fixture::new("provider-edit");
+    fixture.package();
+    let v1 = fixture.write_release("first", "0.2.0", Bundle::Present);
+    let v2 = fixture.write_release("second", "0.2.1", Bundle::Present);
+    success(fixture.install(&v1, &["--standalone"]));
+    let unit = fixture.home.join(if cfg!(target_os = "macos") {
+        "Library/LaunchAgents/au.ndx.dev-utils.resource-copd.plist"
+    } else {
+        ".config/systemd/user/ndx-resource-copd.service"
+    });
+    let original = fs::read_to_string(&unit).unwrap();
+    let edited = format!("{original}# local change\n");
+    fs::write(&unit, &edited).unwrap();
+    let current = fs::read_link(fixture.current()).unwrap();
+    let calls = fs::read(&fixture.log).unwrap();
+    failure(fixture.install(&v2, &[]), "Service definition changed");
+    assert_eq!(fs::read_link(fixture.current()).unwrap(), current);
+    assert_eq!(fixture.linked_mesh_version(), "0.2.0");
+    assert_eq!(fs::read_to_string(&unit).unwrap(), edited);
+    assert_eq!(fs::read(&fixture.log).unwrap(), calls);
+    fs::write(&unit, original).unwrap();
+    success(fixture.install(&v2, &[]));
+    assert_eq!(fixture.linked_mesh_version(), "0.2.1");
+}
+
+#[test]
 fn signed_optional_mesh_release_preserves_standalone_and_rolls_back() {
     let fixture = Fixture::new("off");
     let package = fixture.package();

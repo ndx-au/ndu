@@ -703,6 +703,40 @@ fn launch_agent(label: &str, executable: &Path, home: &Path, resource_cop: bool)
     )
 }
 
+fn read_services(registry: &Path) -> Result<BTreeMap<String, OwnedService>, String> {
+    let owned = if registry.exists() {
+        let txt =
+            fs::read_to_string(registry).map_err(|e| format!("Cannot read services.json: {e}"))?;
+        serde_json::from_str(&txt).map_err(|e| format!("Invalid services.json: {e}"))?
+    } else {
+        BTreeMap::new()
+    };
+    Ok(owned)
+}
+
+fn check_owned_services(home: &Path, owned: &BTreeMap<String, OwnedService>) -> Result<(), String> {
+    let mac = env::consts::OS == "macos";
+    for name in ["resource-copd", "sleepi"] {
+        if let Some(entry) = owned.get(name) {
+            let (_, path) = unit_info(home, mac, name);
+            let is_sym = fs::symlink_metadata(&path)
+                .map(|m| m.file_type().is_symlink())
+                .unwrap_or(false);
+            let changed = path.to_string_lossy() != entry.path
+                || is_sym
+                || (path.exists() && fs::read_to_string(&path).unwrap_or_default() != entry.text);
+            if changed {
+                return Err(format!(
+                    "Service definition changed. Review and restore {} before retrying.",
+                    path.display()
+                ));
+            }
+        }
+    }
+
+    Ok(())
+}
+
 fn services(
     opts: &Options,
     progress: &Progress,
@@ -724,13 +758,7 @@ fn services(
         "Checking managed service definitions in {}",
         registry.display()
     ));
-    let mut owned: BTreeMap<String, OwnedService> = if registry.exists() {
-        let txt =
-            fs::read_to_string(&registry).map_err(|e| format!("Cannot read services.json: {e}"))?;
-        serde_json::from_str(&txt).map_err(|e| format!("Invalid services.json: {e}"))?
-    } else {
-        BTreeMap::new()
-    };
+    let mut owned = read_services(&registry)?;
     if remove && owned.is_empty() {
         progress.step("No managed user services to remove");
         return Ok(());
@@ -765,23 +793,7 @@ fn services(
         ["resource-copd", "sleepi"]
     };
 
-    for name in order {
-        if let Some(entry) = owned.get(name) {
-            let (_, path) = unit_info(&home, mac, name);
-            let is_sym = fs::symlink_metadata(&path)
-                .map(|m| m.file_type().is_symlink())
-                .unwrap_or(false);
-            let changed = path.to_string_lossy() != entry.path
-                || is_sym
-                || (path.exists() && fs::read_to_string(&path).unwrap_or_default() != entry.text);
-            if changed {
-                return Err(format!(
-                    "Service definition changed. Review and restore {} before retrying.",
-                    path.display()
-                ));
-            }
-        }
-    }
+    check_owned_services(&home, &owned)?;
 
     for name in order {
         let (label, path) = unit_info(&home, mac, name);
@@ -1718,6 +1730,12 @@ pub fn install(opts: &Options) -> Result<(), String> {
                 serde_json::to_string(&active_state).unwrap(),
             )
             .map_err(|e| format!("Failed to write release.json: {e}"))?;
+        }
+
+        // Reject edited managed units before moving commands or switching current.
+        // Check again during service setup in case an edit races activation.
+        if !opts.no_services {
+            check_owned_services(&home, &read_services(&root.join("services.json"))?)?;
         }
 
         if !conflicts.is_empty() {

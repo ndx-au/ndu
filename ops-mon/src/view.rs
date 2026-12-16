@@ -93,7 +93,24 @@ impl GridSort {
     }
 }
 
+fn sample_command() -> String {
+    let mut args = std::env::args_os().skip(1);
+    if args.any(|v| v == "--config")
+        && let Some(path) = args.next()
+    {
+        if let Some(path) = path.to_str().filter(|v| !v.chars().any(char::is_control)) {
+            return format!(
+                "ops-mon --sample-all --config '{}'",
+                path.replace(char::from(39), "'\\''")
+            );
+        }
+        return "ops-mon --sample-all --config FILE".into();
+    }
+    "ops-mon --sample-all".into()
+}
+
 pub struct View {
+    sample_command: String,
     hints: bool,
     pin: bool,
     filter: String,
@@ -136,6 +153,7 @@ impl View {
                 .is_some_and(|s| s.to_ascii_lowercase().contains("utf")),
         };
         Self {
+            sample_command: sample_command(),
             local_default: false,
             manual_local: false,
             manual_fleet: false,
@@ -524,7 +542,7 @@ impl View {
                 "OPS MON HELP",
                 "? / Esc close  q quit",
                 "h hints p pin / filter",
-                "ops-mon --sample-all",
+                self.sample_command.as_str(),
             ];
             if !self.focused {
                 lines.push("Enter focus");
@@ -565,7 +583,10 @@ impl View {
                 let warn = p.thresholds.get(&metric).map_or(10., |t| t.warn);
                 help.push_str(&format!("\n{metric:?} warn {warn}%"));
             }
-            frame.render_widget(Paragraph::new(help), area);
+            frame.render_widget(
+                Paragraph::new(help).wrap(ratatui::widgets::Wrap { trim: false }),
+                area,
+            );
             return;
         }
         let top = area.rows().next().unwrap();
@@ -646,6 +667,10 @@ impl View {
         }
         if let Some(alert) = pressure {
             title = alert;
+            if area.width < 40 {
+                info = format!("{}/{}", position + 1, count);
+                title = title.replace(" PSI ", " ");
+            }
         }
         if grid && (self.editing || !self.filter.is_empty()) {
             title = format!("/{}", self.filter);
@@ -670,7 +695,7 @@ impl View {
                     "h hints",
                     "p pin",
                     "PSI: stalled time",
-                    "ops-mon --sample-all",
+                    self.sample_command.as_str(),
                 ]);
             }
             if self.automatic_layout && self.manual_fleet {

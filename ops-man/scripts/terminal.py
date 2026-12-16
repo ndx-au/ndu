@@ -179,10 +179,25 @@ def inject(root, path, needle, replacement):
 def controls():
     # Keep all deliberate defects and extra synthetic inputs out of production.
     with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        shutil.copytree(ROOT / "src", root / "src")
-        for file in ["Cargo.toml", "Cargo.lock"]:
-            shutil.copyfile(ROOT / file, root / file)
+        workspace_manifest = subprocess.check_output(
+            ["cargo", "locate-project", "--workspace", "--message-format", "plain"],
+            cwd=ROOT, text=True, timeout=5,
+        ).strip()
+        workspace = Path(workspace_manifest).parent
+        staged = Path(tmp) / "workspace"
+        # Preserve the shared lock, path patches and local tracked-source edits.
+        # Exclude job artifacts and untracked files from the disposable copy.
+        tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=workspace)
+        for raw_path in tracked.split(b"\0"):
+            if not raw_path:
+                continue
+            relative = Path(os.fsdecode(raw_path))
+            source = workspace / relative
+            if source.is_symlink() or source.is_file():
+                destination = staged / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, destination, follow_symlinks=False)
+        root = staged / ROOT.relative_to(workspace)
         inject(root, "mod.rs", "self.report = report;", r'''
             let mut report = report;
             if std::env::var_os("OM_SAMPLES").is_some() {

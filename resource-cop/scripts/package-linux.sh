@@ -29,11 +29,20 @@ done
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-VERSION="$(awk -F'"' '/^version = / { print $2; exit }' Cargo.toml)"
-if [[ -z "$VERSION" ]]; then
-  echo "Failed to determine workspace version from Cargo.toml" >&2
+# Cargo resolves inherited package metadata and the workspace target directory.
+mapfile -t package_info < <(
+  cargo metadata --locked --no-deps --format-version 1 |
+    python3 -c 'import json, sys
+meta = json.load(sys.stdin)
+print(next(pkg["version"] for pkg in meta["packages"] if pkg["name"] == "rcop"))
+print(meta["target_directory"])'
+)
+if [[ "${#package_info[@]}" -ne 2 ]]; then
+  echo "Failed to resolve Resource Cop package metadata" >&2
   exit 1
 fi
+VERSION="${package_info[0]}"
+TARGET_DIR="${package_info[1]}"
 
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
   if [[ "$PROFILE" == "release" ]]; then
@@ -43,7 +52,6 @@ if [[ "$SKIP_BUILD" -eq 0 ]]; then
   fi
 fi
 
-TARGET_DIR="${CARGO_TARGET_DIR:-target}"
 BIN_DIR="${TARGET_DIR}/${PROFILE}"
 for bin in resource-copd rcop resource-cop-tray resource-cop-ui; do
   if [[ ! -x "${BIN_DIR}/${bin}" ]]; then

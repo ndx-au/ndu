@@ -25,9 +25,10 @@ trap cleanup EXIT
 
 cargo build --locked -p resource-copd -p rcop
 
-TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT_DIR/target}/debug"
-DAEMON_BIN="$TARGET_DIR/resource-copd"
-RCOP_BIN="$TARGET_DIR/rcop"
+TARGET_DIR="$(cargo metadata --locked --no-deps --format-version 1 |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
+DAEMON_BIN="$TARGET_DIR/debug/resource-copd"
+RCOP_BIN="$TARGET_DIR/debug/rcop"
 
 "$DAEMON_BIN" --socket "$SOCK_PATH" --incidents-dir "$INCIDENTS_DIR" &
 DAEMON_PID=$!

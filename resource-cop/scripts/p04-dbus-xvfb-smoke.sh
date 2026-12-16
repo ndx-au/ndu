@@ -2,9 +2,12 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TRAY_BIN="${ROOT_DIR}/target/release/resource-cop-tray"
-UI_BIN="${ROOT_DIR}/target/release/resource-cop-ui"
-DAEMON_BIN="${ROOT_DIR}/target/release/resource-copd"
+cd "$ROOT_DIR"
+TARGET_DIR="$(cargo metadata --locked --no-deps --format-version 1 |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
+TRAY_BIN="${TARGET_DIR}/release/resource-cop-tray"
+UI_BIN="${TARGET_DIR}/release/resource-cop-ui"
+DAEMON_BIN="${TARGET_DIR}/release/resource-copd"
 
 for bin in "$TRAY_BIN" "$UI_BIN" "$DAEMON_BIN"; do
   if [[ ! -x "$bin" ]]; then

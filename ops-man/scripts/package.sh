@@ -13,13 +13,14 @@ target=$(rustc -vV | awk '$1 == "host:" {print $2}')
     echo 'Candidate packaging currently supports native x86_64-unknown-linux-gnu only.' >&2
     exit 2
 }
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
+target_dir="$(cargo metadata --locked --no-deps --format-version 1 |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
 version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
 archive="ops-man-$version-$target.tar.gz"
 cargo build --release --locked --bin ops-man --target "$target"
 stage=$(mktemp -d)
 trap 'rm -f -- "$stage/ops-man"; rmdir -- "$stage"' EXIT
-install -m 0755 "$CARGO_TARGET_DIR/$target/release/ops-man" "$stage/ops-man"
+install -m 0755 "$target_dir/$target/release/ops-man" "$stage/ops-man"
 tar -C "$stage" --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - ops-man |
     gzip -n > "$output/$archive"
 cd "$output"

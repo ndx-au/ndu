@@ -248,7 +248,11 @@ def measure(binary, env, seconds):
 
 
 def environment(binary):
-    lock = tomllib.loads((ROOT / "Cargo.lock").read_text())
+    workspace_manifest = subprocess.check_output(
+        ["cargo", "locate-project", "--workspace", "--message-format", "plain"],
+        cwd=ROOT, text=True, timeout=5,
+    ).strip()
+    lock = tomllib.loads(Path(workspace_manifest).with_name("Cargo.lock").read_text())
     crates = {r["name"]: r["version"] for r in lock["package"]
               if r["name"] in {"ratatui", "crossterm"}}
     model = next((s.split(":", 1)[1].strip() for s in Path("/proc/cpuinfo")

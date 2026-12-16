@@ -485,3 +485,14 @@ P34 starts from the alpha.6 descendant containing the P33 implementation. Integr
 | [P34-S03](https://github.com/ndx-au/ndu/issues/192) | Freeze alpha.7 inventory and compatibility boundaries | P34-S02 |
 
 P35 follows integration and must qualify fallback enforcement and the open P33 operator contracts. P36 requires normal and serialized workspace checks, pressure and terminal replays and independent negative controls. P37 requires the reviewed revision to pass hosted checks, the four-target artifact matrix, install lifecycle and physical four-host trials. P38 requires explicit publication approval after those gates. See [candidate record](docs/alpha-7.md).
+
+### P35 · Product qualification
+
+Enter after P34. Retain P33 evidence and keep unresolved qualifications open.
+
+| Slice | Outcome | Depends on |
+| --- | --- | --- |
+| [P35-S01](https://github.com/ndx-au/ndu/issues/193) | Qualify Linux fallback memory enforcement | P34-S03 #192 |
+| [P35-S02](https://github.com/ndx-au/ndu/issues/194) | Qualify agent coverage and recovery | P34-S03 #192 and #185 #186 |
+| [P35-S03](https://github.com/ndx-au/ndu/issues/195) | Replay operator guidance and terminal controls | P34-S03 #192 and #187 #188 |
+| [P35-S04](https://github.com/ndx-au/ndu/issues/196) | Verify all seven operational skills | P35-S02 and #189 |

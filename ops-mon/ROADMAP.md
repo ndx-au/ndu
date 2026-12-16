@@ -1,6 +1,6 @@
 # Ops Mon roadmap
 
-**Next product work.** Enter P12 for a useful single-host monitor. Keep earlier external qualifications tracked independently.
+**Next product work.** P13 trend and navigation qualification and P14 automatic fleet fixtures can proceed after the verified P12 local diagnostics gate. Keep external qualifications tracked independently.
 
 Plan 1.3 · [Requirements](PRD.md) · [Workflow](AGENTS.md)
 
@@ -241,6 +241,12 @@ Respond to the [Ops Mon trial](../docs/ux/ops-mon-trial.md), the [monitor compar
 
 **Exit.** Replay a controlled rise, hold and fall at 80×24 and 132×42 with visible units, direction and window. Cross the five-minute expiry boundary and prove missing samples stay gaps. At 40×12 and 32×16, use keys to access every diagnostic section and recover after resizing. In a simulated two-host slideshow, Space pauses rotation while sampling continues and resumes on a second press. Reject a frozen trend, a gap converted to zero, and an advertised no-op.
 
+| Slice | Issue | Outcome | Depends on |
+| --- | --- | --- | --- |
+| P13-S01 | [#174](https://github.com/ndx-au/ndu/issues/174) | Qualify local diagnostic trends and five-minute history | P12-S03 |
+| P13-S02 | [#175](https://github.com/ndx-au/ndu/issues/175) | Qualify adaptive diagnostics and mode-aware navigation | P12-S03 |
+| P13-S03 | [#176](https://github.com/ndx-au/ndu/issues/176) | Independently verify the adaptive diagnostics and trends gate | P13-S01 P13-S02 |
+
 ## P14 · Default to mesh and show the live fleet
 
 **Entry.** P11-S03 observer integration, P12 diagnostic startup and the owning NDU transport/provider evidence for live peer delivery. Develop against isolated daemon fixtures while physical peer evidence is pending.
@@ -248,6 +254,13 @@ Respond to the [Ops Mon trial](../docs/ux/ops-mon-trial.md), the [monitor compar
 **Outcome.** Bare launch observes the sanctioned user-scoped mesh automatically and switches from local diagnostics to a compact fleet grid on fresh remote telemetry. Keep local diagnostics usable while there are no live peers or meshd is unavailable. Supply `--standalone` for a local-only launch with no daemon contact, discovery, lease or network traffic. Preserve explicit profile behavior and the explicit `--mesh` entry point.
 
 **Exit.** In an isolated runtime prove local fallback, first live peer, duplicates, stale/expiry, reconnect, explicit view selection and quit. Check with approved live hosts that the grid reflects actual nonempty remote samples. Empty discovery and local IPC success alone cannot qualify physical delivery. Reject unintended peer scope, a grid based on discovered names alone, and daemon contact under `--standalone`.
+
+The isolated fixture slice can proceed now. Live qualification depends on the [NDU Ops Mon provider integration](https://github.com/ndx-au/ndu/issues/170) and [independent packaged provider qualification](https://github.com/ndx-au/ndu/issues/173).
+
+| Slice | Issue | Outcome | Depends on |
+| --- | --- | --- | --- |
+| P14-S01 | [#177](https://github.com/ndx-au/ndu/issues/177) | Qualify automatic fleet switching and standalone in isolated fixtures | P11-S03 P12-S03 |
+| P14-S02 | [#178](https://github.com/ndx-au/ndu/issues/178) | Independently qualify automatic fleet monitoring on approved live hosts | P14-S01 |
 
 ## P15 · Qualify the first-use diagnostic and fleet journeys
 

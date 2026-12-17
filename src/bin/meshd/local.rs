@@ -615,23 +615,67 @@ fn output_drained(stream: &UnixStream) -> io::Result<bool> {
 
 #[cfg(target_os = "macos")]
 fn output_drained(stream: &UnixStream) -> io::Result<bool> {
-    let mut queued: libc::c_int = 0;
-    let mut length = mem::size_of_val(&queued) as libc::socklen_t;
-    // SAFETY: SO_NWRITE writes at most length bytes into the live queued int.
+    // Darwin transfers local stream data directly to the receive queue.
+    // SO_NWRITE stays zero even while the peer has unread data. EVFILT_WRITE
+    // reports available space, which recovers only as the peer drains it.
+    let mut capacity: libc::c_int = 0;
+    let mut length = mem::size_of_val(&capacity) as libc::socklen_t;
+    // SAFETY: the option writes one int to the supplied live buffer.
     let result = unsafe {
         libc::getsockopt(
             stream.as_raw_fd(),
             libc::SOL_SOCKET,
-            libc::SO_NWRITE,
-            (&mut queued as *mut libc::c_int).cast(),
+            libc::SO_SNDBUF,
+            (&mut capacity as *mut libc::c_int).cast(),
             &mut length,
         )
     };
     if result < 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(queued == 0)
+        return Err(io::Error::last_os_error());
     }
+    // SAFETY: kqueue returns a fresh descriptor on success.
+    let fd = unsafe { libc::kqueue() };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: take sole ownership and close on every return path.
+    let queue = unsafe { OwnedFd::from_raw_fd(fd) };
+    let change = libc::kevent64_s {
+        ident: stream.as_raw_fd() as u64,
+        filter: libc::EVFILT_WRITE,
+        flags: libc::EV_ADD,
+        fflags: 0,
+        data: 0,
+        udata: 0,
+        ext: [0; 2],
+    };
+    let mut event = change;
+    let timeout = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: both arrays contain one event and the timeout never blocks.
+    let count = unsafe {
+        libc::kevent64(
+            queue.as_raw_fd(),
+            &change,
+            1,
+            &mut event,
+            1,
+            0,
+            &timeout,
+        )
+    };
+    if count < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if count == 0 {
+        return Ok(false);
+    }
+    if event.flags & libc::EV_ERROR != 0 {
+        return Err(io::Error::from_raw_os_error(event.data as i32));
+    }
+    Ok(event.data == i64::from(capacity))
 }
 
 pub fn serve(options: Options) -> io::Result<()> {
@@ -816,6 +860,20 @@ pub fn serve(options: Options) -> io::Result<()> {
 #[cfg(test)]
 mod owner_tests {
     use super::*;
+
+    #[test]
+    fn partial_reads_do_not_release_another_sample() {
+        use std::io::Read;
+
+        let (mut writer, mut reader) = UnixStream::pair().unwrap();
+        assert!(output_drained(&writer).unwrap());
+        writer.write_all(b"ab").unwrap();
+        assert!(!output_drained(&writer).unwrap());
+        reader.read_exact(&mut [0]).unwrap();
+        assert!(!output_drained(&writer).unwrap());
+        reader.read_exact(&mut [0]).unwrap();
+        assert!(output_drained(&writer).unwrap());
+    }
 
     #[test]
     fn p11_native_peer_credentials_require_the_expected_owner() {

@@ -151,7 +151,7 @@ This public repository is **agent-optimized** and maintains two distinct skill l
 | [AGENTS.md](AGENTS.md) | Authoritative engineering workflow, verification rules, known-bad controls, and Rust standards |
 | [.progress/README.md](.progress/README.md) | Append-only session history (`dotProgress`) specification |
 | [.github/ISSUE_TEMPLATE/workslice.md](.github/ISSUE_TEMPLATE/workslice.md) | Workslice issue template (`[Pnn-Snn]`) |
-| [Resource Cop CI](../.github/workflows/resource-cop-ci.yml) | GitHub-hosted (`ubuntu-latest`) CI workflow |
+| [Private builds](../docs/private-builds.md) | Operator-initiated checks |
 
 ---
 

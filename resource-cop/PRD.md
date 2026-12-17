@@ -273,7 +273,7 @@ All commands support `--json` (stable, versioned schema `schema_version: 1`) and
 `resource-cop` is maintained as a **public, agent-optimized repository** with two cleanly separated skill layers:
 - **Distributable Product Skill (`skills/resource-cop/SKILL.md`):** Shipped with `resource-cop` (delivered in Milestone M1 alongside the working CLI) so any developer or AI coding agent can install it into their agent harness and follow the `budget → lease → run → audit` contract automatically.
 - **Contributor Workflow Skills (`.agents/skills/`):** Bundled canonical NDX development workflow skills (`ndx-compose-workslices`, `ndx-phase-exec`, `ndx-verify-phase`, `ndx-dev-full-auto`, `ndx-dev-normalize`, `ndx-dev-overhaul`) aligned with [AGENTS.md](AGENTS.md) so external contributors and agents cloning the public repository get full end-to-end delivery tooling with zero configuration drift.
-- **Public-Repo Hygiene Invariant:** No hostnames, private LAN/tailnet URLs, personal usernames, local filesystem paths, or secrets may ever be committed to tracked files. CI defaults to ephemeral GitHub-hosted runners (`ubuntu-latest`) with minimal permissions.
+- **Public-Repo Hygiene Invariant:** No hostnames, private LAN/tailnet URLs, personal usernames, local filesystem paths, or secrets may ever be committed to tracked files. Use reviewed private builds under the suite runner policy.
 
 ---
 

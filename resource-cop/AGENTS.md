@@ -1,3 +1,7 @@
+**This is a public repository. Do not leak private or protected information into it.**
+
+Keep private hostnames, addresses, infrastructure IDs, credentials and unredacted logs out of commits, fixtures, issues and pull requests.
+
 # Agent workflow
 
 ## Native workspace scope
@@ -59,7 +63,9 @@ Append exactly one entry for each meaningful session, including partial work, de
 
 ## CI runner selection
 
-Default to ephemeral GitHub-hosted runners (for example `ubuntu-latest`) with least-privilege permissions (`contents: read` and `persist-credentials: false`), especially for public repositories and untrusted pull requests. If a developer instantiates a private repository from this template and wants to use private or self-hosted runners, implementing and configuring those runners (routing, access controls, and isolation) is the responsibility of that repository's maintainers per internal operations policy. Use the manual [CI runner check](../.github/workflows/ci.yml) to verify runner assignment.
+Never use GitHub-hosted runners for this repository. Keep GitHub workflows disabled. Never compile on the coordinator or use paid compute. Run reviewed source on the designated private Debian worker by default. Select WSL2 or macOS explicitly for platform checks. If a worker is unavailable, report the blocked check. Keep the worker inventory and build logs outside the checkout. Follow the [private build guide](../docs/private-builds.md).
+
+Before pushing, opening or updating a PR, creating a tag, or dispatching or retrying a workflow, check all automatic and reusable workflow triggers. If the action could start a GitHub-hosted job, keep the work local and report the blocker. This rule takes precedence over publication instructions. Do not run untrusted pull request code on the private VM.
 
 ---
 
@@ -87,5 +93,5 @@ cargo test --locked -p rcop -p rcop-core -p rcop-ipc -p rcop-linux -p rcop-macos
 1. **Thrash immunity:** `resource-copd` must use event-driven PSI `epoll` (never tight polling), pre-allocated emergency scan buffers, bounded ring-buffer telemetry, and (in System Guard Mode) `mlockall(MCL_CURRENT | MCL_FUTURE)`, `OOMScoreAdjust=-1000`, `MemoryMin=16M`, and `CPUWeight=10000`.
 2. **Desktop blast-radius protection:** Protected desktop/session processes (`systemd`, `resource-copd`, `gnome-shell`, `Xwayland`, `mutter`, `pipewire`, `dbus-daemon`, `sshd`, `NetworkManager`, `tmog`) must never be throttled, frozen, or killed.
 3. **Zero unsafe deletions:** Every file/directory deletion path must verify (a) zero open file descriptors via `/proc/*/fd`, (b) membership in the strict regenerable-cache allowlist, (c) symlink-escape protection, and (d) explicit opt-in / `--dry-run` default. Never touch git working trees or user data.
-4. **Public repository hygiene:** This is a **public** repository. Never commit private hostnames, local LAN/tailnet URLs, personal usernames, absolute local paths, or secrets. Keep CI on ephemeral GitHub-hosted runners (`ubuntu-latest`).
+4. **Public repository hygiene:** This is a **public** repository. Never commit private hostnames, local LAN/tailnet URLs, personal usernames, absolute local paths, or secrets.
 5. **Skill separation:** Contributor workflow skills live under `.agents/skills/`; the distributable workstation-agent skill for `rcop` users is [`ndu-rcop`](../skills/ndu-rcop/SKILL.md).

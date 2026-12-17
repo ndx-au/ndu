@@ -1,17 +1,19 @@
 # Consolidated NDU prerelease artifacts
 
-The Native suite artifacts workflow builds the five NDU products from one
-workspace revision. It targets Linux and macOS on x86-64 and ARM64. The
-`ndu-native-suite` workflow artifact contains all 36 native executables,
+The [private launcher](private-builds.md) produces unsigned binaries only.
+The [archived assembly recipe](archived-workflows/native-suite-artifacts.yml)
+records the historical release requirements. Keep publication on hold until
+approved private workers reproduce the complete bundle and its provenance.
+
+The bundle requires all five products from one reviewed commit for Linux
+and macOS on x86-64 and ARM64. It contains all 36 native executables,
 the shell entry point, licenses, source attribution,
 `ndu-consolidated-v1.json` and `SHA256SUMS`.
 
 ## Prepare and verify a release
 
-Identify the successful Native suite artifacts workflow run for the
-reviewed source revision. Download its `ndu-native-suite` artifact into a
-new candidate directory. Verify the run's source commit and all five build
-jobs before signing. Use Python 3.11 or later, OpenSSL 3 and GNU readelf on the signing
+Verify the source commit and build evidence for every target before
+signing. Use Python 3.11 or later, OpenSSL 3 and GNU readelf on the signing
 host. Keep the Ed25519 private key in the release custodian's protected
 storage. The installer embeds the corresponding public key.
 
@@ -22,7 +24,7 @@ python3 -B scripts/sign-release.py sign "$candidate" "$signed" \
 python3 -B scripts/sign-release.py verify "$signed" --tag "$tag"
 ```
 
-Set `candidate` to the unpacked workflow artifact directory, `signed` to a
+Set `candidate` to the unpacked bundle directory, `signed` to a
 new output directory and `signing_key` to the authorized private key's
 path. Signing verifies the assembled files and writes a separate release
 directory containing the signed `ndu-release-v1.json`, a versioned

@@ -90,6 +90,7 @@ pub struct Options {
     pub replace: bool,
     pub force: bool,
     pub no_services: bool,
+    pub standalone: bool,
     pub no_skills: bool,
     pub rollback: bool,
     pub uninstall: bool,
@@ -109,6 +110,7 @@ impl Default for Options {
             replace: false,
             force: false,
             no_services: false,
+            standalone: false,
             no_skills: false,
             rollback: false,
             uninstall: false,
@@ -701,6 +703,40 @@ fn launch_agent(label: &str, executable: &Path, home: &Path, resource_cop: bool)
     )
 }
 
+fn read_services(registry: &Path) -> Result<BTreeMap<String, OwnedService>, String> {
+    let owned = if registry.exists() {
+        let txt =
+            fs::read_to_string(registry).map_err(|e| format!("Cannot read services.json: {e}"))?;
+        serde_json::from_str(&txt).map_err(|e| format!("Invalid services.json: {e}"))?
+    } else {
+        BTreeMap::new()
+    };
+    Ok(owned)
+}
+
+fn check_owned_services(home: &Path, owned: &BTreeMap<String, OwnedService>) -> Result<(), String> {
+    let mac = env::consts::OS == "macos";
+    for name in ["resource-copd", "sleepi"] {
+        if let Some(entry) = owned.get(name) {
+            let (_, path) = unit_info(home, mac, name);
+            let is_sym = fs::symlink_metadata(&path)
+                .map(|m| m.file_type().is_symlink())
+                .unwrap_or(false);
+            let changed = path.to_string_lossy() != entry.path
+                || is_sym
+                || (path.exists() && fs::read_to_string(&path).unwrap_or_default() != entry.text);
+            if changed {
+                return Err(format!(
+                    "Service definition changed. Review and restore {} before retrying.",
+                    path.display()
+                ));
+            }
+        }
+    }
+
+    Ok(())
+}
+
 fn services(
     opts: &Options,
     progress: &Progress,
@@ -722,13 +758,7 @@ fn services(
         "Checking managed service definitions in {}",
         registry.display()
     ));
-    let mut owned: BTreeMap<String, OwnedService> = if registry.exists() {
-        let txt =
-            fs::read_to_string(&registry).map_err(|e| format!("Cannot read services.json: {e}"))?;
-        serde_json::from_str(&txt).map_err(|e| format!("Invalid services.json: {e}"))?
-    } else {
-        BTreeMap::new()
-    };
+    let mut owned = read_services(&registry)?;
     if remove && owned.is_empty() {
         progress.step("No managed user services to remove");
         return Ok(());
@@ -751,9 +781,7 @@ fn services(
                 "No user service manager available. Run resource-copd --disable-governor and configured sleepi manually, or retry service setup in a logged-in user session."
             );
             if !home.join(".sleepi/config.json").is_file() {
-                println!(
-                    "Sleepi creates ~/.sleepi/config.json automatically on first run."
-                );
+                println!("Sleepi creates ~/.sleepi/config.json automatically on first run.");
             }
         }
         return Ok(());
@@ -765,23 +793,7 @@ fn services(
         ["resource-copd", "sleepi"]
     };
 
-    for name in order {
-        if let Some(entry) = owned.get(name) {
-            let (_, path) = unit_info(&home, mac, name);
-            let is_sym = fs::symlink_metadata(&path)
-                .map(|m| m.file_type().is_symlink())
-                .unwrap_or(false);
-            let changed = path.to_string_lossy() != entry.path
-                || is_sym
-                || (path.exists() && fs::read_to_string(&path).unwrap_or_default() != entry.text);
-            if changed {
-                return Err(format!(
-                    "Service definition changed. Review and restore {} before retrying.",
-                    path.display()
-                ));
-            }
-        }
-    }
+    check_owned_services(&home, &owned)?;
 
     for name in order {
         let (label, path) = unit_info(&home, mac, name);
@@ -1155,6 +1167,10 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
         .is_ok_and(|release| release.meshd.is_some());
     let managed_mesh_link = is_managed_mesh_link(&mesh_link, &current);
     let mut linked_mesh = false;
+    let owns_automatic_mesh = mesh_unit::automatic_state(&mesh_link)
+        .map_err(|error| format!("Cannot inspect managed mesh service. {error}"))?
+        == "managed";
+    let mut previous_automatic_mesh = false;
     if let Some(meshd) = &manifest.meshd {
         validate_digest(&meshd.digest, "meshd")?;
         if progress.activity("Verifying previous meshd SHA-256", || {
@@ -1163,12 +1179,13 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
         {
             return Err("Previous manifest verification failed for meshd.".into());
         }
+        previous_automatic_mesh = mesh_unit::supports_automatic(&prev_target.join("meshd"));
         if !managed_mesh_link {
             symlink(current.join("meshd"), &mesh_link)
                 .map_err(|error| format!("Cannot restore managed meshd link: {error}"))?;
             linked_mesh = true;
         }
-    } else if current_has_mesh {
+    } else if current_has_mesh && !owns_automatic_mesh {
         check_mesh_can_be_removed(&mesh_link)?;
     }
     let linked_ndu = manifest.installer.ndu_command && !managed_ndu;
@@ -1182,7 +1199,18 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
         "Activating previous release at {}",
         prev_target.display()
     ));
-    if let Err(error) = swap_release(&root, &prev_target, Some(&curr_target)) {
+    let suspend_mesh = owns_automatic_mesh && !previous_automatic_mesh;
+    let activated = (|| {
+        if suspend_mesh {
+            mesh_unit::suspend_automatic(&mesh_link)
+                .map_err(|error| format!("Cannot suspend the managed mesh service. {error}"))?;
+        }
+        swap_release(&root, &prev_target, Some(&curr_target))
+    })();
+    if let Err(error) = activated {
+        if suspend_mesh && mesh_unit::disabled_reason().is_none() {
+            let _ = mesh_unit::enable_automatic(&mesh_link, false);
+        }
         if linked_ndu {
             let _ = fs::remove_file(&ndu_link);
         }
@@ -1199,7 +1227,15 @@ pub fn rollback(opts: &Options) -> Result<(), String> {
         fs::remove_file(&ndu_link)
             .map_err(|error| format!("Cannot remove old ndu link: {error}"))?;
     }
+    if owns_automatic_mesh && previous_automatic_mesh && mesh_unit::disabled_reason().is_none() {
+        configure_mesh(&mesh_link, true, opts.quiet);
+    }
     if !opts.quiet {
+        if !previous_automatic_mesh && (current_has_mesh || manifest.meshd.is_some()) {
+            println!(
+                "The restored release uses legacy mesh behavior. Automatic participation is unavailable."
+            );
+        }
         println!("Rolled back to {}", prev_target.display());
     }
     Ok(())
@@ -1250,7 +1286,7 @@ pub fn uninstall(opts: &Options) -> Result<(), String> {
     let owns_mesh = active
         .as_ref()
         .is_some_and(|manifest| manifest.meshd.is_some());
-    if owns_mesh {
+    if owns_mesh || mesh_unit::automatic_state(&mesh_link).is_ok_and(|state| state == "managed") {
         progress
             .activity("Checking for an installed meshd service to remove", || {
                 mesh_unit::disable_installed_unit(&mesh_link)
@@ -1363,6 +1399,27 @@ pub fn check(opts: &Options) -> Result<(String, Option<String>), String> {
         None
     };
     Ok((release.tag, installed))
+}
+
+fn configure_mesh(executable: &Path, changed: bool, quiet: bool) {
+    if !mesh_unit::supports_automatic(executable) {
+        if let Err(error) = mesh_unit::suspend_automatic(executable) {
+            eprintln!("ndu: Could not suspend the managed mesh service. {error}");
+        }
+        if !quiet {
+            println!("This release uses legacy mesh behavior. Run ndu mesh status for details.");
+        }
+        return;
+    }
+    match mesh_unit::enable_automatic(executable, changed) {
+        Ok(()) if !quiet => {
+            println!("Mesh user service is active. Run ndu mesh status for readiness.")
+        }
+        Ok(()) => {}
+        Err(error) => eprintln!(
+            "ndu: Mesh service unavailable. {error}. Ops Mon can start an ephemeral broker when no compatible service is running."
+        ),
+    }
 }
 
 pub fn install(opts: &Options) -> Result<(), String> {
@@ -1675,6 +1732,12 @@ pub fn install(opts: &Options) -> Result<(), String> {
             .map_err(|e| format!("Failed to write release.json: {e}"))?;
         }
 
+        // Reject edited managed units before moving commands or switching current.
+        // Check again during service setup in case an edit races activation.
+        if !opts.no_services {
+            check_owned_services(&home, &read_services(&root.join("services.json"))?)?;
+        }
+
         if !conflicts.is_empty() {
             progress.step(format_args!(
                 "Backing up {} conflicting commands",
@@ -1810,7 +1873,26 @@ pub fn install(opts: &Options) -> Result<(), String> {
         println!("Uninstall with ~/.local/bin/ndx-dev-utils -rm");
     }
 
+    if opts.standalone {
+        mesh_unit::set_user_disabled(true)
+            .map_err(|error| format!("Cannot save standalone mesh preference. {error}"))?;
+        if !opts.no_services {
+            mesh_unit::disable_automatic(&mesh_link)
+                .map_err(|error| format!("Cannot disable the managed mesh broker. {error}"))?;
+        }
+    }
     if !opts.no_services {
+        if files.contains_key("meshd") && mesh_unit::disabled_reason().is_none() {
+            if !opts.quiet {
+                println!(
+                    "Mesh shares aggregate readings with eligible tailnet peers automatically. LAN sharing requires separate approval."
+                );
+                println!(
+                    "A managed user service stays available after viewers exit. Disable automatic participation with ~/.local/bin/ndu mesh disable."
+                );
+            }
+            configure_mesh(&mesh_link, refresh, opts.quiet);
+        }
         let changed_services = ["resource-copd", "sleepi"]
             .into_iter()
             .filter(|name| files.contains_key(*name) && (opts.force || !reusable.contains(name)))
@@ -1832,6 +1914,21 @@ pub fn install(opts: &Options) -> Result<(), String> {
         progress.step(format_args!(
             "Finished {tag} on {host}. Fetched {fetched} and reused {reused} release files"
         ));
+    }
+    if !opts.quiet {
+        println!("Inspect installation   ~/.local/bin/ndu doctor");
+        println!("Explore read-only demo ~/.local/bin/ops-man tui --fixture demo");
+        println!("Set up or retry user services   ~/.local/bin/ndu update");
+        println!();
+        println!("Mesh networking");
+        println!("  TCP 43111    Telemetry");
+        println!("  UDP 5353     LAN discovery (mDNS)");
+        println!();
+        println!("  Your firewall may require permission for meshd.");
+        println!("  Only enable sharing on trusted networks.");
+        println!();
+        println!("  Check connectivity: ~/.local/bin/ndu mesh status");
+        println!("  Run diagnostics:    ~/.local/bin/ndu doctor");
     }
     Ok(())
 }

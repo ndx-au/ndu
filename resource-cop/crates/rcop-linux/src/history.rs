@@ -52,6 +52,10 @@ fn checksum(bytes: &[u8]) -> u64 {
     })
 }
 
+pub fn history_path(dir: &Path) -> PathBuf {
+    dir.join(NAME)
+}
+
 fn open(dir: &Path, writer: bool) -> io::Result<File> {
     if writer {
         fs::DirBuilder::new()
@@ -65,14 +69,17 @@ fn open(dir: &Path, writer: bool) -> io::Result<File> {
         .write(writer)
         .mode(0o600)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(dir.join(NAME))?;
+        .open(history_path(dir))?;
     let meta = file.metadata()?;
     if !meta.is_file()
         || meta.nlink() != 1
         || meta.mode() & 0o077 != 0
         || meta.len() > (SLOTS * SLOT) as u64
     {
-        return Err(io::Error::other("unsafe or oversized history file"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "unsafe or oversized history file",
+        ));
     }
     if writer {
         // SAFETY: file has a live descriptor throughout the syscall.
@@ -104,7 +111,20 @@ fn scan(file: &File, mut accept: impl FnMut(Record)) -> io::Result<()> {
 
 pub fn history(dir: &Path) -> io::Result<Vec<Record>> {
     let mut records = Vec::new();
-    scan(&open(dir, false)?, |r| records.push(r))?;
+    let file = open(dir, false)?;
+    scan(&file, |r| records.push(r))?;
+    if records.is_empty() {
+        let len = file.metadata()?.len() as usize;
+        let mut header = [0; MAGIC.len()];
+        let prefix_len = len.min(header.len());
+        file.read_exact_at(&mut header[..prefix_len], 0)?;
+        if len > MAGIC.len() || header[..prefix_len] != MAGIC[..prefix_len] {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "history contains no valid records",
+            ));
+        }
+    }
     records.sort_by_key(|r| std::cmp::Reverse(r.sequence));
     Ok(records)
 }

@@ -15,6 +15,7 @@ name = "mesh-decode"
 path = "src/bin/mesh_decode.rs"
 
 [dependencies]
+ndu-observation = { path = "observation" }
 ed25519-dalek = "2"
 hex = "0.4"
 libc = "0.2"
@@ -27,6 +28,7 @@ resolver = "3"
 exclude = ["vendor/crossterm"]
 default-members = ["."]
 members = [
+    "observation",
     ".",
     "sleepi",
     "ops-man",
@@ -65,3 +67,11 @@ strip = true
 
 [patch.crates-io]
 crossterm = { path = "vendor/crossterm" }
+
+# Keep the sampler and its IPC code compact under the same 8 MiB
+# resident-memory ceiling exercised by the debug integration suite.
+[profile.dev.package.resource-copd]
+opt-level = "s"
+
+[profile.dev.package.rcop-ipc]
+opt-level = "s"

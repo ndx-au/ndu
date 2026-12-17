@@ -1,5 +1,9 @@
 # 0014 · Opt-in mesh aggregate summary
 
+The native P25/P26 behavior updates the defaults and CLI described below. See
+[Passive fleet observations](../../README.md#passive-fleet-observations). The
+frozen Python behavior remains documented here.
+
 ## Context
 
 M7 P14 requires Sleepi to expose awake and asleep service counts for NDU mesh

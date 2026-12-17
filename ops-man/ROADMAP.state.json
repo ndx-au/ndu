@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndu",
-  "reconciled_at": "2026-12-16T04:59:12Z",
-  "roadmap_sha256": "8054853b5f9a659b3eb8c294cf907b47dd04745ede45dd0d19b3971e898dbdc8",
+  "reconciled_at": "2026-12-16T17:17:08Z",
+  "roadmap_sha256": "4be0aff1d3791f6caff16587f049bb2f8eddb8d109e2eb9ca97070c7d725b2e8",
   "phases": {
     "P00": {
       "planned": true,
@@ -1615,6 +1615,112 @@
             "https://github.com/ndx-au/ndu/issues/99#issuecomment-7759767627",
             "https://github.com/ndx-au/ndu/issues/99#issuecomment-7759767694"
           ]
+        }
+      ],
+      "integrated_review": false,
+      "alerts": []
+    },
+    "P16": {
+      "planned": true,
+      "complete": false,
+      "slices": [
+        {
+          "id": "P16-S01",
+          "required": true,
+          "issue": 161,
+          "url": "https://github.com/ndx-au/ndu/issues/161",
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/161#issuecomment-7773625963"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/161#issuecomment-7773625963"
+          ],
+          "state": "closed",
+          "state_reason": "completed",
+          "updated_at": "2026-12-16T14:13:15Z"
+        },
+        {
+          "id": "P16-S02",
+          "required": true,
+          "issue": 162,
+          "url": "https://github.com/ndx-au/ndu/issues/162",
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/162#issuecomment-7773628068"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/162#issuecomment-7773628068"
+          ],
+          "state": "closed",
+          "state_reason": "completed",
+          "updated_at": "2026-12-16T14:13:19Z"
+        },
+        {
+          "id": "P16-S03",
+          "required": true,
+          "issue": 163,
+          "url": "https://github.com/ndx-au/ndu/issues/163",
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/163#issuecomment-7773640676"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/163#issuecomment-7773640676"
+          ],
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T14:13:39Z"
+        }
+      ],
+      "integrated_review": false,
+      "alerts": []
+    },
+    "P17": {
+      "planned": true,
+      "complete": false,
+      "slices": [
+        {
+          "id": "P17-S01",
+          "required": true,
+          "issue": 164,
+          "url": "https://github.com/ndx-au/ndu/issues/164",
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/164#issuecomment-7773630277"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/164#issuecomment-7773630277"
+          ],
+          "state": "closed",
+          "state_reason": "completed",
+          "updated_at": "2026-12-16T14:13:22Z"
+        },
+        {
+          "id": "P17-S02",
+          "required": true,
+          "issue": 165,
+          "url": "https://github.com/ndx-au/ndu/issues/165",
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/165#issuecomment-7773641708"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/165#issuecomment-7773641708"
+          ],
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T14:13:41Z"
+        },
+        {
+          "id": "P17-S03",
+          "required": true,
+          "issue": 166,
+          "url": "https://github.com/ndx-au/ndu/issues/166",
+          "evidence": [
+            "https://github.com/ndx-au/ndu/issues/166#issuecomment-7773642792"
+          ],
+          "comments": [
+            "https://github.com/ndx-au/ndu/issues/166#issuecomment-7773642792"
+          ],
+          "state": "open",
+          "state_reason": null,
+          "updated_at": "2026-12-16T14:13:43Z"
         }
       ],
       "integrated_review": false,

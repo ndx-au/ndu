@@ -88,6 +88,7 @@ pub struct RunReport {
     pub scope_name: String,
     pub cgroup_path: Option<String>,
     pub isolation_mode: String,
+    pub memory_guard: &'static str,
     pub memory_high_bytes: u64,
     pub memory_max_bytes: u64,
     pub cpu_quota_percent: u32,
@@ -383,6 +384,14 @@ pub fn execute_run(args: RunArgs) -> ExitCode {
         profile: args.profile.as_str().to_string(),
         scope_name,
         cgroup_path: outcome.cgroup_path,
+        memory_guard: match outcome.isolation_mode.as_str() {
+            "systemd-user-scope" => "cgroup",
+            "windows-job-object" => "job_object",
+            "direct-fallback" if cfg!(target_os = "linux") && outcome.peak_bytes > 0 => {
+                "sampled_group_rss"
+            }
+            _ => "unobserved",
+        },
         isolation_mode: outcome.isolation_mode,
         memory_high_bytes,
         memory_max_bytes,
@@ -399,9 +408,10 @@ pub fn execute_run(args: RunArgs) -> ExitCode {
         eprintln!("{}", serde_json::to_string(&report).unwrap());
     } else {
         eprintln!(
-            "[rcop run] profile={} mode={} exit={} duration={}ms peak_rss={}MiB high_events={} oom_killed={}",
+            "[rcop run] profile={} mode={} guard={} exit={} duration={}ms peak_rss={}MiB high_events={} oom_killed={}",
             report.profile,
             report.isolation_mode,
+            report.memory_guard,
             report.exit_code,
             report.duration_ms,
             report.peak_rss_mib,
@@ -540,6 +550,11 @@ fn run_in_transient_scope(
         for (k, v) in injected_env {
             command.env(k, v);
         }
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
         command.stdin(Stdio::inherit());
         command.stdout(Stdio::inherit());
         command.stderr(Stdio::inherit());
@@ -559,10 +574,63 @@ fn run_in_transient_scope(
             }
         };
 
+        let child_pid = child.id();
         let mut peak_bytes: u64 = 0;
+        let mut high_events: u64 = 0;
+        let mut above_high = false;
+        let mut tick: u32 = 0;
         loop {
-            if let Some(rss) = read_proc_rss_bytes(child.id()) {
+            #[cfg(target_os = "linux")]
+            let exited = leader_exited(child_pid);
+            #[cfg(not(target_os = "linux"))]
+            let exited = None;
+            let group = exited == Some(true) || tick.is_multiple_of(5);
+            let rss = if !cfg!(target_os = "linux") {
+                None
+            } else if group {
+                read_pgid_rss_bytes(child_pid).or_else(|| read_proc_rss_bytes(child_pid))
+            } else {
+                read_proc_rss_bytes(child_pid)
+            };
+            tick = tick.wrapping_add(1);
+
+            if let Some(rss) = rss {
                 peak_bytes = peak_bytes.max(rss);
+                let high = memory_high_bytes > 0 && rss > memory_high_bytes;
+                if high && !above_high {
+                    high_events = high_events.saturating_add(1);
+                }
+                // The leader alone cannot establish recovery of the group.
+                if high || group {
+                    above_high = high;
+                }
+                if memory_max_bytes > 0 && rss > memory_max_bytes {
+                    let killed = kill_process_group(child_pid) || child.kill().is_ok();
+                    let status = child.wait();
+                    let exit_code = if killed {
+                        137
+                    } else {
+                        status.map(status_to_exit_code).unwrap_or(1)
+                    };
+                    return ScopeOutcome {
+                        cgroup_path: None,
+                        isolation_mode: "direct-fallback".to_string(),
+                        peak_bytes,
+                        memory_events_high: high_events,
+                        oom_killed: killed,
+                        exit_code,
+                    };
+                }
+            }
+            // Keep the leader unreaped until its group drains. This also pins the
+            // numeric PGID while we can still send a group signal.
+            if exited == Some(false) || (exited == Some(true) && rss.is_some()) {
+                thread::sleep(Duration::from_millis(if exited == Some(true) {
+                    25
+                } else {
+                    5
+                }));
+                continue;
             }
             match child.try_wait() {
                 Ok(Some(status)) => {
@@ -571,18 +639,18 @@ fn run_in_transient_scope(
                         cgroup_path: None,
                         isolation_mode: "direct-fallback".to_string(),
                         peak_bytes,
-                        memory_events_high: 0,
+                        memory_events_high: high_events,
                         oom_killed: false,
                         exit_code,
                     };
                 }
-                Ok(None) => thread::sleep(Duration::from_millis(15)),
+                Ok(None) => thread::sleep(Duration::from_millis(5)),
                 Err(_) => {
                     return ScopeOutcome {
                         cgroup_path: None,
                         isolation_mode: "direct-fallback".to_string(),
                         peak_bytes,
-                        memory_events_high: 0,
+                        memory_events_high: high_events,
                         oom_killed: false,
                         exit_code: 1,
                     };
@@ -681,6 +749,73 @@ fn read_proc_rss_bytes(pid: u32) -> Option<u64> {
         }
     }
     None
+}
+
+#[cfg(not(target_os = "windows"))]
+fn read_pgid_rss_bytes(pgid: u32) -> Option<u64> {
+    let entries = fs::read_dir("/proc").ok()?;
+    let mut total: u64 = 0;
+    let mut found_any = false;
+    for entry in entries.flatten() {
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
+            continue;
+        };
+        // Fields after the closing ')' of comm: state(0), ppid(1), pgrp(2)
+        let Some((_, rest)) = stat.rsplit_once(')') else {
+            continue;
+        };
+        let pgrp = rest
+            .split_whitespace()
+            .nth(2)
+            .and_then(|s| s.parse::<u32>().ok());
+        if pgrp == Some(pgid)
+            && let Some(rss) = read_proc_rss_bytes(pid)
+        {
+            total = total.saturating_add(rss);
+            found_any = true;
+        }
+    }
+    if found_any { Some(total) } else { None }
+}
+
+#[cfg(target_os = "linux")]
+fn leader_exited(pid: u32) -> Option<bool> {
+    // SAFETY: waitid writes siginfo_t on success. Linux clears si_pid
+    // when WNOHANG finds no exit. WNOWAIT leaves the child waitable.
+    unsafe {
+        let mut info: libc::siginfo_t = std::mem::zeroed();
+        let rc = libc::waitid(
+            libc::P_PID,
+            pid,
+            &mut info,
+            libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+        );
+        if rc != 0 {
+            return None;
+        }
+        Some(info.si_pid() == pid as i32)
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn kill_process_group(pgid: u32) -> bool {
+    let Ok(id) = i32::try_from(pgid) else {
+        return false;
+    };
+    // SAFETY: only target our unreaped child's dedicated process group.
+    id > 1 && unsafe { libc::kill(-id, libc::SIGKILL) == 0 }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+fn kill_process_group(_: u32) -> bool {
+    false
 }
 
 #[cfg(not(target_os = "windows"))]

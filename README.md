@@ -1,11 +1,22 @@
 # NDU · NDX Developer Utilities
 
+**Workspace candidate** · [Diagnose compilation pressure](docs/pressure-console.md) with `ndu --agent`. In either viewer press **h** to toggle guidance and **p** to toggle anomaly pinning. Check installed help before using these options on older releases.
+
+
 Find out why a workstation is slowing down, decide where to run a build and monitor a fleet from a terminal or coding agent.
 
 - [Resource Cop](resource-cop/) records pressure incidents and helps pace workloads.
 - [Sleepi](sleepi/) lets idle HTTP services sleep and wake on demand.
 - [Ops Man](ops-man/) brings service status and incident investigation into one console.
 - [Ops Mon](ops-mon/) displays local and remote telemetry in a grid or slideshow.
+
+## Preview the next release
+
+The M7 candidate opens local diagnostics in `ops-mon` and switches to a grid when another machine reports live telemetry. Press **Enter** to inspect a host, **d** for local diagnostics or **a** to resume automatic layout. In Ops Man, press **f** for the fleet.
+
+**Network default in the candidate.** The broker shares aggregate metrics with eligible tailnet peers automatically. LAN sharing requires a separate decision for each identifiable network. Use `ops-mon --standalone` for one local session or `ndu mesh disable` to opt out persistently. Review [what gets shared](docs/meshd.md) before using the candidate.
+
+**Mesh connectivity.** Telemetry uses TCP 43111. LAN discovery uses multicast DNS on UDP 5353. The installer leaves firewall rules unchanged. If a peer is missing or has no readings, run `ndu mesh status` on both hosts and see [firewall and WSL 2 checks](docs/ndx-dev-utils.md#mesh-connectivity).
 
 ## Install the public alpha
 
@@ -17,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh
 
 The bootstrap verifies the native installer. The installer checks the signed release manifest and executable hashes before activation. To inspect the script first, read [install.sh](https://github.com/ndx-au/ndu/blob/main/install.sh). For binaries only, replace `| sh` with `| sh -s -- --binaries-only`. Add `$HOME/.local/bin` to PATH if necessary.
 
-Watch the terminal for the selected version, transfer progress, verification results and service paths. After installation, choose whether to install agent skills and, on Linux with a user service manager, whether to start the persistent local mesh daemon. You can decline either and enable it later.
+Watch the terminal for the selected version, transfer progress, verification results and service paths. In alpha.6, choose whether to install agent skills and, on Linux with a user service manager, whether to start the persistent local mesh daemon. You can decline either and enable it later.
 
 ## First run and maintenance
 
@@ -41,7 +52,7 @@ Save a profile as `~/.config/ndu/hosts.json` (or under `$XDG_CONFIG_HOME/ndu`). 
 {"version":1,"hosts":[{"id":"local","local":true},{"id":"worker","ssh":"worker"}]}
 ```
 
-Run `ops-mon --sample-all` to collect one report. Local collection works without a profile. SSH targets need noninteractive authentication. Mesh stays off unless explicitly enabled.
+Run `ops-mon --sample-all` to collect one report. Local collection works without a profile. SSH targets need noninteractive authentication. This one-shot command does not participate in Mesh.
 
 ## Ask your agent
 

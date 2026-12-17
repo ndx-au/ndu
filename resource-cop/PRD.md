@@ -401,3 +401,11 @@ This extension applies to P13 onward. Preserve the original standalone behavior 
 Support agent-first CLI operation and stable JSON. Give concise usage, one valid example and https://github.com/ndx-au/resource-cop/wiki on unusable human invocations. Preserve meaningful bare defaults and keep diagnostics out of machine output. Use NDU visual assets with ASCII and narrow-terminal fallbacks. Neon owns the wiki. Verify released documentation against the actual binary.
 
 Target a public beta after independent qualification. Review licensing, history, private data, security, anonymous standalone installation, platform coverage, update and rollback before promotion. Preserve existing access settings until an explicit publication decision.
+
+## NDU suite M7 · First-use diagnostics and live observations
+
+One daemon-free process command ranks present CPU and memory contributors. Preserve existing default memory grouping and JSON compatibility. On a binaries-only Linux install, a controlled CPU worker and resident allocation rank under their own metric. At 80 columns multiline commands fit one row and top-N is applied after ranking. Unknown CPU remains unknown where the platform or sample cannot provide it.
+
+An operator can diagnose absent local incident history and NDU viewers receive fresh read-only Resource Cop observations when the provider is running. Installed offline history distinguishes absent, empty, inaccessible and corrupt history, includes the effective path and preserves previous-boot selection. Normal provider startup supplies bounded live telemetry to a broker session with no fixture setup. Standalone reads remain offline and passive.
+
+Automatic local broker integration applies to normal suite operation. Remain passive when reading local or offline observations, honor explicit standalone mode, and require consent before sharing read-only telemetry beyond the device.

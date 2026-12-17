@@ -44,7 +44,7 @@ Only `version` and `hosts` are required. All time settings use whole seconds. Ra
 | `bars` | `true` | Boolean. Show bars for percentages where space permits |
 | `borders` | `true` | Boolean. Draw pane borders when readings fit |
 | `footer` | `true` | Boolean. Show key hints. Host status remains visible when hidden |
-| `mesh` | `false` | Boolean. Explicit opt-in to acquire a user-scoped `meshd` listener lease on approved LAN/tailnet interfaces (`--mesh` also enables it) |
+| `mesh` | Automatic for interactive monitoring | Boolean. Use `false` to suppress mesh observation for this profile. Use `true` to request it explicitly. |
 
 All hosts refresh even when hidden or paused. Workers visit due hosts in turn, allow one active poll per entry and skip missed polls. A poll that runs past its interval gets another interval after completion. If several slow hosts share few workers, allow for queue time when choosing the stale limit.
 
@@ -115,3 +115,5 @@ The age in seconds measures time since the last good sample. `OK` indicates fres
 - **SSH host stays offline.** Check the alias, existing host trust and noninteractive authentication for the user running Ops Mon. Keep credentials and commands out of JSON. Ops Mon invokes OpenSSH once per remote poll with strict host verification, no prompts, forwarding or host-key updates. It runs a [fixed read-only query](decisions/0001-ssh.md) requiring Linux procfs, a POSIX shell, `head`, `cat` and `df -aPk`. Slow filesystems can cause a timeout. Malformed replies and replies over 256 KiB fail the poll.
 - **A single metric shows `--`.** Check the exact mount point and interface name. A subdirectory does not select its parent volume. Missing PSI support leaves stall readings unavailable. Local disk checks run a short-lived copy of the same executable through `/proc/self/exe`. A timed-out local probe leaves other local readings available.
 - **The screen is crowded.** Put important metrics first, hide the footer with `f`, or press Enter to inspect the selected host. Use the [keyboard reference](../README.md#keyboard) to navigate.
+
+`--standalone` accepts a local-only profile. An explicit `"mesh": true` conflicts with `--standalone`, and `"mesh": false` conflicts with `--mesh`. The environment and user marker opt-outs also apply to `--mesh`. A profile keeps its configured mode and host order by default. Live mesh cards follow the configured hosts.

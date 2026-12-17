@@ -1,6 +1,7 @@
 //! A fixed number of workers share a round-robin cursor. A host with no
 //! deadline is in flight. No queue of missed refreshes can accumulate.
 use crate::{
+    diagnostics::{self, Diagnostic},
     profile::{CollectionConfig, Profile},
     sample::{self, Observation, Status},
     ssh,
@@ -9,7 +10,7 @@ use std::{
     io,
     sync::{
         Arc, Condvar, Mutex, MutexGuard,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -79,6 +80,7 @@ impl Schedule {
 pub struct State {
     schedule: Schedule,
     pub observations: Vec<Observation>,
+    pub diagnostics: Vec<Diagnostic>,
     status: Vec<(Status, Option<u64>)>,
     changed: bool,
 }
@@ -100,6 +102,7 @@ struct Shared {
     wake: Condvar,
     stop: Arc<AtomicBool>,
     ssh_control: Option<ssh::SshControl>,
+    diagnostic_target: AtomicUsize,
 }
 
 impl Shared {
@@ -118,6 +121,17 @@ impl Shared {
             };
             drop(state);
             let host = &profile.hosts[index];
+            let collect_details = index == self.diagnostic_target.load(Ordering::Relaxed)
+                && host.ssh.is_none()
+                && !host.mesh;
+            let mut diagnostic_host;
+            let host = if collect_details && !host.metrics.contains(&crate::profile::Metric::Disk) {
+                diagnostic_host = host.clone();
+                diagnostic_host.metrics.push(crate::profile::Metric::Disk);
+                &diagnostic_host
+            } else {
+                host
+            };
             // Mesh peers are never scheduled for SSH or local collection.
             let result = if host.mesh {
                 Err(io::Error::other("mesh peers are not collection targets"))
@@ -134,6 +148,8 @@ impl Shared {
                     None => sample::local(host, timeout, &self.stop).map(|s| (s, 0)),
                 }
             };
+            let raw = (collect_details && result.is_ok() && !self.stop.load(Ordering::Relaxed))
+                .then(|| diagnostics::read(&self.stop));
             let finished = start.elapsed();
             let ok = result.is_ok();
             let attempted_bytes = match &result {
@@ -141,7 +157,19 @@ impl Shared {
                 Err(_) => 0,
             };
             state = self.state.lock().unwrap();
-            state.observations[index].record_with_bytes(result, attempted_bytes, finished);
+            let State {
+                observations,
+                diagnostics,
+                ..
+            } = &mut *state;
+            let obs = &mut observations[index];
+            let continuous = result.as_ref().is_ok_and(|(next, _)| obs.continues(next));
+            obs.record_with_bytes(result, attempted_bytes, finished);
+            if collect_details {
+                diagnostics[index].record(raw, obs, finished, period, continuous);
+            } else {
+                diagnostics[index].interrupt(finished);
+            }
             state.changed = true;
             state
                 .schedule
@@ -161,6 +189,7 @@ impl Pool {
         profile: &Arc<Profile>,
         start: Instant,
         stop: Arc<AtomicBool>,
+        diagnostic_target: Option<usize>,
     ) -> io::Result<Self> {
         let count = profile.hosts.len();
         let has_ssh = profile.hosts.iter().any(|h| !h.mesh && h.ssh.is_some());
@@ -175,12 +204,14 @@ impl Pool {
                 state: Mutex::new(State {
                     schedule: Schedule::new(count),
                     observations: (0..count).map(|_| Observation::default()).collect(),
+                    diagnostics: (0..count).map(|_| Diagnostic::default()).collect(),
                     status: vec![(Status::Waiting, None); count],
                     changed: true,
                 }),
                 wake: Condvar::new(),
                 stop,
                 ssh_control,
+                diagnostic_target: AtomicUsize::new(diagnostic_target.unwrap_or(usize::MAX)),
             }),
             workers: Vec::new(),
         };
@@ -191,6 +222,12 @@ impl Pool {
                 .push(thread::Builder::new().spawn(move || shared.work(&profile, start))?);
         }
         Ok(pool)
+    }
+
+    pub fn set_diagnostic_target(&self, target: Option<usize>) {
+        self.shared
+            .diagnostic_target
+            .store(target.unwrap_or(usize::MAX), Ordering::Relaxed);
     }
 
     pub fn state(&self) -> MutexGuard<'_, State> {

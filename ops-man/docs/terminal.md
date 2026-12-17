@@ -1,6 +1,6 @@
 # Using the console
 
-Run `ops-man tui --fixture demo` in an interactive terminal (or `ops-man tui --mesh --fixture demo` for the offline mesh floor demo). Confirm the header says REPLAY and READ-ONLY. Press Enter on Overview to inspect the waiting service. Its reason comes from Sleepi. The admission pane shows Resource Cop's report separately. See the [Ops Man wiki](https://github.com/ndx-au/ops-man/wiki) for operator guides.
+Run `ops-man tui --fixture demo` in an interactive terminal (or `ops-man tui --mesh --fixture demo` for the offline mesh floor demo). The demo header shows DEMO and READ-ONLY. Press Enter on Overview to inspect the waiting service. Its reason comes from Sleepi. The admission pane shows Resource Cop's report separately. See the [Ops Man wiki](https://github.com/ndx-au/ops-man/wiki) for operator guides.
 
 - Use **1–6** to open Overview, Resources, Services, Workloads, Events and Diagnostics. Tab switches focus between navigation and content. Left and right move between views.
 - In Services, Workloads or Events use up and down to select, **s** to switch sort order and Enter to inspect. Selection follows the ID. If it disappears the inspector closes and the console explains why.
@@ -10,7 +10,7 @@ Run `ops-man tui --fixture demo` in an interactive terminal (or `ops-man tui --m
 
 Try `--fixture partial`, `--fixture sleepi-stale` and `--fixture none` to compare a missing provider, old evidence and no evidence. N/A is unknown. A successful read of a provider does not establish machine health.
 
-Use `--ascii` for plain characters and `--no-color` or `NO_COLOR=1` for monochrome displays. The minimum is 80×24; below that, the console falls back to `q quit | Resize to 80x24`. [NDU branding](branding/README.md) adapts cleanly between `NDX // OPS MAN`, `[NDX] OPS MAN` under `--ascii`, and full `ndx-ascii-78.txt` / `ndx-ascii-80.txt` marks on tall Unicode terminals (`>= 80×42`). At 110 columns and above, inspection keeps the list visible. The [design notes](decisions/0002-terminal.md) explain the terminal adaptations.
+Use `--ascii` for plain characters and `--no-color` or `NO_COLOR=1` for monochrome displays. The full layout starts at 80×24. The compact layout starts at 32×12 and retains view shortcuts, host identity and help. Resize to 80×24 to review and confirm a local action. [NDU branding](branding/README.md) adapts cleanly between `NDX // OPS MAN`, `[NDX] OPS MAN` under `--ascii`, and full `ndx-ascii-78.txt` / `ndx-ascii-80.txt` marks on tall Unicode terminals (`>= 80×42`). At 110 columns and above, inspection keeps the list visible. The [design notes](decisions/0002-terminal.md) explain the terminal adaptations.
 
 See [local controls](actions.md) for opt-in service previews and confirmation.
 
@@ -39,10 +39,21 @@ For [remote inspection](remote.md) use **[** and **]** to switch between explici
 
 ## Live NDU mesh viewer
 
-Start the NDU mesh daemon separately. For a read-only summary, run
-`ops-man --mesh --json`. For the floor view, run `ops-man tui --mesh`.
-Both use the owner-scoped observer socket at `$XDG_RUNTIME_DIR/ndu/meshd.sock`,
-or the absolute socket path in `NDU_MESHD_SOCKET`. Connect to the observer
+For a read-only summary from a running NDU mesh daemon, run
+`ops-man --mesh --json`. This command collects available peer summaries for up
+to 500 milliseconds. For the floor view, press **f** in the normal TUI or run
+`ops-man tui --mesh`.
+The TUI can start a `meshd` executable installed alongside `ops-man`.
+The local dashboard stays available while the broker starts or reconnects. The
+Fleet view shows how many peer identities the console has seen, which peers have
+fresh measured fields, and which peers are stale. It accepts the broker's
+read-only summary subscription. Use `--standalone` to skip broker acquisition.
+Fixture, archive replay and configured SSH sessions have their own explicit
+sources. Inspect broker policy and ownership with `ndu mesh status`.
+Both use the owner-scoped observer socket at `$XDG_RUNTIME_DIR/ndu/meshd.sock`.
+When `XDG_RUNTIME_DIR` is unset or empty, the runtime directory is
+`$HOME/.local/state/ndu/run`. Setting an absolute socket path in
+`NDU_MESHD_SOCKET` connects to that socket without starting a broker. Connect to the observer
 socket when using a daemon configured with a separate Resource Cop ingress.
 The observer subscription closes when the CLI returns or the TUI exits.
 

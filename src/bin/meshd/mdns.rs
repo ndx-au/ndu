@@ -1,5 +1,5 @@
 use super::network::Scope;
-use super::registry::{valid_id, Advertisement, Registry, Transport};
+use super::registry::{Advertisement, Registry, Transport, valid_id};
 use std::io;
 use std::mem;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
@@ -20,11 +20,17 @@ pub struct Mdns {
     instance: String,
     next: Instant,
     next_response: Instant,
+    goodbye: bool,
 }
 
 impl Mdns {
-    pub fn open(address: SocketAddrV4, peer: String, instance: String) -> io::Result<Self> {
-        let socket = scoped_multicast(*address.ip())?;
+    pub fn open(
+        address: SocketAddrV4,
+        peer: String,
+        instance: String,
+        interface: Option<&str>,
+    ) -> io::Result<Self> {
+        let socket = scoped_multicast(*address.ip(), interface)?;
         let component = Self {
             socket,
             address,
@@ -32,6 +38,7 @@ impl Mdns {
             instance,
             next: Instant::now(),
             next_response: Instant::now(),
+            goodbye: interface.is_none(),
         };
         component.socket.send_to(&query(), (GROUP, PORT))?;
         Ok(component)
@@ -86,7 +93,9 @@ impl Mdns {
 
 impl Drop for Mdns {
     fn drop(&mut self) {
-        let _ = self.announce(0);
+        if self.goodbye {
+            let _ = self.announce(0);
+        }
         let _ = self.socket.leave_multicast_v4(&GROUP, self.address.ip());
     }
 }
@@ -109,7 +118,7 @@ fn set_option<T>(fd: &OwnedFd, level: libc::c_int, name: libc::c_int, value: &T)
     }
 }
 
-fn scoped_multicast(interface: Ipv4Addr) -> io::Result<UdpSocket> {
+fn scoped_multicast(interface: Ipv4Addr, name: Option<&str>) -> io::Result<UdpSocket> {
     // SAFETY: socket has no pointer arguments. Transfer ownership of a successful descriptor immediately.
     let raw = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) };
     if raw < 0 {
@@ -119,6 +128,9 @@ fn scoped_multicast(interface: Ipv4Addr) -> io::Result<UdpSocket> {
     // SAFETY: fcntl changes only the descriptor flags on our live socket.
     if unsafe { libc::fcntl(socket.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) } < 0 {
         return Err(io::Error::last_os_error());
+    }
+    if let Some(name) = name {
+        super::dial::bind_interface(socket.as_raw_fd(), name)?;
     }
     set_option(&socket, libc::SOL_SOCKET, libc::SO_REUSEADDR, &1_i32)?;
     #[cfg(target_os = "macos")]

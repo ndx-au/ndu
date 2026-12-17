@@ -1,7 +1,13 @@
+#[path = "meshd/automatic.rs"]
+mod automatic;
 #[path = "meshd/dial.rs"]
 mod dial;
+#[path = "meshd/discovery.rs"]
+mod discovery;
 #[path = "meshd/ingress.rs"]
 mod ingress;
+#[path = "meshd/lan.rs"]
+mod lan;
 #[path = "meshd/local.rs"]
 mod local;
 #[path = "meshd/management.rs"]
@@ -23,11 +29,26 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 fn main() -> ExitCode {
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    ndu_observation::dispatch("meshd", env!("CARGO_PKG_VERSION"));
+    ndu_observation::finish("meshd", run_cli())
+}
+
+fn run_cli() -> ExitCode {
+    let args: Vec<_> = ndu_observation::args().skip(1).collect();
     let result = match args.as_slice() {
         [mode, rest @ ..] if mode == "run" => run(rest),
         [op] if op == "enable" => management::enable(),
         [op] if op == "disable" => management::disable(),
+        [op] if op == "lan-scope" => {
+            println!(
+                "{}",
+                match lan::identify() {
+                    Ok(lan) => serde_json::json!({"scope": lan.key}),
+                    Err(reason) => serde_json::json!({"scope": null, "reason": reason}),
+                }
+            );
+            Ok(())
+        }
         [op] if op == "stop" => management::stop(),
         [op] if op == "status" => management::inspect("status", false),
         [op] if op == "peers" => management::inspect("peers", false),
@@ -57,7 +78,17 @@ fn run(args: &[std::ffi::OsString]) -> io::Result<()> {
     let mut options = local::Options::default();
     let mut args = args.iter();
     while let Some(flag) = args.next() {
-        if flag == "--lan" && !options.lan {
+        if flag == "--auto" && !options.auto {
+            options.auto = true;
+            continue;
+        } else if (flag == "--lan-only" || flag == "--tailnet-only") && options.only.is_none() {
+            options.only = Some(if flag == "--lan-only" {
+                registry::Transport::Lan
+            } else {
+                registry::Transport::Tailnet
+            });
+            continue;
+        } else if flag == "--lan" && !options.lan {
             options.lan = true;
             continue;
         } else if flag == "--persistent" && !options.persistent {
@@ -130,14 +161,31 @@ fn run(args: &[std::ffi::OsString]) -> io::Result<()> {
             "mesh discovery requires --listen",
         ));
     }
+    if options.only.is_some() && !options.auto {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "transport isolation requires --auto",
+        ));
+    }
+    let explicit = options.fixtures.is_some() || !options.network.is_empty();
+    if options.auto && explicit {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "--auto cannot be combined with a fixture or explicit listener",
+        ));
+    }
+    if options.auto
+        && let Some(reason) = lan::disabled_reason()
+    {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, reason));
+    }
     local::serve(options)
 }
 
 fn usage() -> io::Result<()> {
     println!("Usage: meshd <run|enable|disable|status|peers|stop>");
     println!(
-        "       meshd run [--listen IFACE=IP:PORT] [--lan] [--tailnet-directory [IFACE=]IP:PORT] [--fixture-dir DIR] [--fixture-interval-ms N] [--resource-cop-ingress PATH]"
+        "       meshd run [--auto [--lan-only|--tailnet-only]] [--persistent] [--listen IFACE=IP:PORT] [--lan] [--tailnet-directory [IFACE=]IP:PORT] [--fixture-dir DIR] [--fixture-interval-ms N] [--resource-cop-ingress PATH]"
     );
-    println!("Local Mesh v1 participation is off until explicitly started.");
     Ok(())
 }

@@ -8,8 +8,8 @@ import json
 import os
 from pathlib import Path
 import pty
-import re
 import select
+import shutil
 import signal
 import socket
 import struct
@@ -18,6 +18,8 @@ import tempfile
 import termios
 import time
 import uuid
+
+import pyte
 
 
 def eventually(check, seconds, message):
@@ -43,7 +45,7 @@ def finish(process):
 
 
 class Viewer:
-    def __init__(self, cleanup, binary, env, profile, mesh=True):
+    def __init__(self, cleanup, binary, env, profile=None, flags=()):
         self.master, self.slave = pty.openpty()
         cleanup.callback(os.close, self.slave)
         cleanup.callback(self.close_master)
@@ -51,25 +53,22 @@ class Viewer:
             self.slave, termios.TIOCSWINSZ, struct.pack("HHHH", 35, 140, 0, 0)
         )
         self.original_termios = termios.tcgetattr(self.slave)
-        args = [binary, "--config", profile]
-        if mesh:
-            args.append("--mesh")
+        args = [binary, *flags]
+        if profile:
+            args.extend(["--config", profile])
         self.process = subprocess.Popen(
             args, stdin=self.slave, stdout=self.slave, stderr=self.slave,
             start_new_session=True, env=env,
         )
         cleanup.callback(finish, self.process)
-        self.output = bytearray()
+        self.screen = pyte.Screen(140, 35)
+        self.stream = pyte.ByteStream(self.screen)
 
     def contains(self, *markers):
-        assert self.process.poll() is None, self.output[-300:]
+        assert self.process.poll() is None, self.screen.display
         if select.select([self.master], [], [], 0.05)[0]:
-            self.output.extend(os.read(self.master, 65536))
-            self.output = self.output[-262144:]
-        return all(
-            marker in self.output if isinstance(marker, bytes) else marker.search(self.output)
-            for marker in markers
-        )
+            self.stream.feed(os.read(self.master, 65536))
+        return all(marker in "\n".join(self.screen.display) for marker in markers)
 
     def close_master(self):
         if self.master is not None:
@@ -103,6 +102,116 @@ def publisher(path, cpu):
     }))
 
 
+LOCAL = "11111111-1111-4111-8111-111111111111"
+REMOTE = "22222222-2222-4222-8222-222222222222"
+
+
+def send_summary(stream, peer, seq, *, cpu=None, age=0):
+    provider = {"age_ms": age}
+    if cpu is not None:
+        provider.update(cpu_percent=cpu, memory_available_bytes=536870912)
+    stream.sendall((json.dumps({
+        "version": 1, "peer": peer, "session": peer, "seq": seq,
+        "providers": {"ops-mon": provider},
+    }) + "\n").encode())
+
+
+def accept_viewer(cleanup, listener):
+    stream, _ = listener.accept()
+    cleanup.callback(stream.close)
+    with stream.makefile("r") as incoming:
+        sub = json.loads(incoming.readline())
+    assert sub["capabilities"] == ["ops-mon.sample"]
+    stream.sendall((json.dumps({
+        "op": "subscribed", "client": sub["client"], "decision": "accept",
+        "reason": None, "results": {"ops-mon.sample": "supported"},
+    }) + "\n").encode())
+    return stream
+
+
+def automatic(cleanup, binary, env, root, endpoint):
+    # A sibling stub records an automatic launch without opening any network sockets.
+    installed = root / "bin"
+    installed.mkdir()
+    monitor = installed / "ops-mon"
+    shutil.copy2(binary, monitor)
+    sibling = installed / "meshd"
+    sibling.write_text('#!/bin/sh\nprintf "%s\n" "$*" > "$XDG_RUNTIME_DIR/launch"\n')
+    sibling.chmod(0o700)
+    launch = root / "launch"
+
+    profile = root / "disabled.json"
+    profile.write_text(json.dumps({
+        "version": 1, "mesh": False, "hosts": [{"id": "local", "local": True}],
+    }))
+    endpoint.parent.mkdir(mode=0o700)
+    listener = cleanup.enter_context(socket.socket(socket.AF_UNIX, socket.SOCK_STREAM))
+    listener.bind(str(endpoint))
+    endpoint.chmod(0o600)
+    listener.listen()
+    listener.settimeout(3)
+
+    marker = Path(env["XDG_CONFIG_HOME"]) / "ndu/mesh-disabled"
+    marker.parent.mkdir(parents=True)
+    for overrides, flags, cfg in [
+        ({}, ("--standalone",), None),
+        ({"NDU_MESH_DISABLED": "1"}, ("--mesh",), None),
+        ({}, (), profile),
+    ]:
+        disabled = Viewer(cleanup, monitor, dict(env, **overrides), cfg, flags)
+        eventually(lambda: disabled.contains("local"), 2, "opted-out viewer did not draw")
+        disabled.exit("quit")
+    marker.touch()
+    disabled = Viewer(cleanup, monitor, env)
+    eventually(lambda: disabled.contains("Standalone"), 2, "marker did not suppress mesh")
+    disabled.exit("quit")
+    marker.unlink()
+    assert not select.select([listener], [], [], 0)[0], "opted-out viewer contacted meshd"
+
+    viewer = Viewer(cleanup, monitor, env)
+    stream = accept_viewer(cleanup, listener)
+    send_summary(stream, LOCAL, 1, cpu=93.17)
+    send_summary(stream, REMOTE, 1)
+    eventually(lambda: viewer.contains("Waiting for live peers"), 2, "local fallback missing")
+    assert not viewer.contains("GRID") and not viewer.contains("93.17%")
+    assert not launch.exists(), "viewer spawned a broker despite an existing socket"
+    send_summary(stream, REMOTE, 2, cpu=71.24)
+    eventually(lambda: viewer.contains("GRID 1/2", "71.24%", "512MiB"), 3,
+               "a reporting peer did not open the fleet")
+    send_summary(stream, REMOTE, 2, cpu=99.99)  # duplicated sequence must be ignored
+    time.sleep(0.15)
+    viewer.contains()
+    assert not viewer.contains("99.99%")
+    os.write(viewer.master, b"d")
+    eventually(lambda: viewer.contains("LOCAL", "Mesh live"), 2, "manual diagnostics failed")
+    os.write(viewer.master, b"g")
+    eventually(lambda: viewer.contains("GRID", "71.24%"), 2, "manual grid failed")
+    os.write(viewer.master, b"a")
+    eventually(lambda: not viewer.contains("a auto"), 2, "automatic mode did not resume")
+
+    # Disconnection returns locally, and the next subscription establishes its
+    # own local identity before delivering remote telemetry.
+    stream.close()
+    stream = accept_viewer(cleanup, listener)
+    eventually(lambda: viewer.contains("LOCAL", "Mesh unavailable"), 2, "disconnect fallback missing")
+    send_summary(stream, LOCAL, 8, cpu=93.17)
+    send_summary(stream, REMOTE, 3, cpu=83.56)
+    eventually(lambda: viewer.contains("GRID", "83.56%"), 3, "fleet did not recover")
+
+    send_summary(stream, REMOTE, 4, cpu=83.56, age=16_000)
+    eventually(lambda: viewer.contains("LOCAL", "Waiting for live peers"), 2, "stale peer kept fleet open")
+    viewer.exit("quit")
+    stream.close()
+    listener.close()
+    endpoint.unlink()
+
+    viewer = Viewer(cleanup, monitor, env)
+    eventually(lambda: viewer.contains("Mesh unavailable"), 2, "unavailable fallback missing")
+    elapsed = viewer.exit("quit")
+    assert not launch.exists(), "viewer launched a missing broker"
+    return elapsed
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ops_mon", type=lambda path: Path(path).resolve(strict=True))
@@ -112,90 +221,36 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="om-live-") as temp, ExitStack() as cleanup:
         root = Path(temp)
-        env = dict(os.environ, XDG_RUNTIME_DIR=str(root), TERM="xterm-256color")
-        env.pop("OPS_MON_MESH_FIXTURE", None)
-        env.pop("OPS_MON_MESH_STATE_DIR", None)
+        env = dict(os.environ, XDG_RUNTIME_DIR=str(root), TERM="xterm-256color",
+                   XDG_CONFIG_HOME=str(root / "config"))
+        for key in ["OPS_MON_MESH_FIXTURE", "OPS_MON_MESH_STATE_DIR", "NDU_MESH_DISABLED"]:
+            env.pop(key, None)
+        endpoint = root / "ndu/meshd.sock"
+        auto_quit_ms = automatic(cleanup, options.ops_mon, env, root, endpoint)
         fixtures = root / "fixtures"
         fixtures.mkdir()
-        provider = fixtures / "ops-mon.json"
-        publisher(provider, 71.24)
-        endpoint = root / "ndu/meshd.sock"
+        publisher(fixtures / "ops-mon.json", 71.24)
 
         def daemon():
             process = subprocess.Popen(
                 [options.meshd, "run", "--fixture-dir", fixtures,
-                 "--fixture-interval-ms", "1000"],
-                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                 "--fixture-interval-ms", "1000"], env=env, stdout=subprocess.DEVNULL,
+                 stderr=subprocess.PIPE,
             )
             cleanup.callback(finish, process)
             eventually(endpoint.is_socket, 2, "meshd observer socket missing")
             return process
 
-        profiles = {}
-        for mode in ["grid", "slideshow"]:
-            profile = root / f"{mode}.json"
-            profile.write_text(json.dumps({
-                "version": 1, "mode": mode,
-                "hosts": [{"id": "test-host", "label": "Test Host", "local": True}],
-            }))
-            profiles[mode] = profile
-
-        # Start the opted-in viewer while the daemon is unavailable.
-        grid = Viewer(cleanup, options.ops_mon, env, profiles["grid"])
-        eventually(lambda: grid.contains(b"MESH UNAVAILABLE"), 2, "offline viewer did not draw")
-        first = daemon()
-        eventually(lambda: grid.contains(b"71.24%", b"512MiB", b"OK 2s"), 4,
-                   "grid did not receive the real, age-bearing daemon summary")
-        idle = sock_count(first)
-        default = Viewer(cleanup, options.ops_mon, env, profiles["grid"], mesh=False)
-        eventually(lambda: default.contains(b"Test Host"), 2, "default viewer did not draw")
-        assert sock_count(first) == idle, "default viewer connected to meshd"
-        task_names = [
-            task.read_text().strip()
-            for task in Path(f"/proc/{default.process.pid}/task").glob("*/comm")
-        ]
-        assert "mesh-observer" not in task_names, task_names
-        assert b"71.24%" not in default.output
-        default.exit("quit")
-
-        slide = Viewer(cleanup, options.ops_mon, env, profiles["slideshow"])
-        eventually(lambda: slide.contains(b"Test Host"), 2, "slideshow did not draw")
-        # Next host selects the discovered mesh peer.
-        eventually(lambda: sock_count(first) == idle + 1, 4, "second viewer never subscribed")
-        time.sleep(0.3)
-        os.write(slide.master, b"l")
-        eventually(lambda: slide.contains(b"71.24%", b"512MiB"), 4,
-                   "slideshow did not receive the shared daemon summary")
-        os.write(slide.master, b" ")
-        descriptors = sock_count(first)
-        viewer_descriptors = sock_count(grid.process)
-
-        # Drop the daemon to force both viewers to subscribe on a new connection.
-        finish(first)
-        publisher(provider, 83.56)
-        # The renderer may keep the decimal point and update digits with
-        # a terminal cursor move between the integer and fractional parts.
-        recovered_cpu = re.compile(rb"83(?:\.|\x1b\[\d+;\d+H)56")
-        updated_cpu = re.compile(rb"64(?:\.|\x1b\[\d+;\d+H)97")
-        restarted = daemon()  # pin safely recovers the abandoned socket
-        eventually(lambda: grid.contains(recovered_cpu), 6, "grid reconnect did not recover")
-        # The old installation can remain visible until expiry. Select the peer
-        # carrying the replacement value by moving through all visible hosts.
-        for _ in range(3):
-            if slide.contains(recovered_cpu):
-                break
-            os.write(slide.master, b"l")
-            time.sleep(0.25)
-        eventually(lambda: slide.contains(recovered_cpu), 4, "slideshow reconnect did not recover")
-        assert sock_count(restarted) == descriptors
-        assert sock_count(grid.process) == viewer_descriptors
-
-        # The second viewer keeps the single daemon alive after the first closes.
-        term_ms = grid.exit("stalled-term")
-        eventually(lambda: sock_count(restarted) == descriptors - 1, 2,
-                   "stopped viewer leaked its observer socket")
-        publisher(provider, 64.97)
-        eventually(lambda: slide.contains(updated_cpu), 4, "remaining viewer lost the feed")
+        broker = daemon()
+        first = Viewer(cleanup, options.ops_mon, env, flags=("--mesh",))
+        eventually(lambda: first.contains("Waiting for live peers"), 2, "first viewer never subscribed")
+        descriptors = sock_count(broker)
+        second = Viewer(cleanup, options.ops_mon, env)
+        eventually(lambda: second.contains("Waiting for live peers"), 2, "second viewer never subscribed")
+        eventually(lambda: sock_count(broker) == descriptors + 1, 2, "viewers did not share the broker")
+        assert not first.contains("71.24%") and not second.contains("71.24%")
+        term_ms = first.exit("stalled-term")
+        eventually(lambda: sock_count(broker) == descriptors, 2, "stopped viewer leaked its observer")
         if options.keep_subscriber:
             leak = cleanup.enter_context(socket.socket(socket.AF_UNIX, socket.SOCK_STREAM))
             leak.connect(str(endpoint))
@@ -205,29 +260,26 @@ def main():
             }) + "\n").encode())
             leak.settimeout(2)
             assert b"subscribed" in leak.recv(4096)
-
-        quit_ms = slide.exit("quit")
+        quit_ms = second.exit("quit")
         try:
-            assert restarted.wait(timeout=3) == 0
+            assert broker.wait(timeout=3) == 0
         except subprocess.TimeoutExpired as error:
             raise AssertionError("last viewer left a live sampling lease") from error
         assert not endpoint.exists()
 
-        # Abrupt PTY loss while a real live observer is connected.
         third = daemon()
-        hangup = Viewer(cleanup, options.ops_mon, env, profiles["grid"])
-        eventually(lambda: hangup.contains(b"64.97%"), 4, "hangup viewer never received data")
+        hangup = Viewer(cleanup, options.ops_mon, env)
+        eventually(lambda: hangup.contains("Waiting for live peers"), 2, "hangup viewer never subscribed")
         hangup_ms = hangup.exit("hangup")
         assert third.wait(timeout=3) == 0
         assert not endpoint.exists()
-
         print(json.dumps({
             "ops_mon_sha256": hashlib.sha256(options.ops_mon.read_bytes()).hexdigest(),
             "meshd_sha256": hashlib.sha256(options.meshd.read_bytes()).hexdigest(),
-            "scope": "Linux local Unix IPC with one daemon and a controlled Ops Mon publisher",
-            "viewer_shutdown_ms": {"paused_term": term_ms, "quit": quit_ms, "hangup": hangup_ms},
-            "daemon_socket_count_two_viewers": descriptors,
-            "viewer_socket_count": viewer_descriptors,
+            "scope": "Linux private Unix IPC with synthetic remote telemetry and a separate real meshd fixture",
+            "viewer_shutdown_ms": {"paused_term": term_ms, "quit": quit_ms,
+                                   "hangup": hangup_ms, "automatic": auto_quit_ms},
+            "daemon_socket_count_two_viewers": descriptors + 1,
         }, sort_keys=True))
 
 

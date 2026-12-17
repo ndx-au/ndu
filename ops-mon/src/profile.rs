@@ -108,8 +108,9 @@ pub struct Host {
 pub struct Profile {
     pub title: Option<String>,
     pub hosts: Vec<Host>,
-    /// Explicit profile opt-in for mesh lease participation.
+    /// Whether the interactive launcher should acquire an observer.
     pub mesh: bool,
+    pub mesh_setting: Option<bool>,
     pub mode: Mode,
     pub columns: usize,
     pub slide_seconds: u64,
@@ -439,10 +440,12 @@ impl Profile {
         let collection = finish_collection(kind, col_obj, refresh_seconds)?;
         use Metric::*;
         let metrics = obj.metrics(&[Cpu, Memory, Swap, Disk, IoPressure, Load])?;
+        let mesh_setting = obj.optional("mesh")?;
         let profile = Self {
             title: obj.label("title")?,
             hosts: hosts(obj.required("hosts")?, &metrics)?,
-            mesh: obj.optional("mesh")?.unwrap_or(false),
+            mesh: mesh_setting.unwrap_or(false),
+            mesh_setting,
             mode: obj.setting("mode", Mode::Grid)?,
             columns: obj.bounded("columns", 0, 8, 0)? as usize,
             slide_seconds: obj.bounded("slideSeconds", 2, 3600, 10)?,

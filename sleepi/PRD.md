@@ -92,3 +92,11 @@ This extension applies to P12 onward. Preserve the original standalone behavior 
 Support agent-first CLI operation and stable JSON. Give concise usage, one valid example and https://github.com/ndx-au/sleepi/wiki on unusable human invocations. Preserve meaningful bare defaults and keep diagnostics out of machine output. Use NDU visual assets with ASCII and narrow-terminal fallbacks. Neon owns the wiki. Verify released documentation against the actual binary.
 
 Target a public beta after independent qualification. Review licensing, history, private data, security, anonymous standalone installation, platform coverage, update and rollback before promotion. Preserve existing access settings until an explicit publication decision.
+
+## NDU suite M7 · Truthful service observations and automatic telemetry
+
+An operator can distinguish live state, reachability and readiness from the offline idle policy decision across Sleepi status, summary and check. Configured services remain visible as unreachable with the operator daemon down. Offline checks identify their observation basis in human and JSON output. No passive read wakes, cancels, starts or writes state.
+
+Live Sleepi observations appear in NDU viewer sessions through the local broker, while daemon absence and expired observations remain visible and passive. An installed provider feeds read-only versioned summaries without hand-wired fixtures. Disconnect, restart and consent withdrawal remain visible. Standalone and offline reads retain their passive behavior.
+
+Automatic local broker integration applies to normal suite operation. Remain passive when reading local or offline observations, honor explicit standalone mode, and require consent before sharing read-only telemetry beyond the device.

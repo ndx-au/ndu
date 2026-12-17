@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+ndu-observation = { path = "../../../observation" }
 clap.workspace = true
 rcop-core = { path = "../rcop-core" }
 rcop-ipc = { path = "../rcop-ipc" }

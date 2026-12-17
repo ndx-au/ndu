@@ -112,8 +112,30 @@ fn capture(child: &mut Child, deadline: Instant) -> Result<Vec<u8>, State> {
     Ok(bytes)
 }
 
+#[derive(Clone, Copy)]
+struct Failure(State, Option<&'static str>);
+
+impl Failure {
+    fn reading(self) -> Reading {
+        Reading {
+            diagnostic: self.1,
+            ..Reading::failed(self.0)
+        }
+    }
+}
+
+impl From<State> for Failure {
+    fn from(state: State) -> Self {
+        Self(state, None)
+    }
+}
+
 pub(super) fn invoke(name: &str, args: &[&str]) -> Result<Vec<u8>, State> {
-    let (status, bytes) = run(name, args, DEADLINE)?;
+    invoke_read(name, args).map_err(|failure| failure.0)
+}
+
+fn invoke_read(name: &str, args: &[&str]) -> Result<Vec<u8>, Failure> {
+    let (status, bytes) = run_detailed(name, args, DEADLINE)?;
     if status.success() {
         return Ok(bytes);
     }
@@ -123,7 +145,7 @@ pub(super) fn invoke(name: &str, args: &[&str]) -> Result<Vec<u8>, State> {
             .as_str()
             .is_some_and(|e| e.contains("Permission denied") || e.contains("os error 13"))
     {
-        return Err(State::Denied);
+        return Err(State::Denied.into());
     }
     // Sleepi does not expose structured config errors. Distinguish
     // missing or unreadable default config without publishing paths or stderr.
@@ -133,12 +155,29 @@ pub(super) fn invoke(name: &str, args: &[&str]) -> Result<Vec<u8>, State> {
     {
         let cfg = std::path::Path::new(&home).join(".sleepi/config.json");
         match std::fs::OpenOptions::new().read(true).open(&cfg) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(State::Unsupported),
-            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Err(State::Denied),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                return Err(Failure(
+                    State::Unsupported,
+                    Some("Sleepi configuration missing"),
+                ));
+            }
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+                return Err(Failure(
+                    State::Denied,
+                    Some("Sleepi configuration unreadable"),
+                ));
+            }
             _ => {}
         }
     }
-    Err(State::Unavailable)
+    Err(Failure(
+        State::Unavailable,
+        Some(if name == "rcop" && args.first() == Some(&"incidents") {
+            "Resource Cop incident history unavailable"
+        } else {
+            "Provider query failed"
+        }),
+    ))
 }
 
 pub(super) fn run(
@@ -146,8 +185,16 @@ pub(super) fn run(
     args: &[&str],
     timeout: Duration,
 ) -> Result<(std::process::ExitStatus, Vec<u8>), State> {
+    run_detailed(name, args, timeout).map_err(|failure| failure.0)
+}
+
+fn run_detailed(
+    name: &str,
+    args: &[&str],
+    timeout: Duration,
+) -> Result<(std::process::ExitStatus, Vec<u8>), Failure> {
     if cancelled() {
-        return Err(State::Unavailable);
+        return Err(State::Unavailable.into());
     }
     let deadline = Instant::now() + timeout;
     let mut child = Command::new(name)
@@ -158,8 +205,13 @@ pub(super) fn run(
         .stdout(Stdio::piped())
         .spawn()
         .map_err(|e| match e.kind() {
-            io::ErrorKind::PermissionDenied => State::Denied,
-            _ => State::Unavailable,
+            io::ErrorKind::PermissionDenied => {
+                Failure(State::Denied, Some("Provider binary not executable"))
+            }
+            io::ErrorKind::NotFound => {
+                Failure(State::Unavailable, Some("Provider binary not found"))
+            }
+            _ => Failure(State::Unavailable, Some("Provider binary could not start")),
         })?;
     let output = capture(&mut child, deadline);
     // Keep the leader waitable until after group cleanup. Reaping it first
@@ -176,7 +228,7 @@ pub(super) fn run(
             Err(rustix::io::Errno::INTR) => continue,
             // Another reaper already collected the child. Never signal a
             // process group when we can no longer establish ownership.
-            Err(rustix::io::Errno::CHILD) => return Err(State::Unavailable),
+            Err(rustix::io::Errno::CHILD) => return Err(State::Unavailable.into()),
             Err(_) => break false,
         }
     };
@@ -187,16 +239,16 @@ pub(super) fn run(
     let status = child.wait().map_err(|_| State::Unavailable)?;
     let bytes = output?;
     if !completed {
-        return Err(State::TimedOut);
+        return Err(State::TimedOut.into());
     }
     Ok((status, bytes))
 }
 
-fn read(name: &str) -> Result<Reading, State> {
+fn read(name: &str) -> Result<Reading, Failure> {
     if name == "rcop"
         && let Some(path) = std::env::var_os("OPS_MAN_RCOP_SNAPSHOT")
     {
-        return snapshot::read(std::path::Path::new(&path));
+        return Ok(snapshot::read(std::path::Path::new(&path))?);
     }
     let last = rcop::limit().to_string();
     let history = ["incidents", "--history", "--last", &last, "--json"];
@@ -206,35 +258,39 @@ fn read(name: &str) -> Result<Reading, State> {
         ("rcop", true) => (snapshot_cmd.as_slice(), snapshot::parse_document),
         ("rcop", false) => (history.as_slice(), rcop::parse),
         ("sleepi", _) => (sleepi::ARGS, sleepi::parse),
-        _ => return Err(State::Unsupported),
+        _ => return Err(State::Unsupported.into()),
     };
-    let bytes = invoke(name, args)?;
+    let bytes = invoke_read(name, args)?;
     let value = serde_json::from_slice(&bytes).map_err(|_| State::Malformed)?;
-    parse(value, now_ms())
+    Ok(parse(value, now_ms())?)
 }
 
 #[derive(Default)]
 struct Backoff {
-    retry: Option<(Instant, State)>,
+    retry: Option<(Instant, Failure)>,
     failures: u32,
 }
 
 impl Backoff {
-    fn sample(&mut self, now: Instant, fetch: impl FnOnce() -> Result<Reading, State>) -> Reading {
-        if let Some((at, state)) = self.retry
+    fn sample(
+        &mut self,
+        now: Instant,
+        fetch: impl FnOnce() -> Result<Reading, Failure>,
+    ) -> Reading {
+        if let Some((at, failure)) = self.retry
             && now < at
         {
-            return Reading::failed(state);
+            return failure.reading();
         }
         match fetch() {
             Ok(sample) => {
                 *self = Self::default();
                 sample
             }
-            Err(state) => {
-                self.retry = Some((now + Duration::from_secs(5 << self.failures), state));
+            Err(failure) => {
+                self.retry = Some((now + Duration::from_secs(5 << self.failures), failure));
                 self.failures = (self.failures + 1).min(3);
-                Reading::failed(state)
+                failure.reading()
             }
         }
     }
@@ -302,7 +358,7 @@ fn retry_window() {
             if succeeds {
                 Ok(Reading::failed(State::Fresh))
             } else {
-                Err(State::TimedOut)
+                Err(State::TimedOut.into())
             }
         });
         assert_eq!(calls, expected_calls);

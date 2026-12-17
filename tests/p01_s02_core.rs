@@ -1,6 +1,6 @@
 use ed25519_dalek::{Signer, SigningKey};
 use ndx_dev_utils::manifest::{
-    canonical_signing_bytes, validate_staging_target, SignatureInfo, SignedManifest,
+    SignatureInfo, SignedManifest, canonical_signing_bytes, validate_staging_target,
 };
 use std::fs;
 use std::os::unix::fs::symlink;
@@ -39,7 +39,11 @@ fn cli_runs_without_python_or_uv_in_path() {
     let key = SigningKey::from_bytes(&[11u8; 32]);
     let pub_hex = hex::encode(key.verifying_key().to_bytes());
     let manifest_path = dir.join("manifest.json");
-    fs::write(&manifest_path, serde_json::to_string(&signed_sample(&key)).unwrap()).unwrap();
+    fs::write(
+        &manifest_path,
+        serde_json::to_string(&signed_sample(&key)).unwrap(),
+    )
+    .unwrap();
 
     // --help with empty PATH (no python3, no uv)
     let help = Command::new(bin_path())
@@ -48,18 +52,31 @@ fn cli_runs_without_python_or_uv_in_path() {
         .env("HOME", &dir)
         .output()
         .unwrap();
-    assert!(help.status.success(), "stderr: {}", String::from_utf8_lossy(&help.stderr));
+    assert!(
+        help.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&help.stderr)
+    );
     let stdout = String::from_utf8_lossy(&help.stdout);
     assert!(stdout.contains("https://github.com/ndx-au/ndu/wiki"));
 
     // --validate-manifest with empty PATH (no python3, no uv)
     let val = Command::new(bin_path())
-        .args(["--validate-manifest", manifest_path.to_str().unwrap(), "--pinned-key", &pub_hex])
+        .args([
+            "--validate-manifest",
+            manifest_path.to_str().unwrap(),
+            "--pinned-key",
+            &pub_hex,
+        ])
         .env("PATH", "")
         .env("HOME", &dir)
         .output()
         .unwrap();
-    assert!(val.status.success(), "stderr: {}", String::from_utf8_lossy(&val.stderr));
+    assert!(
+        val.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&val.stderr)
+    );
 
     // Known-bad control: 1-byte tampered manifest fails closed.
     let mut raw_bytes = fs::read(&manifest_path).unwrap();
@@ -68,7 +85,12 @@ fn cli_runs_without_python_or_uv_in_path() {
     let tampered_path = dir.join("tampered.json");
     fs::write(&tampered_path, &raw_bytes).unwrap();
     let bad = Command::new(bin_path())
-        .args(["--validate-manifest", tampered_path.to_str().unwrap(), "--pinned-key", &pub_hex])
+        .args([
+            "--validate-manifest",
+            tampered_path.to_str().unwrap(),
+            "--pinned-key",
+            &pub_hex,
+        ])
         .env("PATH", "")
         .env("HOME", &dir)
         .output()
@@ -97,7 +119,12 @@ fn cli_runs_without_python_or_uv_in_path() {
         let p = dir.join("bad_path.json");
         fs::write(&p, serde_json::to_string(&m).unwrap()).unwrap();
         let out = Command::new(bin_path())
-            .args(["--validate-manifest", p.to_str().unwrap(), "--pinned-key", &pub_hex])
+            .args([
+                "--validate-manifest",
+                p.to_str().unwrap(),
+                "--pinned-key",
+                &pub_hex,
+            ])
             .env("PATH", "")
             .output()
             .unwrap();

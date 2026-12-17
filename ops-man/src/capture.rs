@@ -247,8 +247,7 @@ fn project(mut input: Report, importing: bool) -> Result<Report, &'static str> {
         Some(h @ ("fixture" | "unsupported")) => h,
         _ => return Err(BAD),
     };
-    input.data =
-        json!({"incident_version":1,"sleepi_history":history,"events":clean,"read_only":true});
+    input.data = json!({"incident_version":1,"scope":"events_only","sleepi_history":history,"events":clean,"read_only":true});
     input.mode = "replay".into();
     input.errors.clear();
     if input.outcome == "partial" {

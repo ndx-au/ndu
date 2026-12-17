@@ -15,7 +15,9 @@ This draft is the shared starting point for parallel agents. Pin examples by rev
 - [decode.py](decode.py) — Python reference decoder (paired with Rust `mesh-decode`)
 - [adapters.py](adapters.py) — Read-only fixture adapters for `ops-mon`, `resource-cop`, `sleepi`, and `ops-man`
 
-## Lifecycle and trust
+- [participation-v1.md](participation-v1.md) — M7 local policy, status and ownership contract; mesh v1 wire format remains unchanged
+
+## Historical lifecycle and trust
 
 No listeners, announcements or peer traffic on ordinary invocation or installation. An explicit `--mesh` on Ops Mon or Ops Man acquires a local subscription and starts one user-scoped meshd if needed. Other tools can join through explicit passive export. Concurrent clients share one sampler per host. Stop ephemeral listeners after the last subscriber exits, including crashes. Explicit `meshd enable` permits headless persistence. `meshd disable` withdraws it. `meshd stop` stops sharing. Expose `meshd status` and `meshd peers` with JSON equivalents, selected interfaces and degraded reasons.
 

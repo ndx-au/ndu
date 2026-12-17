@@ -80,6 +80,7 @@ fn decode(reader: impl Read, now: u64, reads: &[&str]) -> Reading {
     }
     let state = freshness(sample.observed_ms, now);
     Reading {
+        diagnostic: None,
         source: Source {
             state,
             observed_ms: Some(sample.observed_ms),
@@ -228,6 +229,7 @@ fn sourced(
     data: Value,
 ) -> Reading {
     Reading {
+        diagnostic: None,
         source: Source {
             state,
             observed_ms: Some(observed),

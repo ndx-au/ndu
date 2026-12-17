@@ -228,6 +228,12 @@ fn p21_s01_sockets_check_and_mesh_summary() {
     let snap = operator_snapshot(std::slice::from_ref(&svc), &dir, &clock);
     assert_eq!(snap.len(), 1);
     assert_eq!(snap[0]["state"], "starting");
+    assert_eq!(snap[0]["operator_reachability"], "reachable");
+    let stale_clock = FakeClock::new(30_000_000_000, 1_700_000_020);
+    let stale = operator_snapshot(std::slice::from_ref(&svc), &dir, &stale_clock);
+    assert_eq!(stale[0]["state"], "unreachable");
+    assert_eq!(stale[0]["reason"], "no fresh daemon status");
+    assert_eq!(stale[0]["can_wake"], false);
 
     operator_wake(&svc, &dir, 30).unwrap();
     assert_eq!(op_handler.wakes.load(Ordering::SeqCst), 1);
@@ -286,12 +292,18 @@ fn p21_s01_sockets_check_and_mesh_summary() {
 
     let mesh_path = mesh_socket_path(&dir);
     let _mh = spawn_mesh_server_handle(mesh_path.clone(), Arc::new(SystemClock), move || {
-        Some(vec![json!({"state": "asleep", "observed_ns": 1})])
+        Some(vec![json!({
+            "state": "asleep",
+            "freshness": "live",
+            "observed_ns": sleepi::traits::Clock::monotonic_ns(&SystemClock)
+        })])
     })
     .unwrap();
+    assert!(spawn_mesh_server_handle(mesh_path.clone(), Arc::new(SystemClock), || None).is_err());
     let reply = query_mesh_socket(&mesh_path, &json!({"op": "summary"})).unwrap();
     assert_eq!(reply["ok"], true);
     assert_eq!(reply["document"]["version"], 1);
+    assert_eq!(reply["document"]["providers"]["sleepi"]["asleep"], 1);
     let bad = query_mesh_socket(&mesh_path, &json!({"op": "wake"})).unwrap();
     assert_eq!(bad["ok"], false);
 
@@ -398,10 +410,6 @@ fn p21_s02_proxy_streaming_wake_page_and_websocket() {
         }
     });
 
-    let fd_probe = TcpListener::bind("127.0.0.1:0").unwrap();
-    let fd_addr = fd_probe.local_addr().unwrap().to_string();
-    drop(fd_probe);
-
     let ctrl = Arc::new(MockFrontDoor {
         state: Mutex::new(FrontDoorState {
             service_id: "demo".into(),
@@ -417,7 +425,8 @@ fn p21_s02_proxy_streaming_wake_page_and_websocket() {
         activity_calls: AtomicU64::new(0),
     });
     let inflight = Arc::new(InflightTracker::new());
-    let _fd = spawn_front_door(&fd_addr, Arc::clone(&ctrl), Arc::clone(&inflight)).unwrap();
+    let fd = spawn_front_door("127.0.0.1:0", Arc::clone(&ctrl), Arc::clone(&inflight)).unwrap();
+    let fd_addr = fd.bound_address().to_owned();
 
     // 1. Asleep -> 503 wake page
     let resp = send_raw_http(&fd_addr, b"GET /hello HTTP/1.1\r\nHost: localhost\r\n\r\n");
@@ -525,11 +534,29 @@ fn p21_s02_dashboard_boundaries_and_tui_render() {
 
     let dir = temp_dir("dash");
     let svc = sample_service("demo", "127.0.0.1:19101", "http://127.0.0.1:19102");
-    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = probe.local_addr().unwrap().port();
-    drop(probe);
-    let listen = format!("127.0.0.1:{port}");
-    let _dh = spawn_dashboard(&listen, vec![svc], dir.clone()).unwrap();
+    // The dashboard needs a nonzero port for its Host authority. Retry only
+    // the race between releasing a temporary port and binding the dashboard.
+    let dashboard = (0..5)
+        .find_map(|attempt| {
+            let listen = TcpListener::bind("127.0.0.1:0")
+                .unwrap()
+                .local_addr()
+                .unwrap()
+                .to_string();
+            match spawn_dashboard(&listen, vec![svc.clone()], dir.clone()) {
+                Ok(handle) => Some(handle),
+                Err(error)
+                    if attempt < 4
+                        && error.starts_with("bind dashboard ")
+                        && error.contains("Address already in use") =>
+                {
+                    None
+                }
+                Err(error) => panic!("{error}"),
+            }
+        })
+        .expect("dashboard bound");
+    let listen = dashboard.bind_addr().to_owned();
 
     // Cross-site rejected with 403
     let r_csrf = send_raw_http(

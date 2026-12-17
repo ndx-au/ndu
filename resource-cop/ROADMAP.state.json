@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0",
   "repository": "ndx-au/ndu",
-  "reconciled_at_utc": "2026-12-16T00:23:44Z",
+  "reconciled_at_utc": "2026-12-16T17:17:08Z",
   "roadmap_path": "ROADMAP.md",
-  "roadmap_sha256": "691dda4b47f67861e457bb93c09f645258eb3d45211d6811d29af7618d6f6197",
+  "roadmap_sha256": "06125399146d08a13ef159ff6f51736206492e073a1310e96a21dd782b995276",
   "phases": [
     {
       "id": "P00",
@@ -2110,9 +2110,117 @@
           "updated_at": "2026-12-15T22:01:36Z"
         }
       ]
+    },
+    {
+      "id": "P19",
+      "milestone": "M9",
+      "title": "Local CPU and memory attribution",
+      "status": "in_progress",
+      "earliest_eligible_slice": "P19-S02",
+      "flags": [],
+      "slices": [
+        {
+          "id": "P19-S01",
+          "issue_number": 151,
+          "issue_url": "https://github.com/ndx-au/ndu/issues/151",
+          "title": "[map:resource-cop] [P19-S01] Rank bounded local CPU and memory contributors",
+          "dependencies": [
+            "P18-S04"
+          ],
+          "flags": [],
+          "evidence_links": [
+            "https://github.com/ndx-au/ndu/issues/151#issuecomment-7773401135"
+          ],
+          "blocking_links": [],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-16T14:06:48Z"
+        },
+        {
+          "id": "P19-S02",
+          "issue_number": 152,
+          "issue_url": "https://github.com/ndx-au/ndu/issues/152",
+          "title": "[map:resource-cop] [P19-S02] Independently qualify local process attribution",
+          "dependencies": [
+            "P19-S01"
+          ],
+          "flags": [],
+          "evidence_links": [
+            "https://github.com/ndx-au/ndu/issues/152#issuecomment-7773418074"
+          ],
+          "blocking_links": [
+            "https://github.com/ndx-au/ndu/issues/152#issuecomment-7773418074"
+          ],
+          "state": "OPEN",
+          "state_reason": null,
+          "updated_at_utc": "2026-12-16T14:07:18Z"
+        }
+      ]
+    },
+    {
+      "id": "P20",
+      "milestone": "M9",
+      "title": "Incident history and automatic provider telemetry",
+      "status": "in_progress",
+      "earliest_eligible_slice": "P20-S02",
+      "flags": [],
+      "slices": [
+        {
+          "id": "P20-S01",
+          "issue_number": 153,
+          "issue_url": "https://github.com/ndx-au/ndu/issues/153",
+          "title": "[map:resource-cop] [P20-S01] Explain offline incident history and its path",
+          "dependencies": [],
+          "flags": [],
+          "evidence_links": [
+            "https://github.com/ndx-au/ndu/issues/153#issuecomment-7773276582"
+          ],
+          "blocking_links": [],
+          "state": "CLOSED",
+          "state_reason": "COMPLETED",
+          "updated_at_utc": "2026-12-16T14:02:30Z"
+        },
+        {
+          "id": "P20-S02",
+          "issue_number": 155,
+          "issue_url": "https://github.com/ndx-au/ndu/issues/155",
+          "title": "[map:resource-cop] [P20-S02] Publish bounded live Resource Cop observations automatically",
+          "dependencies": [],
+          "flags": [],
+          "evidence_links": [
+            "https://github.com/ndx-au/ndu/issues/155#issuecomment-7773418153"
+          ],
+          "blocking_links": [
+            "https://github.com/ndx-au/ndu/issues/155#issuecomment-7773418153"
+          ],
+          "state": "OPEN",
+          "state_reason": null,
+          "updated_at_utc": "2026-12-16T14:07:18Z"
+        },
+        {
+          "id": "P20-S03",
+          "issue_number": 156,
+          "issue_url": "https://github.com/ndx-au/ndu/issues/156",
+          "title": "[map:resource-cop] [P20-S03] Independently qualify history and live telemetry",
+          "dependencies": [
+            "P20-S01",
+            "P20-S02"
+          ],
+          "flags": [],
+          "evidence_links": [
+            "https://github.com/ndx-au/ndu/issues/156#issuecomment-7773418184"
+          ],
+          "blocking_links": [
+            "https://github.com/ndx-au/ndu/issues/156#issuecomment-7773418184"
+          ],
+          "state": "OPEN",
+          "state_reason": null,
+          "updated_at_utc": "2026-12-16T14:07:18Z"
+        }
+      ]
     }
   ],
-  "reconciled_at": "2026-12-16T00:23:44Z",
+  "reconciled_at": "2026-12-16T17:17:08Z",
   "issue_migration": {
     "original_repository": "ndx-au/resource-cop",
     "ledger": "docs/issue-migration.md",

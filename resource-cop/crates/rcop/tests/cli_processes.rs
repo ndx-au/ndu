@@ -151,3 +151,43 @@ fn live_duplicate_mcp_children_and_safe_reap_and_protected_refusal() {
         let _ = c.wait();
     }
 }
+
+#[test]
+fn bounded_rank_sanitizes_labels_and_does_not_invent_cpu_samples() {
+    let dir = tempfile::tempdir().unwrap();
+    for (pid, rss, label) in [(100, 5000, "big\nlabel"), (101, 100, "small")] {
+        let process = dir.path().join(pid.to_string());
+        fs::create_dir(&process).unwrap();
+        fs::write(
+            process.join("status"),
+            format!("Name:\ttest\nPPid:\t1\nVmRSS:\t{rss} kB\n"),
+        )
+        .unwrap();
+        fs::write(process.join("cmdline"), format!("test\0{label}\0")).unwrap();
+    }
+    let run = |extra: &[&str]| {
+        Command::new(rcop_bin())
+            .args(["processes", "--sample-window-ms", "0", "--proc-root"])
+            .arg(dir.path())
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    let output = run(&["--top", "1", "--rank", "cpu", "--json"]);
+    assert!(output.status.success(), "{output:?}");
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["rank"], "memory");
+    assert!(result["cpu_unavailable_reason"].is_string());
+    assert_eq!(result["total_groups"], 2);
+    let groups = result["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 1);
+    assert!(groups[0]["cpu_percent"].is_null());
+    assert_eq!(groups[0]["key"], "test|test big label");
+
+    let human = run(&["--top", "1"]);
+    assert!(human.status.success(), "{human:?}");
+    let text = String::from_utf8(human.stdout).unwrap();
+    assert_eq!(text.lines().count(), 2);
+    assert!(text.contains("test big label"));
+    assert!(!run(&["--top", "0"]).status.success());
+}

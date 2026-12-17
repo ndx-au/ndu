@@ -7,6 +7,7 @@ umask 077
 ops-man events --fixture incident --json
 ops-man events --fixture coincidence --json
 ops-man events --fixture incident --export --json > review.json
+ops-man events --replay review.json --id s1 --json
 ops-man events --replay review.json --source sleepi --entity indexer --json
 ops-man events --replay review.json --since-ms 1699999988000 --until-ms 1699999990000 --limit 2 --json
 ops-man tui --replay review.json
@@ -25,7 +26,7 @@ In the `incident` fixture, Resource Cop reports contention and Sleepi defers a w
 
 ## Capture format and limits
 
-An export is a [v1 JSON report](schema-v1.json) with command `events`, mode `replay`, `data.incident_version=1`, `data.read_only=true`, `data.sleepi_history` and `data.events`. No raw configuration, service inventory or resource snapshot is included. The collection time is frozen. Age is measured at capture. Fresh readings are marked stale and source actions removed. The outcome describes the original collection. Exit 3 can carry useful partial evidence.
+An export is a [v1 JSON report](schema-v1.json) with command `events`, mode `replay`, `data.incident_version=1`, `data.scope="events_only"`, `data.read_only=true`, `data.sleepi_history` and `data.events`. No raw configuration, service inventory or resource snapshot is included. The collection time is frozen. Age is measured at capture. Fresh readings are marked stale and source actions removed. The outcome describes the original collection. Exit 3 can carry useful partial evidence.
 
 The [capture projection](../src/capture.rs) retains event identity and clocks, sequence, gaps, relationships and selected state fields. It allows only fixed safe descriptions and action categories. It replaces unrecognised service names and nonstandard boot strings with capture-local labels. Standard boot UUIDs and timing data remain sensitive. A capture has no authenticity guarantee.
 

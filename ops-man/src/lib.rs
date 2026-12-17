@@ -33,15 +33,20 @@ pub const HELP: &str =
     "Usage: ops-man <command> [--json] [--id ID] [--fixture demo|partial|none] [--now-ms N]
 SSH: ops-man <read> --host ALIAS  |  ops-man tui --host ALIAS [--host PEER]
 Commands: status resources workloads services events doctor capabilities help version tui
-Events: ops-man events [--samples 1..120] [--id ID] [--json]
+Events: ops-man events [--samples 1..120] [--id EVENT_ID] [--json]
         [--source NAME] [--entity ID] [--since-ms N] [--until-ms N] [--limit 1..1128]
-Archive: ops-man events --export --json > incident.json
-Replay: ops-man events|tui --replay incident.json
+Archive: ops-man events --fixture demo --export --json > incident.json
+Replay (events only): ops-man tui --replay incident.json
+Select an event ID: ops-man events --replay incident.json --id s1
+Select an entity:   ops-man events --replay incident.json --entity indexer
+Provider checks: ops-man doctor --json  |  ops-man tui (6 Diagnostics)
+Read-only demo: ops-man tui --fixture demo
 Actions: ops-man wake|cancel --id ID --controls [--confirm] [--json]
-Terminal: ops-man tui [--controls] [--fixture demo] [--ascii] [--no-color] [--mesh]
+Terminal: ops-man tui [--controls] [--fixture demo] [--ascii] [--no-color] [--mesh | --standalone]
+Interactive default: local dashboard with automatic read-only fleet view.
 Mesh: ops-man --mesh [--json] [--fixture demo|mesh-8peers|mesh-duplicate|mesh-outage|none]
 Wiki: https://github.com/ndx-au/ops-man/wiki
-Select an exact ID with services, workloads or events. Read-only by default.";
+Use --id for an exact service, workload or event ID. Use --entity for events about an entity.";
 
 #[derive(Clone, Debug, Default)]
 pub struct Request {
@@ -176,6 +181,7 @@ pub fn now_ms() -> u64 {
 /// Provider boundary. A missing source contributes no fabricated measurements.
 #[derive(Clone, Debug)]
 pub struct Reading {
+    pub(crate) diagnostic: Option<&'static str>,
     pub source: Source,
     pub data: Value,
 }
@@ -183,6 +189,7 @@ impl Reading {
     pub fn failed(state: State) -> Self {
         Self {
             source: Source::failed(state),
+            diagnostic: None,
             data: json!({}),
         }
     }
@@ -276,18 +283,15 @@ fn assemble(req: &Request, mut report: Report, mut samples: Option<live::Samples
                     .as_str()
                     .unwrap()
                     .into(),
-                message: match (name, state) {
-                    ("sleepi", State::Unsupported) => {
-                        "Default Sleepi configuration not found".into()
-                    }
-                    ("sleepi", State::Unavailable) => {
-                        "Check Sleepi installation and operator endpoint".into()
-                    }
-                    ("rcop", State::Unavailable) => {
-                        "Check rcop installation and journal availability".into()
-                    }
-                    _ => format!("{name} sample is {state:?}"),
-                },
+                message: reading.diagnostic.map_or_else(
+                    || match state {
+                        State::Unsupported => format!("{name} observation format unsupported"),
+                        State::Stale => format!("{name} last observation is stale"),
+                        State::Unavailable => format!("{name} observation unavailable"),
+                        _ => format!("{name} sample is {state:?}"),
+                    },
+                    str::to_owned,
+                ),
             });
         }
         report.sources.insert(name.into(), reading.source);

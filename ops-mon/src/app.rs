@@ -61,7 +61,7 @@ impl Drop for NonblockingInput {
     }
 }
 
-pub fn run(profile: Profile) -> io::Result<()> {
+pub fn run(profile: Profile, local_first: bool) -> io::Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::other("a terminal is required"));
     }
@@ -70,9 +70,8 @@ pub fn run(profile: Profile) -> io::Result<()> {
         flag::register(signal, stop.clone())?;
     }
 
-    // Mesh lease only when explicitly opted in. Never on bare / --config alone.
     let mut mesh = if profile.mesh {
-        MeshSession::acquire()?
+        MeshSession::acquire().unwrap_or_else(|error| MeshSession::unavailable(error.to_string()))
     } else {
         MeshSession::inactive()
     };
@@ -85,9 +84,15 @@ pub fn run(profile: Profile) -> io::Result<()> {
     ))))?;
     let static_profile = Arc::new(profile);
     let mut view = View::new(&static_profile);
+    view.local_default = local_first;
     let start = Instant::now();
     // Pool collects only configured local/SSH hosts — never mesh peers.
-    let pool = Pool::start(&static_profile, start, stop.clone())?;
+    let pool = Pool::start(
+        &static_profile,
+        start,
+        stop.clone(),
+        view.diagnostic_target(&static_profile),
+    )?;
     let mut dirty = true;
     let mut previous = Buffer::default();
     let mut display = display_profile(&static_profile, &mesh);
@@ -97,7 +102,22 @@ pub fn run(profile: Profile) -> io::Result<()> {
             display = display_profile(&static_profile, &mesh);
             dirty = true;
         }
+        dirty |= view.update_mesh(
+            local_first,
+            mesh.has_reporting_peer(),
+            mesh.availability(),
+            &display,
+            now,
+        );
         dirty |= view.tick(&display, now);
+        pool.set_diagnostic_target(if local_first {
+            static_profile
+                .hosts
+                .iter()
+                .position(|host| host.ssh.is_none())
+        } else {
+            view.diagnostic_target(&display)
+        });
         if dirty {
             terminal.autoresize()?;
         }
@@ -106,10 +126,11 @@ pub fn run(profile: Profile) -> io::Result<()> {
         let mesh_observations = (dirty && static_profile.mesh)
             .then(|| merge_observations(&state.observations, &display, &mesh, now));
         if dirty {
-            view.draw(
+            view.draw_with_diagnostics(
                 &mut terminal.get_frame(),
                 &display,
                 mesh_observations.as_deref().unwrap_or(&state.observations),
+                &state.diagnostics,
                 now,
             );
         }

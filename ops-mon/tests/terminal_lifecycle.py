@@ -33,8 +33,9 @@ def kill(pid):
 
 def dashboard(binary, root, slave, mesh):
     command = [binary, "--config", "profile.json"]
-    env = dict(os.environ, PATH=str(root), NO_COLOR="1")
+    env = dict(os.environ, PATH=str(root), NO_COLOR="1", NDU_MESH_DISABLED="1")
     if mesh:
+        env.pop("NDU_MESH_DISABLED")
         command.append("--mesh")
         env["OPS_MON_MESH_FIXTURE"] = str(mesh)
         env["OPS_MON_MESH_STATE_DIR"] = str(root / "mesh")

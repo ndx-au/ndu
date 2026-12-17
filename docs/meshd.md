@@ -1,6 +1,30 @@
 # Mesh daemon
 
-Mesh is off by default. Running `meshd`, `meshd status` or `meshd peers` never starts a daemon or opens a listening socket. `--json` on status or peers provides a stable machine-readable result. The owner-only status path reports the selected interface, running or degraded state, the opted-in listening address and peer route states. A peer entry can show a conflict or a rejected telemetry probe.
+**Alpha.6 limitation.** The installer’s optional service starts a local broker. It does not publish live Ops Mon metrics or discover other machines. A running daemon can return empty observations. For a working fleet view today, use [configured SSH hosts](../ops-mon/docs/configuration.md). See the [first-use trial](ux/mesh-trial.md) for the tested behavior.
+
+## M7 candidate
+
+Open `ops-mon` to see local diagnostics. When another participating machine sends a fresh observation, the dashboard switches to the fleet grid. A discovered peer can be waiting for its first reading. Compare `ndu mesh status` and `ndu mesh peers` to distinguish an inactive broker, a missing route and missing measurements.
+
+Normal installations use a managed user service when available. Interactive viewers read a permitted running broker and never start one. Automatic mode uses the Tailscale CLI and the selected tailnet interface, subject to network policy. If Tailscale is unavailable, local monitoring continues. LAN publication requires consent for the identified LAN. Unknown networks remain off. The automatic TCP port is 43111.
+
+**Who can read the data?** Mesh has no application login. Treat every reachable peer on a participating network as a potential reader. The stream carries aggregate measurements such as CPU, available memory, pressure and service counts. Process names, PIDs, command lines and service names stay local. Peer identifiers are labels and do not establish identity.
+
+| Goal | Command |
+| --- | --- |
+| Inspect automatic participation | `ndu mesh status --json` |
+| See peer observations | `ndu mesh peers` |
+| Skip participation for this viewer | `ops-mon --standalone` or `ops-man tui --standalone` |
+| Stop automatic participation persistently | `ndu mesh disable` |
+| Restore automatic participation | `ndu mesh enable` |
+| Allow or refuse the current LAN | `ndu mesh lan allow` or `ndu mesh lan deny` |
+| Clear the current LAN decision | `ndu mesh lan forget` |
+
+A standalone viewer leaves other users of an existing broker alone. Use the persistent disable command to withdraw the managed installation. Explicitly operated legacy brokers retain their original lifecycle.
+
+## Manual broker operation
+
+Running `meshd`, `meshd status` or `meshd peers` never starts a daemon or opens a listening socket. `--json` on status or peers provides a stable machine-readable result. The owner-only status path reports the selected interface, running or degraded state, the opted-in listening address and peer route states. A peer entry can show a conflict or a rejected telemetry probe.
 
 - `meshd run` starts a local endpoint in the foreground. It requires an owned, private `XDG_RUNTIME_DIR`. The regular subscription socket never accepts a control request. The separate owner-only management socket supports status, peers and stop.
 - `meshd enable` installs and enables the persistent Linux systemd user service. A missing or rejecting user service manager reports failure. Retry enable after resolving the manager, or disable to withdraw participation. A running service does not stop as its last viewer disconnects.

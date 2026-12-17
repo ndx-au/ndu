@@ -11,14 +11,16 @@ use std::process;
 fn print_usage(out: &mut dyn std::io::Write) {
     let _ = writeln!(
         out,
-        "usage: ndx-dev-utils [-h] [--quiet] [--plain] [--replace] [--force] [--no-services] [--binaries-only] [--rollback] [-rm] [--validate-manifest PATH] [--pinned-key HEX] [--manifest SRC] [--channel alpha|beta|stable|dev|release] [--version TAG] [--visibility private|public]\n       ndx-dev-utils <--install-skills|--update-skills|--remove-skills|--list-skills> [--skill-harness NAME]..."
+        "usage: ndx-dev-utils [-h] [--quiet] [--plain] [--replace] [--force] [--no-services] [--binaries-only] [--standalone] [--rollback] [-rm] [--validate-manifest PATH] [--pinned-key HEX] [--manifest SRC] [--channel alpha|beta|stable|dev|release] [--version TAG] [--visibility private|public]\n       ndx-dev-utils <--install-skills|--update-skills|--remove-skills|--list-skills> [--skill-harness NAME]..."
     );
 }
 
 fn print_help() {
     print_usage(&mut std::io::stdout());
     println!("\nInstall or refresh the coordinated NDX utilities.\n");
-    println!("  --plain  omit terminal artwork\n");
+    println!(
+        "  --plain       omit terminal artwork\n  --standalone  persistently opt out of mesh participation\n"
+    );
     println!("  --install-skills  install skills and opt in to suite refresh");
     println!("  --update-skills   refresh skills on opted-in harnesses");
     println!("  --remove-skills   remove unmodified managed skills and opt out");
@@ -36,22 +38,38 @@ fn exit_usage_err(msg: &str) -> ! {
 }
 
 fn main() {
-    let mut os_args = env::args_os();
+    let name = if build_client::is_alias(&env::args_os().next().unwrap_or_default()) {
+        "ndu"
+    } else {
+        "ndx-dev-utils"
+    };
+    ndu_observation::dispatch(name, env!("CARGO_PKG_VERSION"));
+    run_main(name);
+    let _ = ndu_observation::finish(name, process::ExitCode::SUCCESS);
+}
+fn run_main(name: &str) {
+    let mut os_args = ndu_observation::args();
     let binary = os_args.next().unwrap_or_default();
     let first = os_args.next();
     if first.as_deref() == Some(std::ffi::OsStr::new("build")) {
-        process::exit(build_client::run(os_args));
+        let status = build_client::run(os_args);
+        let _ = ndu_observation::finish(name, process::ExitCode::from(status as u8));
+        process::exit(status);
     }
     unsafe {
         env::set_var("GH_PROMPT_DISABLED", "1");
     }
     if build_client::is_alias(&binary) {
-        process::exit(cli::run(first.into_iter().chain(os_args)));
+        let status = cli::run(first.into_iter().chain(os_args));
+        let _ = ndu_observation::finish(name, process::ExitCode::from(status as u8));
+        process::exit(status);
     }
     let mut opts = Options::default();
     let mut skill_action = None;
     let mut skill_harnesses = Vec::new();
-    let mut args = env::args().skip(1);
+    let mut args = ndu_observation::args()
+        .skip(1)
+        .map(|s| s.to_string_lossy().into_owned());
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "-h" | "--help" => {
@@ -81,6 +99,7 @@ fn main() {
             "--replace" => opts.replace = true,
             "--force" => opts.force = true,
             "--no-services" => opts.no_services = true,
+            "--standalone" => opts.standalone = true,
             "--binaries-only" => {
                 opts.no_services = true;
                 opts.no_skills = true;
@@ -144,6 +163,7 @@ fn main() {
             || opts.manifest.is_some()
             || opts.version.is_some()
             || opts.no_skills
+            || opts.standalone
         {
             exit_usage_err(
                 "skills actions cannot be combined with suite installation or removal options",
@@ -169,6 +189,7 @@ fn main() {
         rollback(&opts)
     } else {
         install(&opts).and_then(|()| {
+            cli::offer_mesh(&opts);
             if env::var_os("NDU_OFFER_SKILLS").is_some_and(|value| value == "1") {
                 cli::offer_setup(&opts)?;
             }

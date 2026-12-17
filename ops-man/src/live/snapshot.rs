@@ -141,7 +141,11 @@ pub(super) fn read(path: &Path) -> Result<Reading, State> {
         source.reads.push("workloads".into());
         data["workloads"] = json!(workloads);
     }
-    Ok(Reading { source, data })
+    Ok(Reading {
+        source,
+        data,
+        diagnostic: None,
+    })
 }
 
 #[derive(Deserialize)]
@@ -265,7 +269,11 @@ pub(super) fn parse_document(value: Value, now: u64) -> Result<Reading, State> {
             "retained_are_full_journal": !journal.truncated,
         });
     }
-    Ok(Reading { source, data })
+    Ok(Reading {
+        diagnostic: (doc.freshness == "expired").then_some("Resource Cop observation expired"),
+        source,
+        data,
+    })
 }
 
 #[cfg(test)]

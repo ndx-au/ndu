@@ -1,5 +1,11 @@
 # Full-auto exit report
 
+## Suite M7 · Partial qualification
+
+Independent Linux checks passed for bounded process rankings, terminal-width handling and offline history (#151 and #153). The [installed provider retest](../docs/ux/providers-retest.md) and [integrated controls](../docs/ux/provider-controls.md) cover private automatic ingress, age, withdrawal, restart and the standalone path. P19 and P20 retain open platform and component acceptance checks. Only projected aggregate observations cross the mesh.
+
+## Previous run
+
 - Repository `ndx-au/resource-cop`, branch `main`
 - Reconciled UTC `2026-12-16T00:23:44Z`
 - Reviewed integration revision `e8561af`

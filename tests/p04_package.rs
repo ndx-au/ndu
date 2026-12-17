@@ -324,7 +324,34 @@ fn failure(output: Output, diagnostic: &str) {
 }
 
 #[test]
-fn signed_optional_mesh_release_preserves_off_defaults_and_rolls_back() {
+fn edited_provider_unit_blocks_activation_before_release_switch() {
+    let fixture = Fixture::new("provider-edit");
+    fixture.package();
+    let v1 = fixture.write_release("first", "0.2.0", Bundle::Present);
+    let v2 = fixture.write_release("second", "0.2.1", Bundle::Present);
+    success(fixture.install(&v1, &["--standalone"]));
+    let unit = fixture.home.join(if cfg!(target_os = "macos") {
+        "Library/LaunchAgents/au.ndx.dev-utils.resource-copd.plist"
+    } else {
+        ".config/systemd/user/ndx-resource-copd.service"
+    });
+    let original = fs::read_to_string(&unit).unwrap();
+    let edited = format!("{original}# local change\n");
+    fs::write(&unit, &edited).unwrap();
+    let current = fs::read_link(fixture.current()).unwrap();
+    let calls = fs::read(&fixture.log).unwrap();
+    failure(fixture.install(&v2, &[]), "Service definition changed");
+    assert_eq!(fs::read_link(fixture.current()).unwrap(), current);
+    assert_eq!(fixture.linked_mesh_version(), "0.2.0");
+    assert_eq!(fs::read_to_string(&unit).unwrap(), edited);
+    assert_eq!(fs::read(&fixture.log).unwrap(), calls);
+    fs::write(&unit, original).unwrap();
+    success(fixture.install(&v2, &[]));
+    assert_eq!(fixture.linked_mesh_version(), "0.2.1");
+}
+
+#[test]
+fn signed_optional_mesh_release_preserves_standalone_and_rolls_back() {
     let fixture = Fixture::new("off");
     let package = fixture.package();
     let host = target_host().unwrap();
@@ -348,7 +375,7 @@ fn signed_optional_mesh_release_preserves_off_defaults_and_rolls_back() {
     let bad = fixture.write_release("bad", "0.2.2", Bundle::BadDigest);
     let missing = fixture.write_release("missing", "0.2.2", Bundle::ForeignTarget);
     let legacy = fixture.write_release("legacy", "0.2.2", Bundle::Absent);
-    success(fixture.install(&v1, &[]));
+    success(fixture.install(&v1, &["--standalone"]));
     fixture.quiet_mesh();
     assert!(
         fs::read_to_string(&fixture.log)
@@ -688,13 +715,13 @@ exit 98"#,
         r#"printf '%s\n' "$*" >> "$P04_MANAGER_LOG"
 case "$2:${3-}" in
     enable:--now)
-        if [ "$4" = ndu-meshd.service ]; then : > "$P04_MANAGER_LOG.mesh"; fi
+        if [ "$4" = ndu-meshd.service ]; then : > "$HOME/mesh-active"; fi
         ;;
     is-active:--quiet|is-enabled:--quiet)
-        if [ "$4" = ndu-meshd.service ]; then [ -f "$P04_MANAGER_LOG.mesh" ]; fi
+        if [ "$4" = ndu-meshd.service ]; then [ -f "$HOME/mesh-active" ]; fi
         ;;
     disable:--now)
-        if [ "$4" = ndu-meshd.service ]; then rm -f "$P04_MANAGER_LOG.mesh"; fi
+        if [ "$4" = ndu-meshd.service ]; then rm -f "$HOME/mesh-active"; fi
         ;;
 esac"#,
     );
@@ -720,12 +747,68 @@ esac"#,
         calls
             .matches("--user enable --now ndu-meshd.service")
             .count(),
-        1
+        2
     );
     assert!(calls.contains("--user is-active --quiet ndu-meshd.service"));
     assert!(fixture.home.join(".claude/skills/ndu/SKILL.md").is_file());
     let unit = fixture.home.join(".config/systemd/user/ndu-meshd.service");
     let contents = fs::read_to_string(&unit).unwrap();
-    assert!(contents.contains("run --persistent"));
+    assert!(contents.contains("run --auto --persistent"));
     assert!(!contents.contains("--listen"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn standalone_install_withdraws_managed_mesh_and_survives_refresh() {
+    let fixture = Fixture::new("mesh-standalone");
+    fixture.package();
+    let release = fixture.write_release_with_ndu("suite", "0.2.0", Bundle::Present, true);
+    let unit = fixture.home.join(".config/systemd/user/ndu-meshd.service");
+    let marker = fixture.home.join(".config/ndu/mesh-disabled");
+    let ndu = fixture.installed("ndu");
+
+    success(fixture.install(&release, &["--quiet"]));
+    assert!(unit.exists());
+    success(fixture.install(&release, &["--standalone", "--quiet"]));
+    assert!(marker.is_file());
+    assert!(!unit.exists());
+    let manager_calls = fs::read_to_string(&fixture.log).unwrap();
+    assert!(manager_calls.contains("--user disable --now ndu-meshd.service"));
+
+    success(fixture.install(&release, &["--quiet"]));
+    let calls_after_refresh = fs::read_to_string(&fixture.log).unwrap();
+    assert_eq!(
+        calls_after_refresh
+            .matches("--user enable --now ndu-meshd.service")
+            .count(),
+        1
+    );
+    let report = fixture
+        .command(&ndu)
+        .args(["mesh", "status", "--json"])
+        .output()
+        .unwrap();
+    assert!(report.status.success());
+    let status: Value = serde_json::from_slice(&report.stdout).unwrap();
+    assert_eq!(status["policy"]["reason"], "user-disabled");
+    assert_eq!(status["broker"]["state"], "stopped");
+
+    let report = fixture
+        .command(&ndu)
+        .args(["mesh", "enable", "--json"])
+        .output()
+        .unwrap();
+    assert!(report.status.success());
+    assert!(!marker.exists());
+    assert!(unit.exists());
+
+    let report = fixture
+        .command(&ndu)
+        .args(["mesh", "status", "--json"])
+        .env("NDU_MESH_DISABLED", "1")
+        .output()
+        .unwrap();
+    assert!(report.status.success());
+    let status: Value = serde_json::from_slice(&report.stdout).unwrap();
+    assert_eq!(status["policy"]["reason"], "administratively-disabled");
 }

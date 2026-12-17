@@ -2,7 +2,6 @@
 #![cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
 
 use std::ffi::OsString;
-use std::fs;
 use std::io::{BufReader, BufWriter};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -205,14 +204,9 @@ fn gate_3_tmog_handoff_and_missing_fallback() {
 
     let tmp = tempfile::tempdir().unwrap();
     let mock_tmog = tmp.path().join("tmog");
-    fs::write(&mock_tmog, "#!/bin/sh\nexit 0\n").unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = fs::metadata(&mock_tmog).unwrap().permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(&mock_tmog, perms).unwrap();
-    }
+    // A concurrent fork may briefly inherit a writable script descriptor
+    // until exec. Launch an existing executable through the mock PATH instead.
+    std::os::unix::fs::symlink("/usr/bin/true", &mock_tmog).unwrap();
 
     let path_env = OsString::from(tmp.path().as_os_str());
     let launched = launch_tmog_with_path_env(None, Some(&path_env));

@@ -312,6 +312,16 @@ mod tests {
         report
     }
 
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn fresh_local_service_still_requires_linux_for_controls() {
+        assert_eq!(
+            preview(&waiting(1, "first", "wait-alpha"), "cancel", "alpha", true),
+            Err("Controls require Linux")
+        );
+    }
+
+    #[cfg(target_os = "linux")]
     #[test]
     fn generation_or_identity_change_is_a_different_plan() {
         let first = preview(&waiting(1, "first", "wait-alpha"), "cancel", "alpha", true).unwrap();

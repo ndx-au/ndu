@@ -1,12 +1,12 @@
 # Alpha.7 qualification
 
-**HOLD** pending qualification. The release label applies to the suite. Workspace versions remain 0.2.0 for ndx-dev-utils and 0.1.0 for the viewers, Sleepi, Resource Cop and observation library. Keep the alpha.6 installer digests until a verified release exists.
+**[Published prerelease](https://github.com/ndx-au/ndu/releases/tag/v0.1.0-alpha.7)** for Linux x86-64 and macOS on Apple Silicon and Intel from `4ee5b2f`. The release label applies to the suite. Workspace versions remain 0.2.0 for ndx-dev-utils and 0.1.0 for the viewers, Sleepi, Resource Cop and observation library. The maintainer accepted the [incident history change](https://github.com/ndx-au/ndu/issues/153) for this alpha. Absent journals now report `no_recorded_data` with exit 0. Physical trials and Linux ARM64 are follow-ups.
 
-## Replacement trial candidate
+## Historical replacement trial candidate
 
 The [reviewed source](https://github.com/ndx-au/ndu/commit/ec3bce9ec9c0fd1a81567bc8b4b39f524f9bbdb3) includes the macOS reader and Linux memory fixes. The [offline kit](https://github.com/ndx-au/ndu/issues/214) contains nine unsigned executables for each of Linux x86-64 and Darwin ARM64. Its private inventory SHA-256 is `0bafeb762c0761b4093d6c3adafdfe15b43656bc2776bb19b8e54b6b23f95621`. Use the [trial protocol](ux/alpha-7-trials.md) with the independently trusted pin. The second Linux x86-64 build on WSL2 supplied a separate test result.
 
-The [four-target gate](https://github.com/ndx-au/ndu/issues/218) still needs Linux ARM64 and Darwin x86-64. [Physical qualification](https://github.com/ndx-au/ndu/issues/203) has zero verified cycles. Review the [absent incident history behavior](https://github.com/ndx-au/ndu/issues/153) before any release decision. Earlier results below apply only to their recorded revisions.
+At trial time the [four-target gate](https://github.com/ndx-au/ndu/issues/218) still needed Linux ARM64 and Darwin x86-64. [Physical qualification](https://github.com/ndx-au/ndu/issues/203) has zero verified cycles. Earlier results below apply only to their recorded revisions.
 
 ## Original candidate
 

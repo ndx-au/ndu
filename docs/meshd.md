@@ -2,7 +2,7 @@
 
 **Alpha.6 limitation.** The installer’s optional service starts a local broker. It does not publish live Ops Mon metrics or discover other machines. A running daemon can return empty observations. For a working fleet view today, use [configured SSH hosts](../ops-mon/docs/configuration.md). See the [first-use trial](ux/mesh-trial.md) for the tested behavior.
 
-## M7 candidate
+## Alpha.7
 
 Open `ops-mon` to see local diagnostics. When another participating machine sends a fresh observation, the dashboard switches to the fleet grid. A discovered peer can be waiting for its first reading. Compare `ndu mesh status` and `ndu mesh peers` to distinguish an inactive broker, a missing route and missing measurements.
 

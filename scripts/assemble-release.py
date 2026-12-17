@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble one NDU prerelease from all four native CI artifact sets."""
+"""Assemble one NDU prerelease from the specified native artifact sets."""
 
 import argparse
 import hashlib
@@ -7,14 +7,15 @@ import json
 from pathlib import Path
 import shutil
 
-from release_layout import BUNDLES, HOSTS, MARKER, SUPPORT_FILES
+from release_layout import BUNDLES, HOSTS, MARKER, SUPPORT_FILES, release_assets
 
 
-def assemble(artifacts, output):
+def assemble(artifacts, output, hosts=HOSTS):
+    release_assets(hosts)
     root = Path(__file__).resolve().parent.parent
     sources = {
         f"{binary}-{host}": artifacts / f"{bundle}-{host}" / f"{binary}-{host}"
-        for host in HOSTS
+        for host in hosts
         for bundle, binaries in BUNDLES.items()
         for binary in binaries
     }
@@ -42,8 +43,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifacts", type=Path, help="Directory containing native CI artifact directories")
     parser.add_argument("output", type=Path, help="New directory for the complete prerelease")
+    parser.add_argument("--target", action="append", choices=HOSTS,
+                        help="Include this target (repeat for each, default all)")
     args = parser.parse_args()
     try:
-        assemble(args.artifacts, args.output)
+        assemble(args.artifacts, args.output, args.target or HOSTS)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")

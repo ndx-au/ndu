@@ -484,7 +484,7 @@ P34 starts from the alpha.6 descendant containing the P33 implementation. Integr
 | [P34-S02](https://github.com/ndx-au/ndu/issues/191) | Integrate the Resource Cop fallback patch | P34-S01 |
 | [P34-S03](https://github.com/ndx-au/ndu/issues/192) | Freeze alpha.7 inventory and compatibility boundaries | P34-S02 |
 
-P35 follows integration and must qualify fallback enforcement and the open P33 operator contracts. P36 requires normal and serialized workspace checks, pressure and terminal replays and independent negative controls. P37 requires the reviewed revision to pass private checks, the four-target artifact matrix, install lifecycle and physical four-host trials. P38 requires explicit publication approval after those gates. See [candidate record](docs/alpha-7.md).
+P35 follows integration and must qualify fallback enforcement and the open P33 operator contracts. P36 requires normal and serialized workspace checks, pressure and terminal replays and independent negative controls. P37 tracks private checks, platform coverage, install lifecycle and physical four-host trials. P38 requires explicit publication approval after those gates. See [candidate record](docs/alpha-7.md).
 
 ### P35 · Product qualification
 
@@ -510,7 +510,7 @@ Enter after the five local P35 outcomes. The independent gate must distinguish l
 
 ### P37 · Private and physical qualification
 
-Preserve P37-S01 and P37-S02 as evidence for their original revision. The two platform failures found during integration require repairs and a new trial kit. Use private workers for all new checks. Repeat the four-target build and installation gates for the replacement revision. Publication remains on hold until the replacement passes the integrated gates and P38 is explicitly authorized.
+Preserve P37-S01 and P37-S02 as evidence for their original revision. The two platform failures found during integration require repairs and a new trial kit. Use private workers for all new checks. Repeat the four-target build and installation gates for the replacement revision. The maintainer authorized alpha.7 for verified targets. P37-S03 and P37-S07 remain open follow-ups. Neither is a prerequisite for this alpha.
 
 | Slice | Outcome | Depends on |
 | --- | --- | --- |
@@ -521,3 +521,11 @@ Preserve P37-S01 and P37-S02 as evidence for their original revision. The two pl
 | [P37-S05](https://github.com/ndx-au/ndu/issues/213) | Keep the locked Linux daemon below 8 MiB RSS | P36-S03 |
 | [P37-S06](https://github.com/ndx-au/ndu/issues/214) | Pin the replacement offline trial kit | P37-S04 and P37-S05 |
 | [P37-S07](https://github.com/ndx-au/ndu/issues/218) | Complete private builds and repeat installation checks for all four targets | P37-S06 |
+
+### P38 · Publish the scoped alpha
+
+The maintainer authorized Linux x86-64 and passing macOS builds for alpha.7. Disclose the history change in the release notes and keep Linux ARM64 on alpha.6. Verify the pinned signature, draft digests and public downloads before promoting the catalogue.
+
+| Slice | Outcome | Depends on |
+| --- | --- | --- |
+| [P38-S01](https://github.com/ndx-au/ndu/issues/219) | Publish and promote alpha.7 for verified targets | P37-S06 and explicit maintainer approval |

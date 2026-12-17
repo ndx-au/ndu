@@ -1,14 +1,8 @@
 # Consolidated NDU prerelease artifacts
 
-The [private launcher](private-builds.md) produces unsigned binaries only.
-The [archived assembly recipe](archived-workflows/native-suite-artifacts.yml)
-records the historical release requirements. Keep publication on hold until
-approved private workers reproduce the complete bundle and its provenance.
+Use the [private launcher](private-builds.md) for unsigned binaries. Build the five products at one reviewed commit. By default, assembly and signing require nine executables for each of four targets, the shell entry point, licenses and source attribution.
 
-The bundle requires all five products from one reviewed commit for Linux
-and macOS on x86-64 and ARM64. It contains all 36 native executables,
-the shell entry point, licenses, source attribution,
-`ndu-consolidated-v1.json` and `SHA256SUMS`.
+An approved alpha can select fewer targets. Repeat the same `--target` flags on assembly, signing, verification and public verification. For example, use `--target linux-x86_64 --target darwin-aarch64` for Linux x86-64 and Apple Silicon. Each selected target still requires all nine executables. Never fill an omitted target with older binaries. Check the selected architectures and release notes against the actual builds.
 
 ## Prepare and verify a release
 

@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 
-from release_layout import BUNDLES, HOSTS, MARKER, RELEASE_ASSETS
+from release_layout import BUNDLES, HOSTS, MARKER, release_assets
 
 MANIFEST = "ndu-release-v1.json"
 PUBLIC_KEY = "195c232463917e04ac2e517ab8f8a83b932d05e5a2dfa9148187530a3dbf5a8d"
@@ -31,13 +31,13 @@ def sums(digests):
     return "".join(f"{digest}  {name}\n" for name, digest in sorted(digests.items()))
 
 
-def checked_digests(directory, extra):
-    digests = {name: sha256(directory / name) for name in sorted(RELEASE_ASSETS)}
+def checked_digests(directory, extra, hosts=HOSTS):
+    digests = {name: sha256(directory / name) for name in sorted(release_assets(hosts))}
     sha256(directory / MARKER)
     marker = json.loads((directory / MARKER).read_bytes())
     if marker != {"schema": 1, "assets": digests}:
         raise ValueError(f"Release asset digests do not match {MARKER}")
-    expected = RELEASE_ASSETS | extra | {MARKER, "SHA256SUMS"}
+    expected = release_assets(hosts) | extra | {MARKER, "SHA256SUMS"}
     if {path.name for path in directory.iterdir()} != expected:
         raise ValueError("Unexpected files in release directory")
     digests[MARKER] = sha256(directory / MARKER)
@@ -56,9 +56,9 @@ def tag_channel(tag):
     return match.group(1) or "stable"
 
 
-def manifest(tag, digests):
+def manifest(tag, digests, hosts=HOSTS):
     version = tag[1:]
-    hosts = sorted(HOSTS)
+    hosts = sorted(hosts)
 
     def artifacts(binary):
         return {
@@ -130,16 +130,16 @@ def minimum_glibc(directory, host):
     return ".".join(map(str, max(versions))) if versions else None
 
 
-def catalogue(directory, tag, digests):
+def catalogue(directory, tag, digests, hosts=HOSTS):
     result = {
         "schema": 1,
         "tag": tag,
         **{
             f"installer_sha256_{host}": digests[f"ndx-dev-utils-{host}"]
-            for host in sorted(HOSTS)
+            for host in sorted(hosts)
         },
     }
-    for host in sorted(HOSTS):
+    for host in sorted(hosts):
         if host.startswith("linux-") and (version := minimum_glibc(directory, host)):
             result[f"minimum_glibc_{host}"] = version
     return result
@@ -159,13 +159,13 @@ def openssl(*args):
     ).stdout
 
 
-def sign(directory, output, tag, signing_key, pin):
+def sign(directory, output, tag, signing_key, pin, hosts=HOSTS):
     channel = tag_channel(tag)
-    digests = checked_digests(directory, set())
+    digests = checked_digests(directory, set(), hosts)
     expected_key = ED25519_SPKI_PREFIX + bytes.fromhex(pin)
     if openssl("pkey", "-in", signing_key, "-pubout", "-outform", "DER") != expected_key:
         raise ValueError("Signing key does not match the pinned NDU release key")
-    document = manifest(tag, digests)
+    document = manifest(tag, digests, hosts)
     with tempfile.TemporaryDirectory() as scratch:
         payload = Path(scratch) / "payload"
         payload.write_bytes(canonical_json(document))
@@ -182,19 +182,19 @@ def sign(directory, output, tag, signing_key, pin):
             shutil.copy2(directory / name, output / name)
         write_json(output / MANIFEST, document)
         channel_file = f"{channel}.json"
-        write_json(output / channel_file, catalogue(output, tag, digests))
+        write_json(output / channel_file, catalogue(output, tag, digests, hosts))
         digests.update({name: sha256(output / name) for name in (MANIFEST, channel_file)})
         (output / "SHA256SUMS").write_text(sums(digests))
-        verify(output, tag, pin)
+        verify(output, tag, pin, hosts)
     except BaseException:
         shutil.rmtree(output)
         raise
 
 
-def verify(directory, tag, pin):
+def verify(directory, tag, pin, hosts=HOSTS):
     channel_file = f"{tag_channel(tag)}.json"
-    digests = checked_digests(directory, {MANIFEST, channel_file})
-    if json.loads((directory / channel_file).read_bytes()) != catalogue(directory, tag, digests):
+    digests = checked_digests(directory, {MANIFEST, channel_file}, hosts)
+    if json.loads((directory / channel_file).read_bytes()) != catalogue(directory, tag, digests, hosts):
         raise ValueError("Public catalogue does not match the signed release assets")
     document = json.loads((directory / MANIFEST).read_bytes())
     signature = document.get("signature")
@@ -205,7 +205,7 @@ def verify(directory, tag, pin):
     if not isinstance(sig_hex, str) or not re.fullmatch(r"[0-9a-f]{128}", sig_hex):
         raise ValueError("Invalid Ed25519 release signature")
     document["signature"] = None
-    expected = manifest(tag, digests)
+    expected = manifest(tag, digests, hosts)
     if document != expected:
         raise ValueError("Signed manifest does not match the release assets")
     with tempfile.TemporaryDirectory() as scratch:
@@ -219,10 +219,10 @@ def verify(directory, tag, pin):
                 "-inkey", key, "-in", payload, "-sigfile", sig)
 
 
-def verify_public(tag, pin):
+def verify_public(tag, pin, hosts=HOSTS):
     channel = tag_channel(tag)
     base = f"https://github.com/ndx-au/ndu/releases/download/{tag}"
-    names = RELEASE_ASSETS | {MARKER, "SHA256SUMS", MANIFEST, f"{channel}.json"}
+    names = release_assets(hosts) | {MARKER, "SHA256SUMS", MANIFEST, f"{channel}.json"}
     with tempfile.TemporaryDirectory() as scratch:
         directory = Path(scratch)
         for name in sorted(names):
@@ -236,7 +236,7 @@ def verify_public(tag, pin):
                 ],
                 capture_output=True, check=True,
             )
-        verify(directory, tag, pin)
+        verify(directory, tag, pin, hosts)
 
 
 def main():
@@ -247,6 +247,8 @@ def main():
         if name != "verify-public":
             command.add_argument("directory", type=Path)
         command.add_argument("--tag", required=True)
+        command.add_argument("--target", action="append", choices=HOSTS,
+                             help="Expected alpha target (repeat for each, default all)")
         command.add_argument("--public-key", default=PUBLIC_KEY, help="Override only for fixtures")
         if name == "sign":
             command.add_argument("output", type=Path)
@@ -255,12 +257,15 @@ def main():
     try:
         if not re.fullmatch(r"[0-9a-f]{64}", args.public_key):
             raise ValueError("Expected a 32-byte lowercase hexadecimal public key")
+        hosts = args.target or HOSTS
+        if set(hosts) != set(HOSTS) and tag_channel(args.tag) != "alpha":
+            raise ValueError("Only alpha releases may specify a subset of targets")
         if args.action == "sign":
-            sign(args.directory, args.output, args.tag, args.signing_key, args.public_key)
+            sign(args.directory, args.output, args.tag, args.signing_key, args.public_key, hosts)
         elif args.action == "verify":
-            verify(args.directory, args.tag, args.public_key)
+            verify(args.directory, args.tag, args.public_key, hosts)
         else:
-            verify_public(args.tag, args.public_key)
+            verify_public(args.tag, args.public_key, hosts)
     except subprocess.CalledProcessError as error:
         detail = error.stderr
         if isinstance(detail, bytes):

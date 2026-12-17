@@ -1097,6 +1097,27 @@ class P01S03BootstrapAndPackagingTests(unittest.TestCase):
                     "sha256:" + catalogue[f"installer_sha256_{host}"],
                 )
 
+            # An alpha can name fewer targets, but each declared bundle must be complete.
+            partial = Path(tmp) / "partial"
+            subset = Path(tmp) / "subset"
+            targets = ["--target", "linux-x86_64", "--target", "darwin-aarch64"]
+            subprocess.run([sys.executable, "-B", script, artifacts, partial, *targets], check=True)
+            options = ["--public-key", pin, "--signing-key", key, *targets]
+            rejected = subprocess.run([*signer, "sign", partial, subset, "--tag", "v0.1.0",
+                                       *options], capture_output=True)
+            self.assertNotEqual(rejected.returncode, 0)
+            subprocess.run([*signer, "sign", partial, subset, "--tag", tag, *options], check=True)
+            check = [*signer, "verify", subset, "--tag", tag, "--public-key", pin]
+            subprocess.run([*check, *targets], check=True)
+            self.assertNotEqual(subprocess.run(check, capture_output=True).returncode, 0)
+            self.assertNotIn("installer_sha256_linux-aarch64",
+                             json.loads((subset / "alpha.json").read_text()))
+            if rust_bin:
+                subprocess.run([rust_bin, "--validate-manifest", subset / "ndu-release-v1.json",
+                                "--pinned-key", pin, "--quiet"], check=True)
+            (subset / "rcop-darwin-aarch64").unlink()
+            self.assertNotEqual(subprocess.run([*check, *targets], capture_output=True).returncode, 0)
+
             asset = signed / "sleepi-darwin-x86_64"
             original = asset.read_bytes()
             asset.unlink()

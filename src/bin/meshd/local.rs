@@ -655,17 +655,8 @@ fn output_drained(stream: &UnixStream) -> io::Result<bool> {
         tv_nsec: 0,
     };
     // SAFETY: both arrays contain one event and the timeout never blocks.
-    let count = unsafe {
-        libc::kevent64(
-            queue.as_raw_fd(),
-            &change,
-            1,
-            &mut event,
-            1,
-            0,
-            &timeout,
-        )
-    };
+    let count =
+        unsafe { libc::kevent64(queue.as_raw_fd(), &change, 1, &mut event, 1, 0, &timeout) };
     if count < 0 {
         return Err(io::Error::last_os_error());
     }

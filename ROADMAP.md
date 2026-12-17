@@ -510,10 +510,14 @@ Enter after the five local P35 outcomes. The independent gate must distinguish l
 
 ### P37 · Private and physical qualification
 
-Preserve the original P37-S01 and P37-S02 evidence for its tested revision. Use private workers for all new checks. The replacement trial kit [#214](https://github.com/ndx-au/ndu/issues/214) depends on the macOS delivery repair [#212](https://github.com/ndx-au/ndu/issues/212) and Linux memory repair [#213](https://github.com/ndx-au/ndu/issues/213). Repeat the four-target build and installation gates for the new revision. Keep publication on hold until all three slices have evidence for that revision and P38 is explicitly authorized.
+Preserve P37-S01 and P37-S02 as evidence for their original revision. The two platform failures found during integration require repairs and a new trial kit. Use private workers for all new checks. Repeat the four-target build and installation gates for the replacement revision. Publication remains on hold until the replacement passes the integrated gates and P38 is explicitly authorized.
 
 | Slice | Outcome | Depends on |
 | --- | --- | --- |
 | [P37-S01](https://github.com/ndx-au/ndu/issues/201) | Build the reviewed candidate for all four targets | P36-S03 #200 |
 | [P37-S02](https://github.com/ndx-au/ndu/issues/202) | Rehearse candidate installation and recovery | P37-S01 |
 | [P37-S03](https://github.com/ndx-au/ndu/issues/203) | Verify physical fleet and compatibility | P37-S01 and P37-S02 |
+| [P37-S04](https://github.com/ndx-au/ndu/issues/212) | Skip intermediate samples after a macOS reader stalls | P36-S03 |
+| [P37-S05](https://github.com/ndx-au/ndu/issues/213) | Keep the locked Linux daemon below 8 MiB RSS | P36-S03 |
+| [P37-S06](https://github.com/ndx-au/ndu/issues/214) | Pin the replacement offline trial kit | P37-S04 and P37-S05 |
+| [P37-S07](https://github.com/ndx-au/ndu/issues/218) | Complete private builds and repeat installation checks for all four targets | P37-S06 |

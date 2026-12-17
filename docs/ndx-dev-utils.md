@@ -2,17 +2,19 @@
 
 ## Install the public alpha
 
-Run from any directory as your normal user on Linux, WSL 2 or macOS (x86-64 or ARM64). You need curl, a POSIX shell and a SHA-256 utility. No GitHub login, Python, compiler or root access is required.
+Run from any directory as your normal user on Linux x86-64 (including WSL 2) or macOS on Apple Silicon and Intel. You need curl, a POSIX shell and a SHA-256 utility. No GitHub login, Python, compiler or root access is required.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh
 ```
 
+Linux ARM64 users can install the previous release by appending `-s -- --version v0.1.0-alpha.6` after `sh`. Alpha.7 does not include a Linux ARM64 build.
+
 The bootstrap verifies the native installer. The installer checks the signed release manifest and executable hashes before activation. To inspect the script first, read [install.sh](https://github.com/ndx-au/ndu/blob/main/install.sh). For binaries only, replace `| sh` with `| sh -s -- --binaries-only`. Add `$HOME/.local/bin` to PATH if necessary.
 
-## M7 candidate setup
+## Alpha.7 setup
 
-For the upcoming release, normal installation configures automatic participation on eligible tailnets. Interactive users can install skills and decide separately whether to share metrics on the current LAN. To opt out at installation, pass `--standalone` to the installer. A binaries-only install skips persistent service changes. See [mesh controls](meshd.md) for the participation policy.
+In alpha.7, normal installation configures automatic participation on eligible tailnets. Interactive users can install skills and decide separately whether to share metrics on the current LAN. To opt out at installation, pass `--standalone` to the installer. A binaries-only install skips persistent service changes. See [mesh controls](meshd.md) for the participation policy.
 
 ### Mesh connectivity
 
@@ -24,16 +26,16 @@ Run `ndu doctor`, `ndu mesh status` and `ndu mesh peers` on both hosts. Check ea
 - **Linux and macOS.** On Linux, restrict any inbound permission to trusted peers on the intended interface. On macOS, check whether the application firewall is waiting for permission for the installed `meshd`. Keep firewalls enabled. The installer never changes firewall rules. Avoid public port forwarding.
 - **WSL 2.** Check `wslinfo --networking-mode` when available. NAT can separate guest multicast and inbound traffic from the physical LAN. Windows connectivity alone does not establish guest reachability. Check both host and guest policy. For local viewing use `ops-mon --standalone`. For remote monitoring use a configured SSH profile when the guest is reachable over SSH.
 
-## What the alpha.6 installer is doing
+## What the installer does
 
 The shell reports platform and catalogue selection before downloading the native installer. The installer verifies the signed release, checks local files and reports which executables it downloads or reuses. A moving bar indicates activity when the total is unknown. It does not estimate time remaining. Redirect output for plain logs or use `ndu update --quiet` for unattended refresh.
 
 Check the printed locations when troubleshooting. The active release is under `~/.local/share/ndx-dev-utils/current` and command links are under `~/.local/bin`. Linux user units use `${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/`. macOS user services use `~/Library/LaunchAgents/`. A skipped service is not a failed binary installation.
 
-The interactive bootstrap reads your answers from the controlling terminal, even when piped to `sh`. It offers agent skills for detected harnesses first, then persistent meshd on supported systems. Existing opt-ins are reported without repeating the question. The choices are independent. Quiet and binaries-only installs skip optional prompts.
+The interactive bootstrap reads your answers from the controlling terminal, even when piped to `sh`. It offers agent skills for detected harnesses. Normal installation configures managed mesh participation on supported systems. Quiet and binaries-only installs skip optional prompts.
 
 - To inspect or install skills later, run `ndu skills list` or `ndu skills install`.
-- On Linux with user systemd, `meshd enable` manages `ndu-meshd.service`. Check `meshd status` or run `meshd disable` to remove that opt-in. Persistent local operation does not enable a network listener. See [mesh configuration](https://github.com/ndx-au/ndu/blob/main/docs/meshd.md) before sharing telemetry.
+- On Linux with user systemd, `meshd enable` manages `ndu-meshd.service`. Check `meshd status` or run `meshd disable` to remove that opt-in. Use `ndu mesh disable` to opt out of automatic participation. See [mesh configuration](https://github.com/ndx-au/ndu/blob/main/docs/meshd.md) before sharing telemetry.
 
 ## First run and maintenance
 

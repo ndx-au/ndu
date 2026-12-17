@@ -1,6 +1,6 @@
 # NDU · NDX Developer Utilities
 
-**Workspace candidate** · [Diagnose compilation pressure](docs/pressure-console.md) with `ndu --agent`. In either viewer press **h** to toggle guidance and **p** to toggle anomaly pinning. Check installed help before using these options on older releases.
+**[Alpha.7](https://github.com/ndx-au/ndu/releases/tag/v0.1.0-alpha.7)** · [Diagnose compilation pressure](docs/pressure-console.md) with `ndu --agent`. In either viewer press **h** to toggle guidance and **p** to toggle anomaly pinning. Check installed help before using these options on older releases.
 
 
 Find out why a workstation is slowing down, decide where to run a build and monitor a fleet from a terminal or coding agent.
@@ -10,25 +10,27 @@ Find out why a workstation is slowing down, decide where to run a build and moni
 - [Ops Man](ops-man/) brings service status and incident investigation into one console.
 - [Ops Mon](ops-mon/) displays local and remote telemetry in a grid or slideshow.
 
-## Preview the next release
+## What changed in alpha.7
 
-The M7 candidate opens local diagnostics in `ops-mon` and switches to a grid when another machine reports live telemetry. Press **Enter** to inspect a host, **d** for local diagnostics or **a** to resume automatic layout. In Ops Man, press **f** for the fleet.
+Alpha.7 opens local diagnostics in `ops-mon` and switches to a grid when another machine reports live telemetry. Press **Enter** to inspect a host, **d** for local diagnostics or **a** to resume automatic layout. In Ops Man, press **f** for the fleet.
 
-**Network default in the candidate.** The broker shares aggregate metrics with eligible tailnet peers automatically. LAN sharing requires a separate decision for each identifiable network. Use `ops-mon --standalone` for one local session or `ndu mesh disable` to opt out persistently. Review [what gets shared](docs/meshd.md) before using the candidate.
+**Network default in alpha.7.** The broker shares aggregate metrics with eligible tailnet peers automatically. LAN sharing requires a separate decision for each identifiable network. Use `ops-mon --standalone` for one local session or `ndu mesh disable` to opt out persistently. Review [what gets shared](docs/meshd.md) before enabling mesh.
 
 **Mesh connectivity.** Telemetry uses TCP 43111. LAN discovery uses multicast DNS on UDP 5353. The installer leaves firewall rules unchanged. If a peer is missing or has no readings, run `ndu mesh status` on both hosts and see [firewall and WSL 2 checks](docs/ndx-dev-utils.md#mesh-connectivity).
 
 ## Install the public alpha
 
-Run from any directory as your normal user on Linux, WSL 2 or macOS (x86-64 or ARM64). You need curl, a POSIX shell and a SHA-256 utility. No GitHub login, Python, compiler or root access is required.
+Run from any directory as your normal user on Linux x86-64 (including WSL 2) or macOS on Apple Silicon and Intel. You need curl, a POSIX shell and a SHA-256 utility. No GitHub login, Python, compiler or root access is required.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh
 ```
 
+Linux ARM64 users can install the previous release by appending `-s -- --version v0.1.0-alpha.6` after `sh`. Alpha.7 does not include a Linux ARM64 build.
+
 The bootstrap verifies the native installer. The installer checks the signed release manifest and executable hashes before activation. To inspect the script first, read [install.sh](https://github.com/ndx-au/ndu/blob/main/install.sh). For binaries only, replace `| sh` with `| sh -s -- --binaries-only`. Add `$HOME/.local/bin` to PATH if necessary.
 
-Watch the terminal for the selected version, transfer progress, verification results and service paths. In alpha.6, choose whether to install agent skills and, on Linux with a user service manager, whether to start the persistent local mesh daemon. You can decline either and enable it later.
+Watch the terminal for the selected version, transfer progress, verification results and service paths. For a persistent mesh opt-out, replace `| sh` with `| sh -s -- --standalone`.
 
 ## First run and maintenance
 

@@ -1,5 +1,8 @@
 """Synthetic control data for the offline reviewer, never physical evidence."""
 import copy
+import hashlib
+import subprocess
+import sys
 import json
 from pathlib import Path
 import tempfile
@@ -38,6 +41,56 @@ class Gate(unittest.TestCase):
     def setUp(self):
         self.doc, self.assets = control()
         self.limits = self.doc["limits"].copy()
+
+    def test_candidate_cli(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            pin, marker, evidence, limits = [root / k for k in ("pin", "marker", "data", "limits")]
+            revision = "b" * 40
+            targets = [q.HOSTS[0], q.HOSTS[-1]]
+            raw = {"revision": revision, "assets": {
+                f"{name}-{host}": "a" * 64 for name in q.NAMES for host in targets}}
+
+            def write_pin():
+                marker.write_text(json.dumps(raw))
+                pin.write_text(json.dumps(dict(schema="ndu-trial-v1", revision=revision,
+                    targets=targets, marker_sha256=hashlib.sha256(marker.read_bytes()).hexdigest())))
+
+            def run(code, *args):
+                result = subprocess.run([sys.executable, "-B", q.__file__, *args],
+                                        capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, code, result.stderr)
+                if code != 2:
+                    return json.loads(result.stdout)
+
+            write_pin()
+            self.assertEqual(run(0, "--template")["revision"], q.REVISION)
+            self.assertEqual(run(0, "--candidate", pin, "--template")["revision"], revision)
+            limits.write_text(json.dumps(self.limits))
+            args = ["--marker", marker, "--evidence", evidence, "--approved-limits", limits]
+            candidate = ["--candidate", pin, *args]
+            self.doc["revision"] = revision
+            evidence.write_text(json.dumps(self.doc))
+            run(2, *args)
+            self.assertIn("B.binary_mismatch", run(1, *candidate)["gaps"])
+            for person in self.doc["participants"].values():
+                person["target"] = targets[0]
+            evidence.write_text(json.dumps(self.doc))
+            self.assertEqual(run(0, *candidate)["status"], "ready_for_review")
+            self.doc["revision"] = q.REVISION
+            evidence.write_text(json.dumps(self.doc))
+            run(1, *candidate)
+            marker.write_bytes(marker.read_bytes() + b" ")
+            run(2, *candidate)
+            raw["revision"] = "c" * 40
+            write_pin()
+            run(2, *candidate)
+            raw["revision"] = revision
+            raw["assets"].popitem()
+            write_pin()
+            run(2, *candidate)
+            pin.write_text('{"revision":1,"revision":2}')
+            run(2, "--candidate", pin, "--template")
 
     def test_complete_matrix(self):
         report = q.review(self.doc, self.assets, self.limits)

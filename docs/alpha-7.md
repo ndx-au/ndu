@@ -2,6 +2,14 @@
 
 **HOLD** pending qualification. The release label applies to the suite. Workspace versions remain 0.2.0 for ndx-dev-utils and 0.1.0 for the viewers, Sleepi, Resource Cop and observation library. Keep the alpha.6 installer digests until a verified release exists.
 
+## Replacement trial candidate
+
+The [reviewed source](https://github.com/ndx-au/ndu/commit/ec3bce9ec9c0fd1a81567bc8b4b39f524f9bbdb3) includes the macOS reader and Linux memory fixes. The [offline kit](https://github.com/ndx-au/ndu/issues/214) contains nine unsigned executables for each of Linux x86-64 and Darwin ARM64. Its private inventory SHA-256 is `0bafeb762c0761b4093d6c3adafdfe15b43656bc2776bb19b8e54b6b23f95621`. Use the [trial protocol](ux/alpha-7-trials.md) with the independently trusted pin. The second Linux x86-64 build on WSL2 supplied a separate test result.
+
+The [four-target gate](https://github.com/ndx-au/ndu/issues/218) still needs Linux ARM64 and Darwin x86-64. [Physical qualification](https://github.com/ndx-au/ndu/issues/203) has zero verified cycles. Review the [absent incident history behavior](https://github.com/ndx-au/ndu/issues/153) before any release decision. Earlier results below apply only to their recorded revisions.
+
+## Original candidate
+
 The candidate includes the 55 commits on the M7 candidate line above origin/main at 1b2145d, four pressure-console commits through ef10dcd and the fallback integration at 7a24da4. The M7 line includes installer and provider lifecycle, network discovery, terminal and platform changes. Its hosted checks do not qualify this revision. The distribution manifest already changed after tagging alpha.6 to pin that release. Compare new work with d6e7612.
 
 Retain standalone operation, legacy machine streams and older installs. Verify upgrades from alpha.4 and alpha.6, rollback and removal. Open qualifications include mixed versions, physical LAN and tailnet observations and native platform behavior. See [viewer policy](decisions/0006-passive-viewers.md).

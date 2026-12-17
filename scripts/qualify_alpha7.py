@@ -6,6 +6,7 @@ import itertools
 import json
 import math
 from pathlib import Path
+import re
 import sys
 
 from release_layout import BUNDLES, HOSTS
@@ -36,11 +37,36 @@ def read(path):
     return json.loads(path.read_bytes(), object_pairs_hook=unique)
 
 
-def inventory(marker):
+def candidate_pin(path):
+    """Trust this operator-supplied record separately from collected evidence."""
+    pin = read(path)
+    if (not isinstance(pin, dict)
+            or set(pin) != {"schema", "revision", "marker_sha256", "targets"}
+            or pin["schema"] != "ndu-trial-v1"
+            or not re.fullmatch("[0-9a-f]{40}", pin["revision"])
+            or pin["revision"] == REVISION
+            or not re.fullmatch("[0-9a-f]{64}", pin["marker_sha256"])
+            or not isinstance(pin["targets"], list)
+            or not pin["targets"]
+            or len(set(pin["targets"])) != len(pin["targets"])
+            or not set(pin["targets"]).issubset(HOSTS)):
+        raise ValueError("invalid candidate pin")
+    return pin
+
+
+def inventory(marker, pin=None):
     raw = marker.read_bytes()
-    if hashlib.sha256(raw).hexdigest() != MARKER_SHA:
+    if hashlib.sha256(raw).hexdigest() != (pin["marker_sha256"] if pin else MARKER_SHA):
         raise ValueError("wrong alpha.7 artifact inventory")
-    return json.loads(raw)["assets"]
+    data = json.loads(raw, object_pairs_hook=unique)
+    if pin:
+        expected = {f"{name}-{host}" for name in NAMES for host in pin["targets"]}
+        if (set(data) != {"revision", "assets"} or data["revision"] != pin["revision"]
+                or not isinstance(data["assets"], dict) or set(data["assets"]) != expected
+                or any(not re.fullmatch("[0-9a-f]{64}", digest)
+                       for digest in data["assets"].values())):
+            raise ValueError("incomplete or mixed trial inventory")
+    return data["assets"]
 
 
 def fingerprints(directory):
@@ -51,7 +77,7 @@ def fingerprints(directory):
     return result
 
 
-def template():
+def template(revision=REVISION):
     sample = dict.fromkeys(("age_ms", "cpu", "reference_cpu", "memory_bytes",
                             "reference_memory_bytes", "sequence"))
     row = dict.fromkeys(("observed_at_ms", "transport", "discovery_ms", "connected_ms", "first_ms",
@@ -60,7 +86,7 @@ def template():
     participant = dict.fromkeys((*READINESS, "target", "digests", "lan_identity",
                                  "inbound_ready", "native_guard_verified"))
     return {
-        "revision": REVISION, "source": "unverified", "limits": dict.fromkeys(LIMITS),
+        "revision": revision, "source": "unverified", "limits": dict.fromkeys(LIMITS),
         "participants": dict.fromkeys("ABCD", participant),
         "runs": {t: [{"cycle": 1, "start_ms": None, "end_ms": None, "controls": dict.fromkeys(CONTROLS),
                       "paths": dict.fromkeys(PAIRS, row)}] for t in TRANSPORTS},
@@ -111,9 +137,9 @@ def path_failure(row, transport, limits):
     return None
 
 
-def review(doc, assets, approved_limits):
+def review(doc, assets, approved_limits, revision=REVISION, targets=HOSTS):
     gaps = []
-    if doc.get("revision") != REVISION or doc.get("source") != "physical":
+    if doc.get("revision") != revision or doc.get("source") != "physical":
         gaps.append("physical_source_or_revision")
     limits = doc.get("limits")
     if (not isinstance(limits, dict) or not all(number(limits.get(k)) for k in LIMITS)
@@ -129,7 +155,7 @@ def review(doc, assets, approved_limits):
         people = {}
     for label, person in people.items():
         target = person.get("target")
-        if target not in HOSTS or person.get("digests") != {
+        if target not in targets or person.get("digests") != {
                 name: assets[f"{name}-{target}"] for name in NAMES}:
             gaps.append(label + ".binary_mismatch")
         for key in (*READINESS, "lan_identity", "inbound_ready", "native_guard_verified"):
@@ -187,7 +213,7 @@ def review(doc, assets, approved_limits):
     windows.sort()
     if any(left[1] >= right[0] for left, right in zip(windows, windows[1:])):
         gaps.append("overlapping_transport_windows")
-    return {"revision": REVISION, "status": "hold" if gaps else "ready_for_review",
+    return {"revision": revision, "status": "hold" if gaps else "ready_for_review",
             "gaps": gaps, "transports": summary}
 
 
@@ -197,13 +223,19 @@ def main():
     group.add_argument("--template", action="store_true")
     group.add_argument("--bin-dir", type=Path, help="hash installed executables without running them")
     group.add_argument("--evidence", type=Path)
+    parser.add_argument("--candidate", type=Path, help="independently trusted private trial pin")
     parser.add_argument("--marker", type=Path, help="verified ndu-consolidated-v1.json")
     parser.add_argument("--approved-limits", type=Path,
                         help="separate JSON record of preapproved tolerances")
     args = parser.parse_args()
     try:
+        if args.candidate and args.bin_dir:
+            parser.error("--bin-dir computes local hashes independently of any candidate")
+        pin = candidate_pin(args.candidate) if args.candidate else None
+        revision = pin["revision"] if pin else REVISION
+        targets = pin["targets"] if pin else HOSTS
         if args.template:
-            report = template()
+            report = template(revision)
             for transport in TRANSPORTS:
                 first = report["runs"][transport][0]
                 report["runs"][transport] = [dict(first, cycle=n) for n in range(1, 11)]
@@ -213,8 +245,9 @@ def main():
             if not args.marker:
                 parser.error("--evidence requires --marker")
             limits = read(args.approved_limits) if args.approved_limits else None
-            report = review(read(args.evidence), inventory(args.marker), limits)
-    except (OSError, ValueError, AttributeError, TypeError, OverflowError, RecursionError):
+            report = review(read(args.evidence), inventory(args.marker, pin), limits,
+                            revision, targets)
+    except (OSError, KeyError, ValueError, AttributeError, TypeError, OverflowError, RecursionError):
         print("Invalid or unreadable input. Check file paths, inventory and evidence format.",
               file=sys.stderr)
         return 2

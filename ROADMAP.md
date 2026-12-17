@@ -484,7 +484,7 @@ P34 starts from the alpha.6 descendant containing the P33 implementation. Integr
 | [P34-S02](https://github.com/ndx-au/ndu/issues/191) | Integrate the Resource Cop fallback patch | P34-S01 |
 | [P34-S03](https://github.com/ndx-au/ndu/issues/192) | Freeze alpha.7 inventory and compatibility boundaries | P34-S02 |
 
-P35 follows integration and must qualify fallback enforcement and the open P33 operator contracts. P36 requires normal and serialized workspace checks, pressure and terminal replays and independent negative controls. P37 requires the reviewed revision to pass hosted checks, the four-target artifact matrix, install lifecycle and physical four-host trials. P38 requires explicit publication approval after those gates. See [candidate record](docs/alpha-7.md).
+P35 follows integration and must qualify fallback enforcement and the open P33 operator contracts. P36 requires normal and serialized workspace checks, pressure and terminal replays and independent negative controls. P37 requires the reviewed revision to pass private checks, the four-target artifact matrix, install lifecycle and physical four-host trials. P38 requires explicit publication approval after those gates. See [candidate record](docs/alpha-7.md).
 
 ### P35 · Product qualification
 
@@ -508,12 +508,12 @@ Enter after the five local P35 outcomes. The independent gate must distinguish l
 | [P36-S02](https://github.com/ndx-au/ndu/issues/199) | Qualify pressure and mixed-version workflows | P35-S01 through S05 |
 | [P36-S03](https://github.com/ndx-au/ndu/issues/200) | Independent decision on the local candidate | P36-S01 and P36-S02 |
 
-### P37 · Hosted and physical qualification
+### P37 · Private and physical qualification
 
-P36 cleared the candidate for hosted review. Keep publication on hold until all three slices have evidence and P38 is explicitly authorized.
+Preserve the original P37-S01 and P37-S02 evidence for its tested revision. Use private workers for all new checks. The replacement trial kit [#214](https://github.com/ndx-au/ndu/issues/214) depends on the macOS delivery repair [#212](https://github.com/ndx-au/ndu/issues/212) and Linux memory repair [#213](https://github.com/ndx-au/ndu/issues/213). Repeat the four-target build and installation gates for the new revision. Keep publication on hold until all three slices have evidence for that revision and P38 is explicitly authorized.
 
 | Slice | Outcome | Depends on |
 | --- | --- | --- |
-| [P37-S01](https://github.com/ndx-au/ndu/issues/201) | Build the reviewed candidate on hosted runners | P36-S03 #200 |
+| [P37-S01](https://github.com/ndx-au/ndu/issues/201) | Build the reviewed candidate for all four targets | P36-S03 #200 |
 | [P37-S02](https://github.com/ndx-au/ndu/issues/202) | Rehearse candidate installation and recovery | P37-S01 |
 | [P37-S03](https://github.com/ndx-au/ndu/issues/203) | Verify physical fleet and compatibility | P37-S01 and P37-S02 |

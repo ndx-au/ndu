@@ -10,7 +10,7 @@ import tempfile
 import time
 import unittest
 
-from qualify_alpha7 import inventory
+from qualify_alpha7 import candidate_pin, inventory
 
 
 @unittest.skipUnless(__name__ == "__main__", "requires verified Linux release binaries")
@@ -103,6 +103,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("suite", type=Path)
     parser.add_argument("alpha6", type=Path)
+    parser.add_argument("--candidate", type=Path, help="trusted private trial pin")
     args = parser.parse_args()
-    assets = inventory(args.suite / "ndu-consolidated-v1.json")
+    pin = candidate_pin(args.candidate) if args.candidate else None
+    assets = inventory(args.suite / "ndu-consolidated-v1.json", pin)
     unittest.main(argv=[__file__], verbosity=2)

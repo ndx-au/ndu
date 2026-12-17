@@ -1,6 +1,22 @@
 # Alpha.7 physical qualification
 
-**HOLD** for [P37-S03](https://github.com/ndx-au/ndu/issues/203). The [candidate](https://github.com/ndx-au/ndu/pull/204) is `dea566bc997cd7e8756dadaeba5e23b674bcea74`. No four-participant cycle has been verified. A green synthetic control only checks the evidence reader.
+**HOLD** for [P37-S03](https://github.com/ndx-au/ndu/issues/203). The original [candidate](https://github.com/ndx-au/ndu/pull/204) is `dea566bc997cd7e8756dadaeba5e23b674bcea74`. No four-participant cycle has been verified. A green synthetic control only checks the evidence reader.
+
+## New private trial kits
+
+Use a separate private directory per reviewed revision. Without `--candidate`, the verifier continues to require the original revision and inventory. For a later build, obtain the trusted pin separately from the evidence collector. Compare its revision and marker digest with the reviewed build record. An unsigned trial kit cannot be used as a release manifest.
+
+The pin has exactly four fields. Set `schema` to `ndu-trial-v1`, `revision` to the full lowercase commit ID, `marker_sha256` to the lowercase SHA-256 of the exact marker bytes and `targets` to the distinct applicable host keys in `scripts/release_layout.py`. The private marker contains only `revision` and `assets`. Each asset key joins an executable name and a target with a hyphen. Its value is the lowercase SHA-256 of that executable. Include all nine executables for each declared target. A missing build excludes that target from the trial and leaves the release matrix incomplete.
+
+Use the following commands for the new kit in place of the historical commands below. Keep the separate approvals, observations and review requirements in force. Run the compatibility command only in an isolated Linux x86-64 test environment.
+
+```sh
+umask 077
+python3 -B scripts/qualify_alpha7.py --candidate "$PIN" --template > "$PRIVATE/trial.json"
+python3 -B scripts/qualify_alpha7.py --candidate "$PIN" --evidence "$PRIVATE/trial.json" \
+  --approved-limits "$PRIVATE/approved-limits.json" --marker "$SUITE/ndu-consolidated-v1.json"
+python3 -B scripts/test_alpha7_compatibility.py --candidate "$PIN" "$SUITE" "$OLD"
+```
 
 ## Compatibility decision
 

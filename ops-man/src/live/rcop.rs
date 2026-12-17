@@ -138,5 +138,9 @@ pub(super) fn parse(value: Value, now: u64) -> Result<Reading, State> {
             data["workloads"] = Value::Array(rows);
         }
     }
-    Ok(Reading { source, data })
+    Ok(Reading {
+        source,
+        data,
+        diagnostic: None,
+    })
 }

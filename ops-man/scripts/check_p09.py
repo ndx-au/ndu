@@ -4,12 +4,14 @@ from mesh_observer_fixture import subscribe
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+from unittest.mock import patch
 
 from jsonschema import Draft202012Validator
 from terminal import ENTER, ESC, terminal
@@ -33,7 +35,8 @@ def rejected(label, fn, *args):
 
 
 def run_cli(*args, code=0, env=None):
-    merged_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": "/tmp", "TMPDIR": "/tmp"}
+    scratch = tempfile.gettempdir()
+    merged_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": scratch, "TMPDIR": scratch}
     if env:
         merged_env.update(env)
     proc = subprocess.run(
@@ -52,8 +55,8 @@ def run_cli(*args, code=0, env=None):
 
 
 def check_s01_schema_and_missing_unknown():
-    demo, raw1 = run_cli("--mesh", "--fixture", "demo", "--now-ms", "1700000000000")
-    _, raw2 = run_cli("--mesh", "--fixture", "demo", "--now-ms", "1700000000000")
+    demo, raw1 = run_cli("--mesh", "--fixture", "demo", "--now-ms", "1700000000000", code=3)
+    _, raw2 = run_cli("--mesh", "--fixture", "demo", "--now-ms", "1700000000000", code=3)
     assert raw1 == raw2, "Deterministic JSON ordering failed"
     assert demo["command"] == "mesh"
     assert demo["host"] == "mesh"
@@ -61,6 +64,8 @@ def check_s01_schema_and_missing_unknown():
     assert demo["data"]["target_namespace"] == "mesh"
     assert demo["data"]["read_only"] is True
     assert demo["sources"]["mesh"]["actions"] == []
+    assert demo["outcome"] == "partial"
+    assert (demo["data"]["summary"]["total"], demo["data"]["summary"]["reporting"]) == (3, 2)
 
     peers = {p["peer"]: p for p in demo["data"]["peers"]}
     p0 = peers["7c2a9cb6-8b39-4e58-a69e-b2cb3648d799"]
@@ -71,23 +76,23 @@ def check_s01_schema_and_missing_unknown():
     assert p0["providers"]["sleepi"]["asleep"] == 3
 
     p3 = peers["3b2c4d5e-0003-4e58-a69e-b2cb3648d703"]
-    assert p3["providers"]["ops-mon"]["cpu_percent"] is None
-    assert p3["providers"]["ops-mon"]["memory_available_bytes"] is None
-    assert p3["providers"]["sleepi"]["awake"] is None
-    assert p3["providers"]["sleepi"]["asleep"] is None
-    assert p3["providers"]["resource-cop"]["availability"] == "unavailable"
-    assert p3["pressure"] is None
+    def assert_unknown_measurements(peer):
+        assert peer["freshness"] == "fresh"
+        assert peer["telemetry"] == "unavailable"
+        assert peer["providers"]["ops-mon"]["cpu_percent"] is None
+        assert peer["providers"]["ops-mon"]["memory_available_bytes"] is None
+        assert peer["providers"]["sleepi"]["awake"] is None
+        assert peer["providers"]["sleepi"]["asleep"] is None
+        assert peer["providers"]["resource-cop"]["availability"] == "unavailable"
+        assert peer["pressure"] is None
+
+    assert_unknown_measurements(p3)
 
     # Known-bad control: omitted counter mapped to 0 must fail
     bad_p3 = json.loads(json.dumps(p3))
     bad_p3["providers"]["sleepi"]["awake"] = 0
-    rejected(
-        "omitted counter mapped to 0",
-        lambda p: (_ for _ in ()).throw(AssertionError())
-        if p["providers"]["sleepi"]["awake"] is not None
-        else None,
-        bad_p3,
-    )
+    rejected("omitted counter mapped to 0", assert_unknown_measurements, bad_p3)
+    rejected("empty peer counted as reporting", assert_unknown_measurements, dict(p3, telemetry="reporting"))
     print("P09-S01 passed")
 
 
@@ -144,6 +149,46 @@ def check_s02_bounded_subscription_and_isolation():
         assert live_rep["sources"]["mesh"]["state"] == "fresh"
         assert live_rep["data"]["peers"][0]["peer"] == "live-peer-01"
 
+        def encode(peer, sequence, providers):
+            return json.dumps({
+                "version": 1, "peer": peer, "session": "snapshot-session",
+                "seq": sequence, "providers": providers,
+            }).encode() + b"\n"
+
+        subscriber_closed = threading.Event()
+
+        def serve_snapshot():
+            conn, _ = srv.accept()
+            with conn:
+                subscribe(conn, encode("local-empty", 1, {}))
+                # The broker sends local and remote summaries on separate ticks.
+                time.sleep(0.06)
+                conn.sendall(
+                    encode("remote-live", 9, {"ops-mon": {"age_ms": 30, "cpu_percent": 0}})
+                    + encode("remote-live", 8, {"ops-mon": {"age_ms": 30, "cpu_percent": 90}})
+                    + encode("remote-stale", 1, {"sleepi": {"age_ms": 20_000, "awake": 2}})
+                )
+                if conn.recv(1) == b"":
+                    subscriber_closed.set()
+
+        t = threading.Thread(target=serve_snapshot, daemon=True)
+        t.start()
+        started = time.monotonic()
+        snapshot, _ = run_cli("--mesh", code=3, env={"NDU_MESHD_SOCKET": str(sock_path), "HOME": tmp})
+        assert time.monotonic() - started < 2, "one-shot subscriber exceeded its deadline"
+        assert subscriber_closed.wait(timeout=2), "one-shot subscriber did not close cleanly"
+        t.join(timeout=2)
+        peers = {peer["peer"]: peer for peer in snapshot["data"]["peers"]}
+        assert set(peers) == {"local-empty", "remote-live", "remote-stale"}
+        assert peers["local-empty"]["telemetry"] == "unavailable"
+        assert peers["remote-live"]["telemetry"] == "reporting"
+        assert peers["remote-live"]["providers"]["ops-mon"]["cpu_percent"] == 0
+        assert peers["remote-stale"]["telemetry"] == "stale"
+        assert peers["remote-stale"]["providers"]["sleepi"]["awake"] == 2
+        summary = snapshot["data"]["summary"]
+        assert (summary["total"], summary["reporting"], summary["telemetry_stale"]) == (3, 1, 1)
+        assert snapshot["sources"]["mesh"]["actions"] == []
+
         for mode in ("fragmented", "mismatch", "deny", "raw", "accept"):
             payload = b"" if mode == "accept" else frame
             t = threading.Thread(target=serve_once, args=(payload, mode), daemon=True)
@@ -190,6 +235,14 @@ def check_s02_bounded_subscription_and_isolation():
         t.join(timeout=2)
         assert mal_rep["sources"]["mesh"]["state"] == "malformed"
         assert b"rejected-host.example" not in json.dumps(mal_rep).encode()
+
+        private_key = b'{"rejected-key.example":"private"}\n'
+        t = threading.Thread(target=serve_once, args=(private_key,), daemon=True)
+        t.start()
+        key_rep, raw_key = run_cli("--mesh", code=4, env={"NDU_MESHD_SOCKET": str(sock_path), "HOME": tmp})
+        t.join(timeout=2)
+        assert key_rep["errors"][0]["code"] == "unknown_field"
+        assert b"rejected-key.example" not in raw_key
         srv.close()
 
         # 5. Unexpected network/wildcard endpoints rejected
@@ -203,7 +256,8 @@ def check_s03_cli_tui_parity_and_8peers():
     rep, _ = run_cli("--mesh", "--fixture", "mesh-8peers", "--now-ms", "1700000000000", code=3)
     assert rep["outcome"] == "partial"
     s = rep["data"]["summary"]
-    assert (s["total"], s["fresh"], s["stale"], s["malformed"]) == (8, 6, 1, 1), s
+    assert (s["total"], s["reporting"], s["telemetry_stale"], s["malformed"]) == (8, 6, 1, 1), s
+    assert (s["fresh"], s["stale"]) == (6, 1), s
     assert b"fixture.example" not in json.dumps(rep).encode()
 
     for size in ((80, 24), (120, 40)):
@@ -213,7 +267,7 @@ def check_s03_cli_tui_parity_and_8peers():
         ]:
             with terminal(BIN, size, fixture=None, flags=flags, **env) as tty:
                 display = tty.wait("MESH FLOOR (READ-ONLY)", "MESH PEERS", "p-00000001", "p-00000008")
-                assert "Fresh 6" in display and "Stale 1" in display and "Malformed 1" in display
+                assert "Reporting 6" in display and "Stale 1" in display and "Malformed 1" in display
                 assert "fixture.example" not in display
                 if size == (80, 24):
                     detail = tty.wait("PEER / INSPECT", "Namespace   mesh", keys=ENTER)
@@ -257,7 +311,12 @@ def check_s04_identity_isolation_and_negative_controls():
         rcop.write_text("#!/bin/sh\nexit 1\n")
         rcop.chmod(0o700)
 
-        env = {"PATH": f"{root}:/usr/bin:/bin", "HOME": str(root), "TMPDIR": str(root)}
+        env = {
+            "PATH": f"{root}:/usr/bin:/bin",
+            "HOME": str(root),
+            "TMPDIR": str(root),
+            "NDU_MESHD_SOCKET": str(root / "missing.sock"),
+        }
         # TUI with --mesh --controls: mesh tab is [READ-ONLY], switching to local tab (']') has [CONTROLS]
         with terminal(BIN, (120, 40), fixture=None, flags=("--mesh", "--controls"), **env) as tty:
             tty.wait("mesh", "[READ-ONLY]", "MESH FLOOR (READ-ONLY)")
@@ -283,9 +342,58 @@ def check_s04_identity_isolation_and_negative_controls():
     print("P09-S04 passed")
 
 
+def check_automatic_fleet_readiness():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        binary = root / "ops-man"
+        shutil.copy2(BIN, binary)
+        sibling = root / "meshd"
+        sibling.write_text(
+            '#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/sibling-args.tmp"\n'
+            'mv "$HOME/sibling-args.tmp" "$HOME/sibling-args"\n'
+        )
+        sibling.chmod(0o700)
+        path_dir = root / "path"
+        path_dir.mkdir()
+        decoy = path_dir / "meshd"
+        decoy.write_text('#!/bin/sh\nprintf "unexpected\\n" > "$HOME/path-broker"\n')
+        decoy.chmod(0o700)
+        sock = root / ".local/state/ndu/run/ndu/meshd.sock"
+        sock.parent.mkdir(parents=True)
+
+        env = {"PATH": f"{path_dir}:/usr/bin:/bin", "HOME": tmp, "TMPDIR": tmp}
+        with patch.dict(os.environ, env, clear=True), socket.socket(socket.AF_UNIX) as server:
+            # A passive viewer must work before the endpoint appears.
+            with terminal(binary, (120, 40), fixture=None) as tty:
+                tty.wait("Overview", "f Fleet", timeout=3)
+                assert not (root / "sibling-args").exists()
+                assert not (root / "path-broker").exists()
+                server.bind(str(sock))
+                server.listen(1)
+                server.settimeout(3)
+                with server.accept()[0] as conn:
+                    subscribe(conn)
+                    tty.wait("Overview", "f Fleet", "Waiting for live peers", timeout=7)
+                    tty.wait("MESH FLOOR (READ-ONLY)", "Waiting for live peers", keys=b"f")
+                    frame = json.dumps({
+                        "version": 1,
+                        "peer": "fleet-peer",
+                        "session": "fleet-session",
+                        "seq": 1,
+                        "providers": {"sleepi": {"age_ms": 0, "awake": 0}},
+                    }).encode() + b"\n"
+                    conn.sendall(frame)
+                    tty.wait("fleet-peer", "Seen 1", "Reporting 1", timeout=7)
+                    tty.quit()
+            assert not (root / "sibling-args").exists()
+            assert not (root / "path-broker").exists()
+    print("Passive fleet readiness passed")
+
+
 if __name__ == "__main__":
     check_s01_schema_and_missing_unknown()
     check_s02_bounded_subscription_and_isolation()
     check_s03_cli_tui_parity_and_8peers()
     check_s04_identity_isolation_and_negative_controls()
+    check_automatic_fleet_readiness()
     print("P09 suite passed")

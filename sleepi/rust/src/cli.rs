@@ -30,6 +30,7 @@ pub enum Command {
     Daemon {
         config: Option<PathBuf>,
         state_dir: Option<PathBuf>,
+        standalone: bool,
     },
     Check {
         config: Option<PathBuf>,
@@ -124,6 +125,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
     let mut configs: Vec<PathBuf> = Vec::new();
     let mut state_dir: Option<PathBuf> = None;
     let mut check = false;
+    let mut standalone = false;
     let mut listen: Option<String> = None;
     let mut positionals: Vec<String> = Vec::new();
     let (mut instance, mut wait_identity, mut wait_generation) = (None, None, None);
@@ -145,6 +147,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
                     .ok_or_else(|| "sleepi: error: --state-dir requires a value".to_string())?;
                 state_dir = Some(PathBuf::from(val));
             }
+            "--standalone" => standalone = true,
             "--check" => {
                 check = true;
             }
@@ -202,15 +205,27 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
             return Err("sleepi: error: --listen is only valid with dashboard".to_string());
         }
         if check {
+            if standalone {
+                return Err(
+                    "sleepi: error: --standalone is only valid when running the daemon".into(),
+                );
+            }
             if state_dir.is_some() {
                 return Err("sleepi: error: --state-dir cannot be used with --check".to_string());
             }
             return Ok(Command::Check { config });
         }
-        return Ok(Command::Daemon { config, state_dir });
+        return Ok(Command::Daemon {
+            config,
+            state_dir,
+            standalone,
+        });
     }
 
     let sub = positionals[0].as_str();
+    if standalone {
+        return Err("sleepi: error: --standalone is only valid when running the daemon".into());
+    }
     if check {
         return Err(format!("sleepi: error: --check cannot be used with {sub}"));
     }
@@ -408,6 +423,7 @@ pub fn check_service(service: &ServiceConfig, sock_dir: &Path, clock: &dyn Clock
         "decision": dec.outcome.as_str(),
         "decision_reasons": dec.reasons,
         "observation_source": "offline",
+        "observation_reason": "no fresh daemon policy observation; this idle decision does not establish runtime state",
     });
     (report, probe_ok)
 }
@@ -496,7 +512,9 @@ pub fn run_cli(args: &[String]) -> ExitCode {
             };
             let clock = SystemClock;
             let rows = operator_snapshot(&services, &socket_dir(), &clock);
-            let doc = summary_document_from_rows(Some(&rows), clock.monotonic_ns(), None, false);
+            let mut doc =
+                summary_document_from_rows(Some(&rows), clock.monotonic_ns(), None, false);
+            doc["services"] = json!(rows);
             match serde_json::to_string(&doc) {
                 Ok(out) => {
                     println!("{out}");
@@ -601,7 +619,11 @@ pub fn run_cli(args: &[String]) -> ExitCode {
                 }
             }
         }
-        Command::Daemon { config, state_dir } => {
+        Command::Daemon {
+            config,
+            state_dir,
+            standalone,
+        } => {
             if config.is_none()
                 && let Err(error) = initialize_default_config()
             {
@@ -613,7 +635,7 @@ pub fn run_cli(args: &[String]) -> ExitCode {
             let Ok((cfg_path, services)) = load_or_diagnose(config.as_deref()) else {
                 return ExitCode::from(1);
             };
-            let mesh_share = load_mesh_share(&cfg_path);
+            let mesh_share = !standalone && load_mesh_share(&cfg_path);
             let state_dir = state_dir.unwrap_or_else(|| {
                 let mut path = cfg_path.into_os_string();
                 path.push(".state");

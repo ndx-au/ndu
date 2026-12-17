@@ -1,5 +1,11 @@
 # Full-Auto Exit Report
 
+## Suite M7 · Partial qualification
+
+P12 and P13 passed independent Linux trials. P14's isolated automatic fleet checks passed. Physical two-host acceptance [#178](https://github.com/ndx-au/ndu/issues/178) remains open, so P15 is partial. Standalone and automatic sessions, PID attribution, five-minute history, manual layout retention and stale fallback were exercised. The [performance retest](../docs/ux/monitor-performance.md) records the ten-minute workload and live Herdr split. Detailed macOS process, device and interface views remain unsupported. Physical Moshi remains unqualified.
+
+## Previous run
+
 - **Repository:** `ndx-au/ops-mon` (`main`)
 - **Started UTC:** `2026-12-15T08:55:31Z` · **Finished UTC:** `2026-12-15T23:38:31Z`
 - **Start revision:** `1d6b7a7ca09b7008b5d80f56b360851659428a38` · **End revision:** `fcd9327bfd5cb85ab82109547bbcb247a2ad4db8` (last reviewed revision before final reconciliation)

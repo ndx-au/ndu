@@ -59,3 +59,24 @@ All numeric limits are sourced from [schema/limits.json](schema/limits.json).
 6. `private-field`: any property outside the closed field set, including `hostname`, `host`, `address`, `ip`, `path`, `argv`, `token`, `secret`, `journal`, `service`, `service_name`, `env`, `environment`, `pid`, `url`, `port`, `cmdline`, `log`, `filename`, `username`, and `cmd`. Reject the whole frame; never redact and forward.
 7. `bad-unit`: `cpu_percent` outside `0..100`, numeric string, `NaN`, or `Infinity`; `memory_available_bytes` not an integer byte count; `pressure` outside `["normal"]`; negative counters or negative/non-integer `age_ms`.
 8. `command`: a `cmd`, `command`, or `op` action field on a frame.
+
+### Pressure extension v2
+
+Automatic broker probes request `nxt2\n` once per connection. The response retains
+the version 1 envelope and allows three additional Resource Cop pressure values.
+Only this extension and the local `ops-man.inspect` subscription use the expanded
+vocabulary. Ops Man already understands these values. A legacy broker's
+`reason=malformed` response switches that route instance back to `next\n`.
+Invalid summaries never trigger downgrade. Manual probes default to v1.
+
+| Private observation | Extended pressure | Legacy pressure |
+| --- | --- | --- |
+| below_advisory | normal | normal |
+| advisory | elevated | omitted provider |
+| containment | high | omitted provider |
+| emergency | critical | omitted provider |
+| unknown or expired | omitted provider | omitted provider |
+
+Original `next\n` and provider-specific subscriptions retain the original
+vocabulary. Downgrading preserves other providers and never fabricates normal
+pressure. No incident details or control fields are transmitted.

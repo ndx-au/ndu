@@ -287,14 +287,19 @@ mod tests {
         let period = Duration::from_millis(25);
         let mut a = Producer::start(local_host(), period, Duration::from_secs(2)).unwrap();
         let mut b = a.subscribe();
-        let _ = a.recv_timeout(Duration::from_secs(2));
-        // Stall b while a keeps consuming latest-only frames.
-        thread::sleep(period * 4);
+        // Wait for actual publications. A macOS sampler can take longer
+        // than four nominal periods before its second measurement.
+        let first = a.recv_timeout(Duration::from_secs(3)).expect("first").0;
+        let mut latest = first;
+        for _ in 0..2 {
+            latest = a.recv_timeout(Duration::from_secs(3)).expect("next").0;
+        }
+        assert!(latest >= first + 2);
         let polls = a.polls();
         // Latest-only: b jumps to the newest seq, not a backlog of intermediates.
         let jumped = b.recv_timeout(Duration::from_millis(100)).expect("latest");
         let again = a.recv_timeout(Duration::from_millis(100));
-        assert!(jumped.0 >= 1);
+        assert!(jumped.0 >= latest);
         assert!(
             polls >= 2,
             "expected several polls during stall, got {polls}"

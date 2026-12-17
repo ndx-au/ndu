@@ -36,9 +36,11 @@ impl Runtime {
             let system = PathBuf::from("/run/resource-cop/daemon.sock");
             is_socket(&system).then_some(system)
         });
+        let fallback = home.join(".local/state/ndu/run");
         let mesh_control_socket = runtime_dir
             .as_ref()
-            .filter(|_| runtime_dir_ready)
+            .or(Some(&fallback))
+            .filter(|path| ready_runtime_dir(path))
             .map(|dir| dir.join("ndu/meshd-control.sock"))
             .filter(|path| is_socket(path));
         let sleepi_dir = runtime_dir
@@ -99,7 +101,7 @@ impl Runtime {
         print_socket("Resource Cop socket", self.resource_cop_socket.as_deref());
         print_socket("Mesh control socket", self.mesh_control_socket.as_deref());
         if diagnose {
-            if !self.runtime_dir_ready {
+            if self.runtime_dir.is_some() && !self.runtime_dir_ready {
                 println!(
                     "Mesh requires XDG_RUNTIME_DIR to be an absolute directory owned by this user with mode 0700."
                 );
@@ -112,7 +114,7 @@ impl Runtime {
                     self.sleepi_config.path.display()
                 );
             }
-            println!("Use rcop status and meshd status to verify provider responses.");
+            println!("Verify live responses with rcop status, sleepi status and ndu mesh status.");
         }
     }
 }

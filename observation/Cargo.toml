@@ -1,0 +1,11 @@
+[package]
+name = "ndu-observation"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Passive NDU observations and terminal guidance"
+
+[dependencies]
+serde_json = "1"
+libc = "0.2"

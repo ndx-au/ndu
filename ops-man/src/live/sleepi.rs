@@ -273,6 +273,7 @@ fn project(rows: Vec<Value>, keep_extra: bool, now: u64) -> Result<Reading, Stat
     }
     services.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
     Ok(Reading {
+        diagnostic: (source.state == State::Unavailable).then_some("Sleepi daemon unreachable"),
         source,
         data: json!({"services": services}),
     })

@@ -133,11 +133,15 @@ struct Args {
     #[arg(long)]
     l2_psi_some: Option<f64>,
 
-    /// Opt in to passive local `meshd` IPC summary export (default: disabled).
+    /// Explicitly enable passive summary export to a local broker.
     #[arg(long)]
     mesh: bool,
 
-    /// Override local `meshd` Unix domain socket path when `--mesh` is enabled.
+    /// Disable all broker telemetry.
+    #[arg(long, conflicts_with_all = ["mesh", "mesh_socket"])]
+    standalone: bool,
+
+    /// Override the local broker ingress Unix socket path.
     #[arg(long, value_name = "PATH")]
     mesh_socket: Option<PathBuf>,
 
@@ -631,7 +635,7 @@ fn print_daemon_usage() {
 }
 
 pub fn main() -> ExitCode {
-    let args = match Args::try_parse() {
+    let args = match Args::try_parse_from(ndu_observation::args()) {
         Ok(args) => args,
         Err(err) => {
             if matches!(
@@ -782,10 +786,24 @@ pub fn main() -> ExitCode {
         max_sample_latency_us: 0,
     };
 
+    let automatic_mesh_socket = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|runtime| runtime.is_absolute())
+        .map(|runtime| runtime.join("resource-cop"))
+        .filter(|dir| socket_path == dir.join("daemon.sock"))
+        .map(|dir| dir.join("mesh-summary.sock"));
+    let automatic_mesh = config.mesh.automatic && automatic_mesh_socket.is_some();
     let mut mesh_adapter = MeshAdapter::new(
-        args.mesh || config.mesh.enabled,
+        !args.standalone && (args.mesh || config.mesh.enabled || automatic_mesh),
         args.mesh_socket
-            .or_else(|| config.mesh.meshd_socket.clone()),
+            .or_else(|| config.mesh.meshd_socket.clone())
+            .or({
+                if args.mesh || config.mesh.enabled {
+                    None
+                } else {
+                    automatic_mesh_socket
+                }
+            }),
         config.mesh.export_interval_ms,
     );
 
@@ -1085,7 +1103,7 @@ fn handle_client(
         }
         RpcMethod::Status => {
             let now = Instant::now();
-            let active_leases = state.leases.summaries(now);
+            let active_leases = state.leases.summaries_passive(now);
             let active_throttled_scopes = state.throttled_scopes.len();
             let mut frozen_scopes: Vec<String> = state
                 .throttled_scopes

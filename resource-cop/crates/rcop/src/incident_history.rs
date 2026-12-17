@@ -1,6 +1,6 @@
 use rcop_linux::{
     evidence::boot_id,
-    history::{Record, default_dir, history},
+    history::{Record, default_dir, history, history_path},
 };
 use std::{
     io,
@@ -25,8 +25,15 @@ pub struct Options {
 }
 
 impl Options {
-    fn read(&self, last: usize) -> io::Result<Vec<Record>> {
-        let mut records = history(&self.incidents_dir.clone().unwrap_or_else(default_dir))?;
+    fn read(&self, dir: &Path, last: usize) -> io::Result<(Vec<Record>, &'static str)> {
+        let mut records = match history(dir) {
+            Ok(records) => records,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Vec::new(),
+            Err(err) => return Err(err),
+        };
+        if records.is_empty() {
+            return Ok((records, "no_recorded_data"));
+        }
         if self.previous_boot {
             let current = boot_id(self.proc_root.as_deref().unwrap_or(Path::new("/proc")))
                 .ok_or_else(|| io::Error::other("current boot ID unavailable"))?;
@@ -36,22 +43,35 @@ impl Options {
                 .find(|id| **id != current)
                 .cloned();
             records.retain(|r| previous.is_some() && r.frame.boot_id == previous);
+            if records.is_empty() {
+                return Ok((records, "no_previous_boot"));
+            }
         }
         records.truncate(last);
-        Ok(records)
+        Ok((records, "available"))
     }
 
     pub fn show(self, last: usize, json: bool) -> ExitCode {
-        let records = match self.read(last) {
-            Ok(records) => records,
+        let dir = self.incidents_dir.clone().unwrap_or_else(default_dir);
+        let path = history_path(&dir);
+        let (records, status) = match self.read(&dir, last) {
+            Ok(data) => data,
             Err(err) => {
+                let status = match err.kind() {
+                    io::ErrorKind::PermissionDenied => "permission_denied",
+                    io::ErrorKind::InvalidData => "corrupt",
+                    _ => "unavailable",
+                };
                 if json {
                     println!(
                         "{}",
-                        serde_json::json!({"schema_version":1,"error":err.to_string()})
+                        serde_json::json!({"schema_version":1,"status":status,"path":path,"error":err.to_string()})
                     );
                 } else {
-                    eprintln!("cannot read incident history: {err}");
+                    eprintln!(
+                        "cannot read incident history at {} ({status}): {err}",
+                        path.display()
+                    );
                 }
                 return ExitCode::FAILURE;
             }
@@ -59,7 +79,17 @@ impl Options {
         if json {
             println!(
                 "{}",
-                serde_json::json!({"schema_version":1,"records":records})
+                serde_json::json!({"schema_version":1,"status":status,"path":path,"records":records})
+            );
+        } else if status == "no_recorded_data" {
+            println!(
+                "No incident history recorded at {}. History is available after Resource Cop records an observation.",
+                path.display()
+            );
+        } else if status == "no_previous_boot" {
+            println!(
+                "No previous boot observations recorded at {}.",
+                path.display()
             );
         } else if records.is_empty() {
             println!("no matching observations");

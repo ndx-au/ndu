@@ -1,0 +1,24 @@
+# Ops Mon local diagnostics retest
+
+The [first-use trial](ops-mon-trial.md) found that a local host summary could show activity without identifying what was doing the work. The source candidate [87e4c3e](https://github.com/ndx-au/ndu/commit/87e4c3ed3505f96954eff424b0a2f6da63003aab) identifies the process, the core it occupied, and the active device and interface. This independent Linux trial covers [map:ops-mon P12](../../ops-mon/ROADMAP.md#p12--diagnose-the-local-host-in-the-terminal).
+
+## What the operator saw
+
+| Task | Observed result |
+| --- | --- |
+| Find the busy process at 80×24 and 132×42 | Bare launch showed local diagnostics and labeled the first rate interval `warming/reset`. `2` opened CPU-ranked processes in 16–33 ms. The controlled `p12cpucheck` process showed 99.9% CPU against a separate 99.7% estimate from its procfs ticks. `m` changed the ranking to RSS. `i` showed read and write rates, with `restricted` on rows whose I/O counters the user could not read. |
+| Identify the busy core | `3` showed the pinned CPU core at 100.0%. The workload used one core and stopped at 30 seconds or when the trial finished. |
+| Distinguish capacity, activity and pressure | Overview showed separate CPU, memory and I/O stall percentages over ten seconds. `4` showed an unchanged root occupancy alongside device read/write throughput and busy percentage. During the controlled write episode, the scratch device showed 10.2 MiB/s writes and 20% busy. A configured absent mount displayed `unavailable`. |
+| Identify interface traffic | `5` showed loopback receive and transmit at 4.4 MiB/s during the controlled transfer, alongside numeric zero on idle interfaces. Full Linux interface names were visible in both terminal sizes after the identifier-width fix. |
+| Return and quit | A configured two-host grid retained the second host through Enter to local detail and Esc back to the grid. Normal quit restored the saved PTY settings in 2–4 ms. Abrupt terminal loss reaped the owned fixture collector in 20 ms. |
+| Explore the smaller terminal | All six sections were reachable at 40×12 and 32×16. Help returned to the Trends section. The first Trends view labeled the five-minute window and an initial partial interval. Direction through a controlled rise and fall, expiration, and the full navigation gate remain P13 work. |
+
+## Reproduction and controls
+
+The candidate was built with `cargo build -j1 --locked -p ops-mon` on Debian Linux x86-64. Use a private home, config and runtime directory, `TERM=xterm-256color`, `NO_COLOR=1` and `NDU_MESH_DISABLED=1`. Launch bare `ops-mon` on an xterm-compatible PTY and decode the terminal output. Repeat at 80×24 and 132×42. Name a disposable user process `p12cpucheck`, pin it to one permitted core, run one bounded busy loop, and compare the displayed CPU rate with the elapsed-time delta of user and system ticks in `/proc/PID/stat`. Kill and reap it at the end of the trial.
+
+For I/O, repeatedly write 64 KiB with synchronous writes to a four-MiB ring file on scratch storage and send the same bytes over a local TCP loopback connection. The trial wrote and transferred 23,920,640 bytes. Check the device supporting the scratch mount and loopback alongside root capacity. For the missing-mount and focus checks, launch with `--config`, using a version-1 profile of local hosts and the absent path `/p12-absent` for the missing-mount case.
+
+The assertions rejected a process table without the controlled name, a startup frame with fabricated numeric zero, a swapped device activity label and a truncated interface identifier. The terminal lifecycle watchdog rejected a disposable subprocess deliberately left running past its deadline. The deterministic Rust fixtures checked device and interface counter resets, PID reuse, genuine zero, restricted I/O, unavailable exact mount and stale/recovered samples. Linux scan limits are 2,048 records, 4,096 entries and a 100 ms elapsed-time limit checked between entries. `--sample` retained the versioned aggregate output without PID, core, device or interface rows.
+
+`cargo test -j1 --locked -p ops-mon -- --test-threads=1` passed all 73 tests, including the revised stalled-subscriber test. `cargo fmt --check --package ops-mon`, `cargo clippy -j1 --locked -p ops-mon --all-targets -- -D warnings` and `python3 -B ops-mon/tests/terminal_lifecycle.py PATH_TO_BINARY` passed. The macOS job on the earlier [6824e86 run](https://github.com/ndx-au/ndu/actions/runs/49811394621) failed in the stalled-subscriber timing test. [babd8dc](https://github.com/ndx-au/ndu/commit/babd8dc6263fb4dac310df9554d25c6ed1f5dd2e) made that test wait for actual publications. This retest covers Linux local operation. Native macOS, automatic mesh delivery, physical client and release evidence remain with their owning phases.

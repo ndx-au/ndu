@@ -2,7 +2,7 @@
 
 [Issue migration](docs/issue-migration.md) records the active NDU workslices and their original issue URLs.
 
-**Next suite work.** Enter P19 for the approved [Rust migration](docs/decisions/0015-rust-runtime.md). Existing field gates remain open for cutover.
+**Resume M7.** P25 passed the [runtime comparison](../docs/ux/sleepi-parity.md). Finish P26 #160 with installed native providers. Repeat [consent withdrawal](../docs/ux/provider-consent.md), stale sample and unavailable broker controls through restart and transport changes. Confirm passive collection never wakes a service and standalone emits no remote samples.
 
 The [product requirements](PRD.md) define the service contract and operator workflows.
 
@@ -511,3 +511,33 @@ Compose issues at phase entry. Use ADR 0015 for scope and retain the existing op
 | [P24-S01](https://github.com/ndx-au/sleepi/issues/128) | Local schema-1 parity, boot-safe daemon identity and passive/cancel safety | [P23-S03](https://github.com/ndx-au/sleepi/issues/126) |
 | [P24-S02](https://github.com/ndx-au/sleepi/issues/129) | Installed Ops Man freshness and action parity with matched client and provider cost | [P24-S01](https://github.com/ndx-au/sleepi/issues/128) |
 | [P24-S03](https://github.com/ndx-au/sleepi/issues/130) | Independent verification of compatibility, measurements, cancellation and controls | [P24-S01](https://github.com/ndx-au/sleepi/issues/128), [P24-S02](https://github.com/ndx-au/sleepi/issues/129) |
+
+## M10 · Truthful service observations and automatic telemetry
+
+This milestone implements the product scope of [NDU suite M7](../ROADMAP.md) and follows the [first-use suite trial](../docs/ux/suite-trial.md) and [mesh trial](../docs/ux/mesh-trial.md).
+
+## P25 · Separate live runtime state from idle policy
+
+**Entry.** Use P24 local schema and installed interoperability evidence. Retain frozen Python compatibility and existing cutover gates.
+
+**Outcome.** An operator can distinguish live state, reachability and readiness from the offline idle policy decision across Sleepi status, summary and check.
+
+**Exit gates.** Configured services remain visible as unreachable with the operator daemon down. Offline checks identify their observation basis in human and JSON output. No passive read wakes, cancels, starts or writes state. Independent verification uses the mapped controls.
+
+| Slice | Outcome | Requires |
+| --- | --- | --- |
+| [P25-S01](https://github.com/ndx-au/ndu/issues/157) | Label offline idle decisions and live reachability | [map:sleepi P24-S03](https://github.com/ndx-au/sleepi/issues/130) |
+| [P25-S02](https://github.com/ndx-au/ndu/issues/158) | Independently qualify installed offline and runtime readings | [map:sleepi P25-S01](https://github.com/ndx-au/ndu/issues/157) |
+
+## P26 · Automatic passive Sleepi fleet telemetry
+
+**Entry.** Use NDU P28 contract and coordinate provider handoff with NDU P29. Use the P25 reachability and source model.
+
+**Outcome.** Live Sleepi observations appear in NDU viewer sessions through the local broker, while daemon absence and expired observations remain visible and passive.
+
+**Exit gates.** An installed provider feeds read-only versioned summaries without hand-wired fixtures. Disconnect, restart and consent withdrawal remain visible. Standalone and offline reads retain their passive behavior. Independent verification uses the mapped controls.
+
+| Slice | Outcome | Requires |
+| --- | --- | --- |
+| [P26-S01](https://github.com/ndx-au/ndu/issues/159) | Feed broker sessions live passive Sleepi summaries | [map:sleepi P25-S01](https://github.com/ndx-au/ndu/issues/157) |
+| [P26-S02](https://github.com/ndx-au/ndu/issues/160) | Independently qualify broker telemetry and passive isolation | [map:sleepi P26-S01](https://github.com/ndx-au/ndu/issues/159), [map:sleepi P25-S02](https://github.com/ndx-au/ndu/issues/158) |

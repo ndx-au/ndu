@@ -82,7 +82,7 @@ def check_cli_alignment(scratch):
     # Bare --json and --mesh --fixture demo --json must emit exactly one valid JSON object.
     for args, expected_code in (
         (["--json"], 0),
-        (["--mesh", "--fixture", "demo", "--json"], 0),
+        (["--mesh", "--fixture", "demo", "--json"], 3),
         (["--bogus-flag", "--json"], 2),
         (["services", "--id", "--json"], 2),
         (["bogus", "--json"], 2),
@@ -140,8 +140,8 @@ def check_terminal_and_branding(scratch):
         tty.quit()
 
     # Below-minimum narrow fallback
-    with terminal(BIN, (70, 20), fixture="demo", **env) as tty:
-        narrow = tty.wait("q quit | Resize to 80x24")
+    with terminal(BIN, (31, 11), fixture="demo", **env) as tty:
+        narrow = tty.wait("h hints q quit")
         tty.quit()
 
     print("Terminal sizes and NDU branding fallbacks passed")
@@ -188,7 +188,7 @@ def check_docs_and_examples(scratch):
         (["status", "--fixture", "demo", "--json"], {0}),
         (["services", "--fixture", "demo", "--id", "indexer", "--json"], {0}),
         (["events", "--fixture", "demo", "--samples", "2", "--json"], {0}),
-        (["--mesh", "--fixture", "demo", "--json"], {0}),
+        (["--mesh", "--fixture", "demo", "--json"], {3}),
         (["status", "--fixture", "partial", "--json"], {3}),
     ):
         res = run_raw(args, scratch, timeout=15)
@@ -212,10 +212,10 @@ def main():
         demo_raw = run_raw(["status", "--fixture", "demo", "--json"], scratch).stdout
         rejects("mixed stdout diagnostics on --json", json.JSONDecodeError, parse_single_json, b"warn: debug\n" + demo_raw)
 
-        def require_resize_msg(screen_text):
-            assert "Resize to 80x24" in screen_text
+        def require_compact_controls(screen_text):
+            assert "h hints q quit" in screen_text
 
-        rejects("unguarded narrow-terminal overflow", AssertionError, require_resize_msg, narrow.replace("Resize to 80x24", ""))
+        rejects("missing compact controls", AssertionError, require_compact_controls, narrow.replace("h hints q quit", ""))
 
         def require_wiki_on_stderr(res):
             check_human_usage(res, ["bogus"])

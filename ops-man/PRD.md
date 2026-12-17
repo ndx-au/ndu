@@ -77,3 +77,11 @@ This extension applies to P08 onward. Preserve the original standalone behavior 
 Support agent-first CLI operation and stable JSON. Give concise usage, one valid example and https://github.com/ndx-au/ops-man/wiki on unusable human invocations. Preserve meaningful bare defaults and keep diagnostics out of machine output. Use NDU visual assets with ASCII and narrow-terminal fallbacks. Neon owns the wiki. Verify released documentation against the actual binary.
 
 Target a public beta after independent qualification. Review licensing, history, private data, security, anonymous standalone installation, platform coverage, update and rollback before promotion. Preserve existing access settings until an explicit publication decision.
+
+## NDU suite M7 · First-use investigation and automatic fleet console
+
+The console explains absent providers and shows the path from a clean local install to a demo and an incident investigation. At 80×24, an installed fresh console explains each unavailable provider, preserves configured unreachable services, and gives runnable next commands. Export and read back the demo using event ID and entity filters. Replay identifies its events-only scope and keeps uncertain ordering visible.
+
+Normal interactive entry opens the same fleet model as Ops Mon, including a useful local view during missing peers, startup and disconnect. `--standalone` gives an explicit offline local route. At 80×24, common navigation and status vocabulary distinguish discovery, reporting, staleness and absent providers. Verify broker lifecycle and action isolation. Retain offline, demo, replay and configured SSH behavior.
+
+Automatic local broker integration applies to normal suite operation. Remain passive when reading local or offline observations, honor explicit standalone mode, and require consent before sharing read-only telemetry beyond the device.

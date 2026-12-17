@@ -168,7 +168,14 @@ enum Commands {
         /// Duplicate MCP/LSP instance threshold (default: 2).
         #[arg(long)]
         max_dupes: Option<usize>,
-        /// CPU sampling window in milliseconds for orphan/idle detection.
+        /// Maximum number of process groups to display.
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..), conflicts_with = "action")]
+        top: Option<u32>,
+        /// Sort by RSS + swap or CPU. CPU requires two readable Linux /proc samples.
+        /// CPU is percent of one logical core and grouped values can exceed 100%.
+        #[arg(long, value_enum, default_value_t = processes::ProcessRankArg::Memory, conflicts_with = "action")]
+        rank: processes::ProcessRankArg,
+        /// CPU sampling window in milliseconds for ranking and idle detection. Zero disables sampling.
         #[arg(long, default_value_t = 80)]
         sample_window_ms: u64,
         /// Optional containment action (`freeze` or `reap`) targeting `--pid`.
@@ -402,12 +409,17 @@ impl From<CliBudgetKind> for BudgetKind {
 }
 
 fn main() -> ExitCode {
+    ndu_observation::dispatch("rcop", env!("CARGO_PKG_VERSION"));
+    ndu_observation::finish("rcop", run_cli())
+}
+
+fn run_cli() -> ExitCode {
     let bin_name = invoked_bin_name("rcop");
     let mut cmd = attach_wiki_help(Cli::command());
     if bin_name != "rcop" {
         cmd = cmd.bin_name(&bin_name);
     }
-    let matches = match cmd.try_get_matches() {
+    let matches = match cmd.try_get_matches_from(ndu_observation::args()) {
         Ok(m) => m,
         Err(err) => {
             if matches!(
@@ -721,6 +733,8 @@ fn main() -> ExitCode {
             group_by,
             proc_root,
             max_dupes,
+            top,
+            rank,
             sample_window_ms,
             action,
             pid,
@@ -730,6 +744,8 @@ fn main() -> ExitCode {
             group_by,
             proc_root,
             max_dupes,
+            top,
+            rank,
             sample_window_ms,
             action,
             pid,
@@ -1258,7 +1274,7 @@ pub(crate) const WIKI_URL: &str = "https://github.com/ndx-au/resource-cop/wiki";
 const WIKI_HELP: &str = "Documentation: https://github.com/ndx-au/resource-cop/wiki";
 
 pub(crate) fn invoked_bin_name(default: &str) -> String {
-    std::env::args_os()
+    ndu_observation::args()
         .next()
         .and_then(|arg0| {
             std::path::Path::new(&arg0)

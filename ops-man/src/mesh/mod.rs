@@ -40,9 +40,9 @@ pub fn collect_report(req: &Request) -> Report {
         }
     } else {
         match sub::default_endpoint() {
-            Ok(endpoint) => match sub::poll_local_once(&endpoint, Duration::from_millis(500)) {
-                Ok(frame) => {
-                    if let Err(err) = tracker.apply_frame(&frame, now) {
+            Ok(endpoint) => {
+                match sub::poll_local_once(&endpoint, Duration::from_millis(500), |frame| {
+                    if let Err(err) = tracker.apply_frame(frame, now) {
                         source_state = match err {
                             protocol::MeshError::Oversized => State::Oversized,
                             protocol::MeshError::UnsupportedVersion(_) => State::Unsupported,
@@ -54,35 +54,48 @@ pub fn collect_report(req: &Request) -> Report {
                             message: err.message(),
                         });
                     }
+                }) {
+                    Ok(()) => {}
+                    Err(sub::SubscriptionState::RejectedEndpoint(why)) => {
+                        source_state = State::Denied;
+                        errors.push(Error {
+                            source: "mesh".into(),
+                            code: "rejected_endpoint".into(),
+                            message: why,
+                        });
+                    }
+                    Err(sub::SubscriptionState::Oversized(why)) => {
+                        source_state = State::Oversized;
+                        errors.push(Error {
+                            source: "mesh".into(),
+                            code: "oversized".into(),
+                            message: why,
+                        });
+                    }
+                    Err(
+                        sub::SubscriptionState::Missing(why)
+                        | sub::SubscriptionState::Unavailable(why),
+                    ) => {
+                        source_state = State::Unavailable;
+                        errors.push(Error {
+                            source: "mesh".into(),
+                            code: "unavailable".into(),
+                            message: why,
+                        });
+                    }
+                    Err(sub::SubscriptionState::Disabled) => {
+                        source_state = State::Unavailable;
+                        errors.push(Error {
+                            source: "mesh".into(),
+                            code: "disabled".into(),
+                            message: "Mesh disabled by policy".into(),
+                        });
+                    }
+                    Err(_) => {
+                        source_state = State::Unavailable;
+                    }
                 }
-                Err(sub::SubscriptionState::RejectedEndpoint(why)) => {
-                    source_state = State::Denied;
-                    errors.push(Error {
-                        source: "mesh".into(),
-                        code: "rejected_endpoint".into(),
-                        message: why,
-                    });
-                }
-                Err(sub::SubscriptionState::Oversized(why)) => {
-                    source_state = State::Oversized;
-                    errors.push(Error {
-                        source: "mesh".into(),
-                        code: "oversized".into(),
-                        message: why,
-                    });
-                }
-                Err(sub::SubscriptionState::Unavailable(why)) => {
-                    source_state = State::Unavailable;
-                    errors.push(Error {
-                        source: "mesh".into(),
-                        code: "unavailable".into(),
-                        message: why,
-                    });
-                }
-                Err(_) => {
-                    source_state = State::Unavailable;
-                }
-            },
+            }
             Err(why) => {
                 source_state = State::Unavailable;
                 errors.push(Error {
@@ -105,13 +118,9 @@ pub fn assemble_mesh_report(
     now_ms: u64,
 ) -> Report {
     let (mut peers, summary) = tracker.peers_json(now_ms);
-    if let Some(id) = &report.command.eq("mesh").then_some(()).and(None::<String>) {
-        let _ = id;
-    }
-
     let total = summary["total"].as_u64().unwrap_or(0);
-    let fresh = summary["fresh"].as_u64().unwrap_or(0);
-    let stale = summary["stale"].as_u64().unwrap_or(0);
+    let fresh = summary["reporting"].as_u64().unwrap_or(0);
+    let stale = summary["telemetry_stale"].as_u64().unwrap_or(0);
     let malformed = summary["malformed"].as_u64().unwrap_or(0);
     let expired = summary["expired"].as_u64().unwrap_or(0);
 
@@ -119,7 +128,7 @@ pub fn assemble_mesh_report(
         transport_state
     } else if total == 0 || (fresh == 0 && stale == 0) {
         State::Unavailable
-    } else if stale > 0 || malformed > 0 || expired > 0 {
+    } else if fresh < total || stale > 0 || malformed > 0 || expired > 0 {
         State::Stale
     } else {
         State::Fresh

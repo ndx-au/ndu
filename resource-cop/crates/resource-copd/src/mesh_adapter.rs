@@ -1,8 +1,8 @@
-//! Passive, default-off local `meshd` Unix socket adapter.
+//! Passive local `meshd` Unix socket adapter.
 //!
 //! Reads only from `SnapshotDocument` (zero lease housekeeping, zero mutations)
 //! and pushes coalesced `mesh-summary-v1` frames (`<= 16 KiB`) to a local
-//! owner-only `meshd` Unix domain socket when explicitly opted in.
+//! owner-only `meshd` Unix domain socket.
 //!
 //! Never opens INET/INET6 sockets, never accepts inbound RPC/remote control,
 //! and never blocks `resource-copd` governor ticks on `meshd` absence or stalls.
@@ -428,6 +428,13 @@ fn worker_loop(
 
 fn connect_local_meshd(path: &Path) -> std::io::Result<UnixStream> {
     let stream = UnixStream::connect(path)?;
+    let credentials = rcop_linux::ipc::extract_peer_credentials(&stream)?;
+    if credentials.uid != rcop_linux::ipc::current_uid() {
+        return Err(std::io::Error::new(
+            ErrorKind::PermissionDenied,
+            "local broker must run as the daemon user",
+        ));
+    }
     stream.set_write_timeout(Some(WRITE_TIMEOUT))?;
     stream.set_read_timeout(Some(READ_DRAIN_TIMEOUT))?;
     Ok(stream)
@@ -749,10 +756,26 @@ mod tests {
 
     #[test]
     fn p17_s01_repeated_lifecycle_cycles_leak_zero_workers_or_fds() {
+        // /proc/self/fd includes concurrent tests. Re-enter only this test
+        // in a fresh process so that another adapter cannot hide a leak.
         #[cfg(target_os = "linux")]
-        let baseline_fds = std::fs::read_dir("/proc/self/fd")
-            .map(|d| d.count())
-            .unwrap_or(0);
+        if std::env::var_os("RCOP_FD_TEST_CHILD").is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .env("RCOP_FD_TEST_CHILD", "1")
+                .args(["--exact", thread::current().name().unwrap()])
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && stdout.contains("1 passed"),
+                "{stdout}\n{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+
+        #[cfg(target_os = "linux")]
+        let baseline_fds = std::fs::read_dir("/proc/self/fd").unwrap().count();
 
         let dir = tempdir().unwrap();
         let sock = dir.path().join("cycle-meshd.sock");
@@ -807,11 +830,9 @@ mod tests {
 
         #[cfg(target_os = "linux")]
         {
-            let final_fds = std::fs::read_dir("/proc/self/fd")
-                .map(|d| d.count())
-                .unwrap_or(0);
+            let final_fds = std::fs::read_dir("/proc/self/fd").unwrap().count();
             assert!(
-                final_fds <= baseline_fds + 1,
+                final_fds == baseline_fds,
                 "open FD count grew after 25 cycles: baseline={baseline_fds}, final={final_fds}"
             );
         }

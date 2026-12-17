@@ -326,17 +326,76 @@ fn shared_samples_continue_with_one_stalled_reader() {
     assert!(!runtime.socket().exists());
 }
 
+fn assert_public_provider_fields(frame: &serde_json::Value) {
+    for (provider, data) in frame["providers"].as_object().unwrap() {
+        let allowed: &[&str] = match provider.as_str() {
+            "ops-mon" => &["age_ms", "cpu_percent", "memory_available_bytes"],
+            "resource-cop" => &["age_ms", "pressure"],
+            "sleepi" => &["age_ms", "awake", "asleep"],
+            other => panic!("unexpected provider {other}"),
+        };
+        assert!(
+            data.as_object()
+                .unwrap()
+                .keys()
+                .all(|field| allowed.contains(&field.as_str()))
+        );
+    }
+}
+
+#[test]
+fn automatic_local_broker_publishes_measured_ops_mon_metrics() {
+    let runtime = Runtime::new();
+    let daemon_path = runtime.0.join("meshd");
+    fs::copy(env!("CARGO_BIN_EXE_meshd"), &daemon_path).unwrap();
+    let producer = runtime.0.join("ops-mon");
+    fs::write(
+        &producer,
+        b"#!/bin/sh\n[ \"$1\" = --sample ] || exit 1\nprintf '%s\\n' '{\"version\":1,\"age_ms\":0,\"cpu_percent\":0,\"memory_available_bytes\":4096,\"hostname\":\"private-name\"}'\n",
+    )
+    .unwrap();
+    fs::set_permissions(&producer, fs::Permissions::from_mode(0o700)).unwrap();
+    let _daemon = Daemon(
+        Command::new(daemon_path)
+            .args(["run", "--auto"])
+            .env("XDG_RUNTIME_DIR", &runtime.0)
+            .env("HOME", &runtime.0)
+            .env("XDG_CONFIG_HOME", &runtime.0)
+            // The private configuration has no LAN approval and no executable
+            // in this PATH can report tailnet membership.
+            .env("PATH", &runtime.0)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let mut viewer = subscribe(&runtime, &["ops-mon.sample"]);
+    viewer
+        .get_ref()
+        .set_read_timeout(Some(Duration::from_secs(7)))
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(7);
+    loop {
+        let observation = frame(&mut viewer);
+        assert_public_provider_fields(&observation);
+        let provider = &observation["providers"]["ops-mon"];
+        if provider["memory_available_bytes"] == 4096 {
+            assert_eq!(provider["cpu_percent"], 0.0);
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "live provider did not produce a memory measurement"
+        );
+    }
+}
+
 #[test]
 fn abrupt_final_client_exit_removes_endpoint() {
     let runtime = Runtime::new();
     let mut daemon = runtime.start();
     let mut viewer = subscribe(&runtime, &["ops-man.inspect"]);
-    assert!(
-        frame(&mut viewer)["providers"]
-            .as_object()
-            .unwrap()
-            .is_empty()
-    );
+    assert_public_provider_fields(&frame(&mut viewer));
     drop(viewer);
     let deadline = Instant::now() + Duration::from_secs(2);
     while daemon.0.try_wait().unwrap().is_none() {
@@ -455,12 +514,7 @@ esac
             .unwrap(),
     );
     let mut viewer = subscribe(&runtime, &["ops-man.inspect"]);
-    assert!(
-        frame(&mut viewer)["providers"]
-            .as_object()
-            .unwrap()
-            .is_empty()
-    );
+    assert_public_provider_fields(&frame(&mut viewer));
     drop(viewer);
     thread::sleep(Duration::from_millis(650));
     assert!(daemon.0.try_wait().unwrap().is_none());
@@ -1079,4 +1133,41 @@ fn p11_producer_bounds_projection_replay_and_cleanup_through_daemon() {
     }
     assert!(!path.exists());
     assert!(!runtime.socket().exists());
+}
+
+#[test]
+fn diagnostic_transport_modes_exclude_the_other_scope() {
+    for (flag, other) in [("--lan-only", "tailnet"), ("--tailnet-only", "lan")] {
+        let rt = Runtime::new();
+        let _child = Daemon(
+            rt.command()
+                .args(["--auto", "--persistent", flag])
+                .env("HOME", &rt.0)
+                .env("PATH", &rt.0)
+                .env("XDG_CONFIG_HOME", &rt.0)
+                .spawn()
+                .unwrap(),
+        );
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let out = Command::new(env!("CARGO_BIN_EXE_meshd"))
+                .args(["status", "--json"])
+                .env("HOME", &rt.0)
+                .env("XDG_RUNTIME_DIR", &rt.0)
+                .output()
+                .unwrap();
+            let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
+            if v["scopes"].as_array().is_some_and(|scopes| {
+                scopes.iter().any(|s| {
+                    s["kind"] == other
+                        && s["listening"] == "inactive"
+                        && s["reason"] == "excluded-by-mode"
+                })
+            }) {
+                break;
+            }
+            assert!(Instant::now() < deadline, "{flag}: {v}");
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
 }

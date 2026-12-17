@@ -28,6 +28,8 @@ enum FocusPane {
 }
 
 pub struct TuiState {
+    hints: bool,
+    compact: bool,
     status: Option<StatusResult>,
     incidents: IncidentsResult,
     last_error: Option<String>,
@@ -40,6 +42,8 @@ pub struct TuiState {
 impl TuiState {
     pub fn new() -> Self {
         Self {
+            hints: true,
+            compact: false,
             status: None,
             incidents: IncidentsResult {
                 schema_version: rcop_ipc::IPC_SCHEMA_VERSION,
@@ -304,10 +308,12 @@ fn handle_key_event(state: &mut TuiState, key: KeyEvent, socket_path: &Path) -> 
         return true;
     }
     match key.code {
+        KeyCode::Char('h' | 'H') => state.hints = !state.hints,
         KeyCode::Char('q') | KeyCode::Esc => return true,
         KeyCode::Up | KeyCode::Char('k') => state.move_selection(-1),
         KeyCode::Down | KeyCode::Char('j') => state.move_selection(1),
         KeyCode::Tab => state.toggle_focus(),
+        KeyCode::Char('f' | 't') if state.compact => (),
         KeyCode::Char('f') => state.trigger_freeze_thaw(socket_path, true),
         KeyCode::Char('t') => state.trigger_freeze_thaw(socket_path, false),
         KeyCode::Char('r') => {
@@ -320,6 +326,32 @@ fn handle_key_event(state: &mut TuiState, key: KeyEvent, socket_path: &Path) -> 
 }
 
 pub fn draw_tui(frame: &mut Frame<'_>, state: &mut TuiState) {
+    state.compact = frame.area().width < 64 || frame.area().height < 18;
+    if state.compact {
+        let mut lines = vec![Line::from("RESOURCE COP")];
+        if let Some(status) = &state.status {
+            lines.push(Line::from(format!("Governor {:?}", status.governor_level)));
+            lines.push(Line::from(format!(
+                "{} leases  {} frozen",
+                status.active_leases.len(),
+                status.frozen_scopes.len()
+            )));
+            lines.push(Line::from(format!(
+                "{} recent incidents",
+                state.incidents.incidents.len()
+            )));
+        } else {
+            lines.push(Line::from("Daemon offline"));
+            lines.push(Line::from("Pressure unknown"));
+        }
+        lines.push(Line::from("r refresh  q quit"));
+        if state.hints {
+            lines.push(Line::from("h hints | read only"));
+            lines.push(Line::from("rcop snapshot --json"));
+        }
+        frame.render_widget(Paragraph::new(lines), frame.area());
+        return;
+    }
     let root = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -327,7 +359,7 @@ pub fn draw_tui(frame: &mut Frame<'_>, state: &mut TuiState) {
             Constraint::Length(7),
             Constraint::Min(7),
             Constraint::Length(6),
-            Constraint::Length(1),
+            Constraint::Length(if state.hints { 2 } else { 1 }),
         ])
         .split(frame.area());
 
@@ -336,6 +368,12 @@ pub fn draw_tui(frame: &mut Frame<'_>, state: &mut TuiState) {
     render_middle(frame, root[2], state);
     render_incidents(frame, root[3], state);
     render_footer(frame, root[4], state);
+    if std::env::var_os("NO_COLOR").is_some() {
+        for cell in &mut frame.buffer_mut().content {
+            cell.fg = Color::Reset;
+            cell.bg = Color::Reset;
+        }
+    }
 }
 
 fn render_header(frame: &mut Frame<'_>, area: Rect, state: &TuiState) {
@@ -614,6 +652,17 @@ fn render_footer(frame: &mut Frame<'_>, area: Rect, state: &TuiState) {
     } else {
         "q/Ctrl-C: quit | Tab: switch pane | j/k/arrows: select | f: freeze | t: thaw | r: refresh"
             .to_string()
+    };
+    let msg = if state.hints {
+        format!(
+            "{msg}\n{} | h hints | rcop snapshot --json",
+            match state.focus {
+                FocusPane::MemoryGroups => "Memory by group",
+                FocusPane::FrozenScopes => "Suspended scopes",
+            }
+        )
+    } else {
+        msg
     };
     frame.render_widget(
         Paragraph::new(msg).style(Style::default().fg(Color::DarkGray)),

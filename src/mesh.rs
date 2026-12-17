@@ -442,7 +442,7 @@ fn capability_status(cap: &str) -> Option<&'static str> {
     }
 }
 
-fn decode_summary_inner(raw: &[u8]) -> Result<(JVal, JVal), DecodeError> {
+fn decode_summary_inner(raw: &[u8], bands: bool) -> Result<(JVal, JVal), DecodeError> {
     let obj = parse_versioned_frame(raw)?;
 
     for k in obj.keys() {
@@ -552,7 +552,10 @@ fn decode_summary_inner(raw: &[u8]) -> Result<(JVal, JVal), DecodeError> {
         } else if pname == "resource-cop" {
             if let Some(pr) = pdata.get("pressure") {
                 match pr {
-                    JVal::Str(s) if s == "normal" => {}
+                    JVal::Str(s)
+                        if s == "normal"
+                            || (bands
+                                && matches!(s.as_str(), "elevated" | "high" | "critical")) => {}
                     _ => return Err(DecodeError::new("bad-unit")),
                 }
             }
@@ -603,8 +606,12 @@ fn decode_summary_inner(raw: &[u8]) -> Result<(JVal, JVal), DecodeError> {
     Ok((JVal::Obj(norm), JVal::Obj(meta)))
 }
 
+pub fn valid_pressure_v2_summary(raw: &[u8]) -> bool {
+    decode_summary_inner(raw, true).is_ok()
+}
+
 pub fn decode_summary(raw: &[u8]) -> Result<String, DecodeError> {
-    let (norm, _) = decode_summary_inner(raw)?;
+    let (norm, _) = decode_summary_inner(raw, false)?;
     Ok(format!("{}\n", norm.to_canonical_json()))
 }
 
@@ -693,7 +700,7 @@ pub fn decode_stream(raw: &[u8]) -> Result<String, DecodeError> {
         if line.iter().all(|b| b.is_ascii_whitespace()) {
             return Err(DecodeError::new("malformed"));
         }
-        let (_, meta) = decode_summary_inner(line)?;
+        let (_, meta) = decode_summary_inner(line, false)?;
         let (peer, session, seq) = match &meta {
             JVal::Obj(m) => {
                 let p = match m.get("peer") {

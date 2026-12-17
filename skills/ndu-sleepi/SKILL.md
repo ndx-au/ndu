@@ -5,6 +5,17 @@ description: Inspect Sleepi configuration, idle or startup status, pending waits
 
 # Sleepi
 
+## Passive first read
+
+Check installed help for `--agent` and establish scope before collecting. Prefer `sleepi --agent` when supported. Separate unavailable configuration, unreachable services and observed sleep. Report waits only when current. Never run idle probes or wake services for diagnosis.
+
+When a custom config is invalid, verify that exact path with sleepi --validate-config FILE. Avoid initializing a default file during diagnosis.
+
+Use the existing read-only routes below on older releases. A failed probe is evidence, not a reason to retry blindly. Default deadlines are 3 seconds locally and 5 seconds for SSH. Explain any longer wait before using `--probe-timeout-ms`. Read partial results (3) and unavailable results (4) for gaps. Stop on refusal (77).
+
+Report current facts with source and age, observed zeroes, gaps, then the most useful scoped verification command. Exclude stale facts from current health. Check the argument list and capability before suggesting a next action. Never execute a mutating suggestion without explicit authorization.
+
+
 Use the native `sleepi` binary's help for the installed revision. `sleepi status` emits JSON snapshots without probing or starting applications. `sleepi summary` exports limited aggregate status when supported. Both tools operate without the suite installer or mesh.
 
 Use the service identity, observation freshness, lifecycle state and pending wait together. Omit stale or unavailable readings from current metrics and preserve measured zero values. A missing config, inaccessible daemon and observed sleeping service are different cases. Report the expected user configuration path from the installed help or diagnostics and ask before preparing or changing configuration. Do not run a bare daemon command for diagnosis since boot policy can affect services.

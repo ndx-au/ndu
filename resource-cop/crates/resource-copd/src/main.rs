@@ -14,6 +14,11 @@ mod windows_daemon;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    ndu_observation::dispatch("resource-copd", env!("CARGO_PKG_VERSION"));
+    ndu_observation::finish("resource-copd", run_cli())
+}
+
+fn run_cli() -> ExitCode {
     #[cfg(unix)]
     {
         unix_daemon::main()

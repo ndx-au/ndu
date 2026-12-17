@@ -1,8 +1,11 @@
 use super::ingress::Ingress;
+use super::lan;
 use super::management;
 use super::network::{Network, Selection};
-use super::sampler::{PROVIDERS, Sampler, Snapshot};
+use super::sampler::{PROVIDERS, Sampler, Snapshot, encode_frame};
 use ndx_dev_utils::mesh::decode_subscription;
+use serde_json::Value;
+use std::collections::BTreeMap;
 use std::env;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
@@ -20,14 +23,22 @@ const MAX_CLIENTS: usize = 32;
 const MAX_MANAGEMENT: usize = 4;
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(2);
 
-pub fn directory() -> io::Result<PathBuf> {
+fn runtime_path() -> io::Result<PathBuf> {
     let runtime = env::var_os("XDG_RUNTIME_DIR")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| io::Error::other("XDG_RUNTIME_DIR is missing"))?;
+        .or_else(|| {
+            env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state/ndu/run"))
+        })
+        .ok_or_else(|| io::Error::other("No user runtime directory"))?;
     if !runtime.is_absolute() {
         return Err(io::Error::other("XDG_RUNTIME_DIR must be absolute"));
     }
+    Ok(runtime)
+}
+
+pub fn directory() -> io::Result<PathBuf> {
+    let runtime = runtime_path()?;
     check_dir(&runtime)?;
     Ok(runtime.join("ndu"))
 }
@@ -122,7 +133,7 @@ impl Instance {
     }
 }
 
-fn bind_socket(path: PathBuf) -> io::Result<(UnixListener, Endpoint)> {
+pub(super) fn bind_socket(path: PathBuf) -> io::Result<(UnixListener, Endpoint)> {
     if let Some(metadata) = socket_metadata(&path)? {
         if !socket_is_abandoned(&path)? {
             return Err(io::Error::new(
@@ -241,6 +252,8 @@ fn has_peer_owner(stream: &UnixStream, expected: libc::uid_t) -> bool {
 }
 
 const EPHEMERAL_GRACE: Duration = Duration::from_millis(500);
+const SUBSCRIBER_GRACE: Duration = Duration::from_secs(10);
+const POLICY_INTERVAL: Duration = Duration::from_millis(250);
 static STOP: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn shutdown(_: libc::c_int) {
@@ -252,6 +265,8 @@ pub struct Options {
     pub resource_cop_ingress: Option<PathBuf>,
     pub interval: Duration,
     pub persistent: bool,
+    pub auto: bool,
+    pub only: Option<super::registry::Transport>,
     pub network: Vec<Selection>,
     pub lan: bool,
     pub tailnet: Option<(Option<String>, std::net::SocketAddrV4)>,
@@ -264,6 +279,8 @@ impl Default for Options {
             resource_cop_ingress: None,
             interval: Duration::from_secs(5),
             persistent: false,
+            auto: false,
+            only: None,
             network: Vec::new(),
             lan: false,
             tailnet: None,
@@ -272,15 +289,18 @@ impl Default for Options {
 }
 
 struct Subscription {
+    bands: bool,
     id: String,
     scope: [bool; PROVIDERS.len()],
     sequence: Option<u64>,
+    remote: BTreeMap<String, (String, u64)>,
 }
 
 struct Output {
     bytes: Vec<u8>,
     sent: usize,
     deadline: Instant,
+    remote: Option<(String, String)>,
 }
 
 struct Client {
@@ -316,10 +336,16 @@ impl Client {
             bytes,
             sent: 0,
             deadline: now + CLIENT_TIMEOUT,
+            remote: None,
         });
     }
 
-    fn read(&mut self, now: Instant, network: Option<&Network>) -> io::Result<()> {
+    fn read(
+        &mut self,
+        now: Instant,
+        network: Option<&Network>,
+        sampler: &Sampler,
+    ) -> io::Result<()> {
         let chunk = match self.stream.fill_buf() {
             Ok(chunk) => chunk,
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(()),
@@ -343,7 +369,7 @@ impl Client {
         } else if delimiter.is_some() || (eof && !self.input.is_empty()) {
             let request = mem::take(&mut self.input);
             if let Some(persistent) = self.management {
-                self.management_request(&request, now, persistent, network);
+                self.management_request(&request, now, persistent, network, sampler);
             } else {
                 self.request(&request, now);
             }
@@ -358,6 +384,7 @@ impl Client {
         now: Instant,
         persistent: bool,
         network: Option<&Network>,
+        sampler: &Sampler,
     ) {
         self.close_after_output = true;
         let result = match request {
@@ -368,6 +395,7 @@ impl Client {
                     "peers"
                 };
                 let mut result = management::report(operation, "running", persistent);
+                result["local"] = sampler.status(now);
                 if let Some(network) = network {
                     use serde_json::json;
                     result["interfaces"] = json!(network.interfaces());
@@ -376,8 +404,9 @@ impl Client {
                     } else {
                         "degraded"
                     });
-                    result["listen"] = json!(network.address().to_string());
+                    result["listen"] = json!(network.address().map(|address| address.to_string()));
                     result["listeners"] = json!(network.listeners());
+                    result["scopes"] = json!(network.automatic_scopes());
                     if operation == "peers" {
                         result["peers"] = network.peers();
                     }
@@ -425,9 +454,11 @@ impl Client {
                 ]
                 .map(|key| all || allowed[key] == "supported");
                 self.subscription = Some(Subscription {
+                    bands: all,
                     id: id.into(),
                     scope,
                     sequence: None,
+                    remote: BTreeMap::new(),
                 });
             }
             Some("unsubscribed") => {
@@ -461,12 +492,28 @@ impl Client {
         Ok(true)
     }
 
-    fn step(&mut self, now: Instant, network: Option<&Network>) -> io::Result<bool> {
+    fn step(
+        &mut self,
+        now: Instant,
+        network: Option<&Network>,
+        remote: &[Value],
+        sampler: &Sampler,
+    ) -> io::Result<bool> {
         if self.subscription.is_none() && now >= self.opening_deadline && self.output.is_none() {
             return Ok(false);
         }
+        if let Some((peer, session)) = self
+            .output
+            .as_ref()
+            .and_then(|output| output.remote.as_ref())
+            && !remote
+                .iter()
+                .any(|frame| frame["peer"] == peer.as_str() && frame["session"] == session.as_str())
+        {
+            return Ok(false);
+        }
         if self.output.is_none() && !self.close_after_output && !self.read_closed {
-            self.read(now, network)?;
+            self.read(now, network, sampler)?;
         }
         Ok(self.write(now)?
             && (self.output.is_some() || !(self.close_after_output || self.read_closed)))
@@ -484,7 +531,10 @@ impl Client {
         {
             return Ok(true);
         }
-        let bytes = snapshot.encode(&subscription.scope);
+        let mut bytes = snapshot.encode(&subscription.scope);
+        if !subscription.bands {
+            super::sampler::legacy_pressure(&mut bytes);
+        }
         subscription.sequence = Some(snapshot.sequence());
         self.respond(bytes, now);
         if !self.write(now)? {
@@ -494,6 +544,58 @@ impl Client {
         if self.output.as_ref().is_some_and(|output| output.sent == 0) {
             self.output = None;
             self.subscription.as_mut().expect("subscribed").sequence = None;
+        }
+        Ok(true)
+    }
+
+    fn publish_remote(&mut self, frames: &[Value], now: Instant) -> io::Result<bool> {
+        let Some(subscription) = &mut self.subscription else {
+            return Ok(true);
+        };
+        subscription
+            .remote
+            .retain(|peer, _| frames.iter().any(|frame| frame["peer"] == peer.as_str()));
+        // The first summary on a subscription identifies its local publisher.
+        if subscription.sequence.is_none()
+            || self.output.is_some()
+            || self.close_after_output
+            || self.read_closed
+        {
+            return Ok(true);
+        }
+        let next = frames.iter().find_map(|frame| {
+            let peer = frame["peer"].as_str()?;
+            let session = frame["session"].as_str()?;
+            let seq = frame["seq"].as_u64()?;
+            let already_sent = subscription
+                .remote
+                .get(peer)
+                .is_some_and(|(old_session, old_seq)| old_session == session && *old_seq >= seq);
+            (!already_sent).then_some((frame, peer, session, seq))
+        });
+        let Some((frame, peer, session, seq)) = next else {
+            return Ok(true);
+        };
+        if !output_drained(self.stream.get_ref())? {
+            return Ok(true);
+        }
+        let mut bytes = encode_frame(frame, &subscription.scope);
+        if !subscription.bands {
+            super::sampler::legacy_pressure(&mut bytes);
+        }
+        self.respond(bytes, now);
+        self.output.as_mut().expect("response").remote = Some((peer.into(), session.into()));
+        if !self.write(now)? {
+            return Ok(false);
+        }
+        if self.output.as_ref().is_some_and(|output| output.sent == 0) {
+            self.output = None;
+        } else {
+            self.subscription
+                .as_mut()
+                .expect("subscribed")
+                .remote
+                .insert(peer.into(), (session.into(), seq));
         }
         Ok(true)
     }
@@ -546,6 +648,19 @@ pub fn serve(options: Options) -> io::Result<()> {
         }
         libc::umask(0o077);
     }
+    if env::var_os("XDG_RUNTIME_DIR").is_none_or(|value| value.is_empty()) {
+        if !options.auto {
+            return Err(io::Error::other("XDG_RUNTIME_DIR is missing"));
+        }
+        DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(runtime_path()?)?;
+    }
+    let instance = Instance::bind()?;
+    let live = options.fixtures.is_none();
+    let default_ingress = options.resource_cop_ingress.is_none() && live;
+    let runtime = directory()?.parent().expect("runtime parent").to_path_buf();
     let mut ingress = if let Some(path) = options.resource_cop_ingress {
         if let Some(fixtures) = &options.fixtures {
             match fs::symlink_metadata(fixtures.join("resource-cop.json")) {
@@ -563,10 +678,12 @@ pub fn serve(options: Options) -> io::Result<()> {
     } else {
         None
     };
-    let instance = Instance::bind()?;
+    let mut next_ingress = Instant::now();
     let mut clients: Vec<Client> = Vec::new();
     let mut sampler = Sampler::new(options.fixtures, options.interval)?;
-    let mut network = if options.network.is_empty() {
+    let mut network = if options.auto {
+        Some(Network::automatic(sampler.identity(), options.only))
+    } else if options.network.is_empty() {
         None
     } else {
         Some(Network::open(
@@ -577,6 +694,9 @@ pub fn serve(options: Options) -> io::Result<()> {
         )?)
     };
     let mut ephemeral_deadline = None;
+    let startup_deadline =
+        (options.auto && !options.persistent).then(|| Instant::now() + SUBSCRIBER_GRACE);
+    let mut next_policy_check = Instant::now();
     while !STOP.load(Ordering::Relaxed) {
         let mut fds = Vec::with_capacity(clients.len() + 3);
         let management_count = clients
@@ -615,13 +735,32 @@ pub fn serve(options: Options) -> io::Result<()> {
             return Err(io::Error::last_os_error());
         }
         let now = Instant::now();
+        if options.auto && now >= next_policy_check {
+            if lan::disabled_reason().is_some() {
+                break;
+            }
+            next_policy_check = now + POLICY_INTERVAL;
+        }
+        if default_ingress && ingress.is_none() && now >= next_ingress {
+            ingress = Ingress::bind_default(&runtime).ok();
+            next_ingress = now + Duration::from_secs(5);
+        }
         if let Some(ingress) = &mut ingress {
             ingress.step(now);
         }
         if let Some(network) = network.as_mut() {
             network.update(now);
         }
-        clients.retain_mut(|client| client.step(now, network.as_ref()).unwrap_or(false));
+        let mut remote = network
+            .as_ref()
+            .filter(|_| live && clients.iter().any(|client| client.subscription.is_some()))
+            .map_or_else(Vec::new, Network::remote_frames);
+        remote.retain(|frame| frame["peer"] != sampler.identity().0);
+        clients.retain_mut(|client| {
+            client
+                .step(now, network.as_ref(), &remote, &sampler)
+                .unwrap_or(false)
+        });
         for (listener, role, limit) in [
             (&instance.control, Some(options.persistent), MAX_MANAGEMENT),
             (&instance.listener, None, MAX_CLIENTS),
@@ -657,10 +796,14 @@ pub fn serve(options: Options) -> io::Result<()> {
             if let Some(snapshot) = &sampler.latest {
                 clients.retain_mut(|client| client.publish(snapshot, now).unwrap_or(false));
             }
+            clients.retain_mut(|client| client.publish_remote(&remote, now).unwrap_or(false));
         } else {
             sampler.deactivate();
         }
-        if ephemeral_deadline.is_some_and(|deadline| deadline <= now) {
+        if ephemeral_deadline
+            .or(startup_deadline)
+            .is_some_and(|deadline| deadline <= now)
+        {
             break;
         }
         if let Some(network) = network.as_mut() {
@@ -679,5 +822,63 @@ mod owner_tests {
         let (stream, _peer) = UnixStream::pair().unwrap();
         assert!(same_user(&stream));
         assert!(!has_peer_owner(&stream, owner().wrapping_add(1)));
+    }
+
+    #[test]
+    fn remote_frames_use_subscription_scope_and_per_peer_sequence() {
+        let now = Instant::now();
+        let (stream, peer) = UnixStream::pair().unwrap();
+        peer.set_nonblocking(true).unwrap();
+        let mut peer = BufReader::new(peer);
+        let mut client = Client::new(stream, None).unwrap();
+        client.subscription = Some(Subscription {
+            bands: false,
+            id: "test".into(),
+            scope: [true, false, false],
+            sequence: None,
+            remote: BTreeMap::new(),
+        });
+        let frame = serde_json::json!({
+            "version":1, "peer":"remote", "session":"one", "seq":1,
+            "providers":{
+                "ops-mon":{"age_ms":0,"cpu_percent":0},
+                "sleepi":{"age_ms":0,"awake":1,"asleep":0}
+            },
+        });
+        assert!(
+            client
+                .publish_remote(std::slice::from_ref(&frame), now)
+                .unwrap()
+        );
+        assert_eq!(
+            peer.read_line(&mut String::new()).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        client.subscription.as_mut().unwrap().sequence = Some(0);
+        assert!(
+            client
+                .publish_remote(std::slice::from_ref(&frame), now)
+                .unwrap()
+        );
+        let mut line = String::new();
+        peer.read_line(&mut line).unwrap();
+        let sent: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(
+            sent["providers"],
+            serde_json::json!({"ops-mon":{"age_ms":0,"cpu_percent":0}})
+        );
+        assert!(
+            client
+                .publish_remote(std::slice::from_ref(&frame), now)
+                .unwrap()
+        );
+        assert_eq!(
+            peer.read_line(&mut line).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        let mut other = frame;
+        other["peer"] = serde_json::json!("peer-two");
+        assert!(client.publish_remote(&[other], now).unwrap());
+        assert!(peer.read_line(&mut String::new()).is_ok());
     }
 }

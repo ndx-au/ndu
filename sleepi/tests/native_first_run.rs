@@ -2,17 +2,20 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 struct Home(PathBuf);
 
 impl Home {
     fn new() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
         let home = std::env::temp_dir().join(format!(
-            "sleepi-first-run-{}-{}",
+            "sleepi-first-run-{}-{}-{}",
             std::process::id(),
-            nonce.as_nanos()
+            nonce.as_nanos(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         fs::create_dir(&home).unwrap();
         Self(home)
@@ -126,4 +129,37 @@ fn foreground_start_preserves_broken_default_paths() {
     assert_eq!(fs::read_link(&config).unwrap(), missing_target);
     assert!(!missing_target.exists());
     assert!(!home.0.join(".sleepi/svc").exists());
+}
+
+#[test]
+fn configured_offline_commands_preserve_the_service_and_explain_the_policy_source() {
+    let home = Home::new();
+    assert!(home.run(&["init"]).status.success());
+    let original = fs::read(home.config()).unwrap();
+
+    let check = home.run(&["--check"]);
+    let report: serde_json::Value = serde_json::from_slice(&check.stdout).unwrap();
+    assert_eq!(report["id"], "test");
+    assert_eq!(report["observation_source"], "offline");
+    assert!(report["observation_reason"].is_string());
+    assert!(report["decision"].is_string());
+
+    let status = home.run(&["status"]);
+    assert!(status.status.success());
+    let rows: serde_json::Value = serde_json::from_slice(&status.stdout).unwrap();
+    assert_eq!(rows[0]["id"], "test");
+    assert_eq!(rows[0]["state"], "unreachable");
+    assert_eq!(rows[0]["operator_reachability"], "unavailable");
+    assert!(rows[0]["observed_ns"].is_null());
+    assert!(rows[0]["daemon_instance"].is_null());
+    assert_eq!(rows[0]["can_wake"], false);
+
+    let summary = home.run(&["summary"]);
+    assert!(summary.status.success());
+    let summary: serde_json::Value = serde_json::from_slice(&summary.stdout).unwrap();
+    assert_eq!(summary["version"], 1);
+    assert_eq!(summary["providers"], serde_json::json!({}));
+    assert_eq!(summary["services"], rows);
+    assert_eq!(fs::read(home.config()).unwrap(), original);
+    assert!(!home.0.join(".sleepi/config.json.state").exists());
 }

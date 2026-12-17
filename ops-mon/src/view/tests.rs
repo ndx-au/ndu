@@ -154,7 +154,7 @@ fn every_host_is_reachable_in_order() {
                 press(&mut view, &p, 'l', 0);
             }
             assert_eq!(view.selected, 0);
-            press(&mut view, &p, 'h', 0);
+            assert!(!view.key(KeyCode::Left.into(), &p, Duration::ZERO));
             assert_eq!(view.selected, count - 1);
             for size in [(23, 8), (80, 7)] {
                 assert!(render(&mut view, &p, size, &observations, 0).contains("Resize"));
@@ -187,6 +187,7 @@ fn metrics_obey_host_order_and_inclusive_thresholds() {
     assert!(frame.contains("BACK 0s"), "{frame}");
     let mut lines = frame
         .lines()
+        .skip(1)
         .filter(|l| l.contains('%') || l.contains("load"));
     let a = lines.next().unwrap();
     assert!(
@@ -207,6 +208,9 @@ fn slides_honor_dwell_pause_focus_and_help() {
     let mut p = profile(3);
     let obs: Vec<_> = p.hosts.iter().map(|_| Observation::default()).collect();
     p.mode = Mode::Slideshow;
+    for host in &mut p.hosts {
+        host.ssh = Some(host.id.clone());
+    }
     p.slide_seconds = 2;
     let mut view = View::new(&p);
     let sec = Duration::from_secs;
@@ -223,7 +227,7 @@ fn slides_honor_dwell_pause_focus_and_help() {
     assert_eq!(view.selected, 0);
     assert!(render(&mut view, &p, (32, 16), &obs, 100).contains("SLIDE PAUSED 1/3"));
     view.key(KeyCode::Enter.into(), &p, sec(100));
-    press(&mut view, &p, 'h', 101);
+    assert!(!view.key(KeyCode::BackTab.into(), &p, Duration::from_secs(101)));
     view.key(KeyCode::Esc.into(), &p, sec(102));
     assert!(view.paused && !view.focused && view.selected == 2);
     press(&mut view, &p, ' ', 103);
@@ -596,4 +600,113 @@ fn expired_mesh_selection_returns_to_a_visible_host() {
     terminal
         .draw(|frame| view.draw(frame, &p, &[Observation::default()], Duration::ZERO))
         .unwrap();
+}
+
+#[test]
+fn compact_local_tabs_and_focus_return_survive_resize() {
+    let p = profile(2);
+    let obs = vec![Observation::default(); 2];
+    let mut view = View::new(&p);
+    press(&mut view, &p, 'l', 0);
+    view.key(KeyCode::Enter.into(), &p, Duration::ZERO);
+    for (key, label) in [
+        ('1', "Overview"),
+        ('2', "Processes"),
+        ('3', "CPU core"),
+        ('4', "Device activity"),
+        ('5', "Network"),
+        ('6', "Trends"),
+    ] {
+        press(&mut view, &p, key, 0);
+        for size in [(40, 12), (32, 16), (132, 42)] {
+            let frame = render(&mut view, &p, size, &obs, 0);
+            assert!(
+                frame.contains(label) && frame.contains("LOCAL WAIT"),
+                "{frame}"
+            );
+            assert!(
+                frame.contains("Esc return") && !frame.contains("Space pause"),
+                "{frame}"
+            );
+        }
+    }
+    view.key(KeyCode::Esc.into(), &p, Duration::ZERO);
+    assert_eq!(view.selected, 1);
+    assert!(render(&mut view, &p, (80, 24), &obs, 0).contains("GRID 2/2"));
+    view.key(KeyCode::Enter.into(), &p, Duration::ZERO);
+    assert!(render(&mut view, &p, (40, 12), &obs, 0).contains("[6] Trends"));
+}
+
+#[test]
+fn live_fleet_transitions_keep_explicit_views() {
+    let p = profile(2);
+    let mut view = View::new(&p);
+    let waiting = MeshAvailability::Unavailable {
+        reason: "test".into(),
+    };
+    let active = MeshAvailability::Active {
+        scenario: "test".into(),
+    };
+    view.update_mesh(true, false, &waiting, &p, Duration::ZERO);
+    assert!(view.diagnostic_target(&p).is_some());
+    view.update_mesh(true, true, &active, &p, Duration::ZERO);
+    assert!(view.diagnostic_target(&p).is_none());
+    press(&mut view, &p, 's', 0);
+    assert_eq!(view.mode, Mode::Slideshow);
+    view.update_mesh(true, false, &active, &p, Duration::ZERO);
+    assert!(view.diagnostic_target(&p).is_none());
+    press(&mut view, &p, 'a', 0);
+    view.update_mesh(true, false, &active, &p, Duration::ZERO);
+    assert!(view.diagnostic_target(&p).is_some());
+    view.update_mesh(true, true, &active, &p, Duration::ZERO);
+    assert_eq!(view.mode, Mode::Grid);
+    press(&mut view, &p, 'd', 0);
+    view.update_mesh(true, true, &active, &p, Duration::ZERO);
+    assert!(view.diagnostic_target(&p).is_some());
+    press(&mut view, &p, 'g', 0);
+    assert_eq!(view.mode, Mode::Grid);
+    assert!(view.diagnostic_target(&p).is_none());
+}
+
+#[test]
+fn grid_sort_reorders_cards_without_moving_selection() {
+    let p = profile(3);
+    let mut view = View::new(&p);
+    let mut observations = vec![Observation::default(); 3];
+    for (index, cpu) in [(0, 40.), (2, 70.)] {
+        observations[index].record_mesh(
+            "test".into(),
+            0,
+            crate::mesh::OpsMonProvider {
+                cpu_percent: Some(cpu),
+                age_ms: Some(0),
+                present: true,
+                ..Default::default()
+            },
+            Duration::ZERO,
+            Duration::ZERO,
+        );
+    }
+    press(&mut view, &p, 'o', 0);
+    press(&mut view, &p, 'o', 0);
+    let grid = render(&mut view, &p, (80, 24), &observations, 0);
+    assert!(grid.contains("Sort: CPU"), "{grid}");
+    assert_eq!(view.grid_order, [2, 0, 1]);
+    assert_eq!(view.selected, 0);
+    assert!(!view.key(KeyCode::Left.into(), &p, Duration::ZERO));
+    assert_eq!(view.selected, 2);
+}
+
+#[test]
+fn hints_toggle_without_moving_hosts() {
+    let p = profile(2);
+    let mut view = View::new(&p);
+    let obs = vec![Observation::default(); 2];
+    for key in ['h', 'H'] {
+        assert!(render(&mut view, &p, (120, 36), &obs, 0).contains("ops-mon --sample-all"));
+        press(&mut view, &p, key, 0);
+        assert!(!render(&mut view, &p, (120, 36), &obs, 0).contains("ops-mon --sample-all"));
+        press(&mut view, &p, key, 0);
+        assert_eq!(view.selected, 0);
+    }
 }

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
@@ -26,7 +26,11 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 fn host_target() -> String {
-    let os = if env::consts::OS == "macos" { "darwin" } else { "linux" };
+    let os = if env::consts::OS == "macos" {
+        "darwin"
+    } else {
+        "linux"
+    };
     let arch = env::consts::ARCH;
     format!("{os}-{arch}")
 }
@@ -88,7 +92,15 @@ fn write_manifest_with_payload(
 
     let mut tools = serde_json::Map::new();
     for (repo, bins) in [
-        ("resource-cop", vec!["rcop", "resource-copd", "resource-cop-ui", "resource-cop-tray"]),
+        (
+            "resource-cop",
+            vec![
+                "rcop",
+                "resource-copd",
+                "resource-cop-ui",
+                "resource-cop-tray",
+            ],
+        ),
         ("ops-mon", vec!["ops-mon"]),
         ("sleepi", vec!["sleepi"]),
         ("ops-man", vec!["ops-man"]),
@@ -130,7 +142,11 @@ fn write_manifest_with_payload(
 fn partial_upload_missing_config_quiet_and_recovery_gates() {
     let dir = temp_dir("gates");
     let (home, stub_bin, ctl_log) = setup_stub_env(&dir);
-    let path_env = format!("{}:{}", stub_bin.display(), env::var("PATH").unwrap_or_default());
+    let path_env = format!(
+        "{}:{}",
+        stub_bin.display(),
+        env::var("PATH").unwrap_or_default()
+    );
 
     let payload_v1 = b"#!/bin/sh\necho v1\n";
     let m1 = write_manifest_with_payload(&dir, "m1.json", "0.2.0", payload_v1, None);
@@ -144,7 +160,11 @@ fn partial_upload_missing_config_quiet_and_recovery_gates() {
         .env("PATH", &path_env)
         .output()
         .unwrap();
-    assert!(out1.status.success(), "stderr: {}", String::from_utf8_lossy(&out1.stderr));
+    assert!(
+        out1.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out1.stderr)
+    );
     // --quiet emits 0 bytes on stdout on success
     assert_eq!(out1.stdout.len(), 0, "expected 0 stdout bytes on --quiet");
 
@@ -154,7 +174,10 @@ fn partial_upload_missing_config_quiet_and_recovery_gates() {
     let v1_target = fs::canonicalize(&current).unwrap();
     assert!(home.join(".local/bin/ops-man").is_symlink());
     let ctl_txt = fs::read_to_string(&ctl_log).unwrap_or_default();
-    assert!(!ctl_txt.contains("ndx-sleepi.service"), "sleepi started without config: {ctl_txt}");
+    assert!(
+        !ctl_txt.contains("ndx-sleepi.service"),
+        "sleepi started without config: {ctl_txt}"
+    );
 
     // Also verify non-quiet missing config diagnostic cites ~/.sleepi/config.json
     let out_diag = Command::new(bin_path())
@@ -167,7 +190,10 @@ fn partial_upload_missing_config_quiet_and_recovery_gates() {
         .unwrap();
     assert!(out_diag.status.success());
     let stdout_diag = String::from_utf8_lossy(&out_diag.stdout);
-    assert!(stdout_diag.contains(".sleepi/config.json"), "stdout: {stdout_diag}");
+    assert!(
+        stdout_diag.contains(".sleepi/config.json"),
+        "stdout: {stdout_diag}"
+    );
 
     // 2. Partial upload / truncated HTTP stream fails closed, cleans staging, preserves current
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -177,7 +203,9 @@ fn partial_upload_missing_config_quiet_and_recovery_gates() {
             let mut buf = [0u8; 512];
             let _ = stream.read(&mut buf);
             // Declare Content-Length: 100 but send only 5 bytes!
-            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nhello");
+            let _ = stream.write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nhello",
+            );
         }
     });
 
@@ -220,7 +248,11 @@ fn partial_upload_missing_config_quiet_and_recovery_gates() {
         .env("PATH", &path_env)
         .output()
         .unwrap();
-    assert!(out2.status.success(), "stderr: {}", String::from_utf8_lossy(&out2.stderr));
+    assert!(
+        out2.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out2.stderr)
+    );
     assert_eq!(out2.stdout.len(), 0);
     let v2_target = fs::canonicalize(&current).unwrap();
     assert_ne!(v2_target, v1_target);
@@ -234,7 +266,11 @@ fn partial_upload_missing_config_quiet_and_recovery_gates() {
         .env("PATH", "") // zero Python needed for rollback!
         .output()
         .unwrap();
-    assert!(out_rb.status.success(), "stderr: {}", String::from_utf8_lossy(&out_rb.stderr));
+    assert!(
+        out_rb.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out_rb.stderr)
+    );
     assert_eq!(out_rb.stdout.len(), 0);
     assert_eq!(fs::canonicalize(&current).unwrap(), v1_target);
 
@@ -265,7 +301,11 @@ fn partial_upload_missing_config_quiet_and_recovery_gates() {
         .unwrap();
     child.stdin.as_mut().unwrap().write_all(b"y\n").unwrap();
     let rm_out = child.wait_with_output().unwrap();
-    assert!(rm_out.status.success(), "stderr: {}", String::from_utf8_lossy(&rm_out.stderr));
+    assert!(
+        rm_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&rm_out.stderr)
+    );
     assert!(!current.exists());
 
     let _ = fs::remove_dir_all(&dir);

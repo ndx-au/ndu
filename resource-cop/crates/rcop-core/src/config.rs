@@ -82,20 +82,27 @@ pub struct TmpfsConfig {
     pub warn_bytes: u64,
 }
 
-/// Default-off opt-in configuration for passive local `meshd` IPC export.
+/// Configuration for passive same-user `meshd` IPC export.
 ///
 /// Network listeners and remote control endpoints are intentionally absent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MeshConfig {
     pub enabled: bool,
+    #[serde(skip, default = "mesh_automatic")]
+    pub automatic: bool,
     pub meshd_socket: Option<PathBuf>,
     pub export_interval_ms: u64,
+}
+
+fn mesh_automatic() -> bool {
+    true
 }
 
 impl Default for MeshConfig {
     fn default() -> Self {
         Self {
             enabled: false,
+            automatic: true,
             meshd_socket: None,
             export_interval_ms: 5_000,
         }
@@ -366,6 +373,7 @@ impl Config {
         if let Some(ref mesh) = partial.mesh {
             if let Some(enabled) = mesh.enabled {
                 self.mesh.enabled = enabled;
+                self.mesh.automatic = false;
             }
             if let Some(ref sock) = mesh.meshd_socket {
                 self.mesh.meshd_socket = Some(sock.clone());

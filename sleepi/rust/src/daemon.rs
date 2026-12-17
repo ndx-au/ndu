@@ -918,10 +918,15 @@ pub fn run_daemon(
 
     let _mesh_handle: Option<MeshServerHandle> = if mesh_share {
         let rts = runtimes.clone();
-        let mh = spawn_mesh_server_handle(mesh_socket_path(&sock_dir), clock.clone(), move || {
+        match spawn_mesh_server_handle(mesh_socket_path(&sock_dir), clock.clone(), move || {
             Some(rts.iter().map(|r| r.local_status_snapshot()).collect())
-        })?;
-        Some(mh)
+        }) {
+            Ok(handle) => Some(handle),
+            Err(err) => {
+                eprintln!("sleepi: passive fleet summary unavailable: {err}");
+                None
+            }
+        }
     } else {
         None
     };

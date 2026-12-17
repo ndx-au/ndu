@@ -118,7 +118,7 @@ pub fn load_config(path: &Path) -> Result<Vec<ServiceConfig>, ConfigError> {
         .map_err(|e| ConfigError(format!("'{}': {}", path.display(), e.0)))
 }
 
-/// Return `true` only when `path` is valid JSON and explicitly sets `mesh.share` to `true`.
+/// Enable the native same-user passive endpoint unless configuration disables it.
 pub fn load_mesh_share(path: &Path) -> bool {
     let Ok(raw) = fs::read_to_string(path) else {
         return false;
@@ -129,19 +129,13 @@ pub fn load_mesh_share(path: &Path) -> bool {
     let Some(obj) = document.as_object() else {
         return false;
     };
-    let Some(mesh) = obj.get("mesh") else {
-        return false;
-    };
-    if mesh.is_null() {
+    let mesh = obj.get("mesh");
+    if validate_mesh(mesh).is_err() {
         return false;
     }
-    if validate_mesh(Some(mesh)).is_err() {
-        return false;
-    }
-    mesh.as_object()
-        .and_then(|m| m.get("share"))
+    mesh.and_then(|m| m.get("share"))
         .and_then(Value::as_bool)
-        == Some(true)
+        .unwrap_or(true)
 }
 
 /// Parse and validate a configuration JSON string.

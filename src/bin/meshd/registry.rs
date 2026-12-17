@@ -1,5 +1,5 @@
 use ndx_dev_utils::mesh::decode_summary;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::{Duration, Instant};
@@ -14,7 +14,7 @@ pub enum Transport {
 }
 
 impl Transport {
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Tailnet => "tailnet",
             Self::Lan => "lan",
@@ -123,13 +123,33 @@ impl Registry {
         self.peers.keys().filter_map(|peer| self.selected(peer))
     }
 
-    pub fn validate(&self, peer: &str, actual: SocketAddrV4, raw: &[u8]) -> bool {
-        match self.selected(peer) {
-            Some(route) if route.endpoint == actual && decode_summary(raw).is_ok() => {
-                serde_json::from_slice::<Value>(raw).is_ok_and(|frame| frame["peer"] == peer)
-            }
-            _ => false,
+    pub fn validate(
+        &self,
+        peer: &str,
+        actual: SocketAddrV4,
+        raw: &[u8],
+        bands: bool,
+    ) -> Option<Value> {
+        let route = self.selected(peer)?;
+        if route.endpoint != actual {
+            return None;
         }
+        let frame = if bands {
+            ndx_dev_utils::mesh::valid_pressure_v2_summary(raw).then_some(())?;
+            serde_json::from_slice(raw).ok()?
+        } else {
+            summary(raw)?
+        };
+        (frame["peer"] == peer).then_some(frame)
+    }
+
+    pub fn withdraw_route(&mut self, transport: Transport, local: Ipv4Addr, remote: Ipv4Addr) {
+        self.peers.retain(|_, route| {
+            route.advertisements.retain(|(item, _)| {
+                item.transport != transport || item.local != local || *item.endpoint.ip() != remote
+            });
+            !route.advertisements.is_empty()
+        });
     }
 
     pub fn report(&self) -> Value {
@@ -142,6 +162,11 @@ impl Registry {
             }
         }).collect())
     }
+}
+
+pub fn summary(raw: &[u8]) -> Option<Value> {
+    decode_summary(raw).ok()?;
+    serde_json::from_slice(raw).ok()
 }
 
 fn conflict(route: &Route) -> bool {
@@ -192,9 +217,17 @@ mod tests {
         assert_eq!(registry.report().as_array().unwrap().len(), 1);
         assert_eq!(registry.selected(A).unwrap().transport, Transport::Tailnet);
         let valid = include_bytes!("../../../protocol/examples/summary.json");
-        assert!(!registry.validate(A, lan.endpoint, valid));
-        assert!(registry.validate(A, tailnet.endpoint, valid));
-        assert!(!registry.validate(A, tailnet.endpoint, b"{\"version\":2}"));
+        assert!(registry.validate(A, lan.endpoint, valid, false).is_none());
+        assert!(
+            registry
+                .validate(A, tailnet.endpoint, valid, false)
+                .is_some()
+        );
+        assert!(
+            registry
+                .validate(A, tailnet.endpoint, b"{\"version\":2}", false)
+                .is_none()
+        );
         let conflicting = Advertisement {
             instance: A.into(),
             ..lan.clone()

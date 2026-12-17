@@ -29,7 +29,7 @@ export PATH="$HOME/.local/bin:$PATH"
 ops-mon
 ```
 
-Bare launch shows this machine in an in-memory local-only profile with no network listeners, announcements, or remote control paths. Wait one refresh for CPU usage, then press **q** to quit. If your shell does not include `~/.local/bin` in its search path, use `"$HOME/.local/bin/ops-mon"` in new sessions. Use `--help` or `--version` for launch options and the build version, `--sample` to emit one versioned JSON local sample and exit, or `--mesh` to subscribe to a running user-scoped `meshd`. See the [Ops Mon wiki](https://github.com/ndx-au/ops-mon/wiki) for operator guides.
+Bare launch opens local diagnostics while Ops Mon looks for live peers. Wait one refresh for CPU usage, then press **q** to quit. If your shell does not include `~/.local/bin` in its search path, use `"$HOME/.local/bin/ops-mon"` in new sessions. Use `--help` for launch options, `--version` for the build version or `--sample` for one versioned JSON local sample. See the [Ops Mon wiki](https://github.com/ndx-au/ops-mon/wiki) for operator guides.
 
 ## Sample configured hosts without the dashboard
 
@@ -65,7 +65,7 @@ two usable observations.
 | 3 | At least one fresh sample with another stale result or failed poll |
 | 4 | No fresh samples |
 
-`--sample-all` cannot be combined with `--sample`, `--check`, or `--mesh`.
+`--sample-all` is a separate entry point from `--sample`, `--check`, `--mesh` and `--standalone`.
 The existing local-only `--sample` mode keeps its original behavior.
 
 ## Choose a profile
@@ -117,14 +117,15 @@ Herdr 0.8.2 passed the split-pane trial down to 40×12. The dashboard also passe
 
 See the [ten-minute release measurements](docs/performance.md) for dashboard CPU and memory, input latency, terminal traffic and collector costs.
 
-## Opt-in mesh
+## Local diagnostics and mesh
 
-A bare launch opens no mesh connections. Pass `--mesh` or set `"mesh": true` in a profile to subscribe with `ops-mon.sample` to a running NDU daemon at `$XDG_RUNTIME_DIR/ndu/meshd.sock`. The runtime and socket must belong to the current user. Ops Mon opens no listeners or discovery sockets. Run meshd separately.
+Ops Mon opens local diagnostics, reads a permitted owner-scoped `meshd` when available and leaves a stopped broker alone. The broker applies NDU LAN and tailnet permissions. Ops Mon uses the local Unix socket at `$XDG_RUNTIME_DIR/ndu/meshd.sock`; when the runtime variable is unset it uses `$HOME/.local/state/ndu/run` as its private runtime. `--mesh` explicitly selects the same interactive behavior. `--standalone` opens diagnostics without contacting the broker. A profile's `"mesh": false`, `NDU_MESH_DISABLED=1` or the presence of `${XDG_CONFIG_HOME:-$HOME/.config}/ndu/mesh-disabled` also suppresses mesh use. Offline validation and single-shot JSON collection are independent of the broker.
 
-- Mesh peers append after your configured local and SSH hosts in profile order and never fall back to SSH or accept remote control paths.
-- When `meshd` is unavailable, `ops-mon --mesh` surfaces the reason in the title bar and continues monitoring your configured local and SSH hosts.
-- Subscription loss appears in the title bar and the viewer reconnects with bounded backoff. The grid and slideshow show available provider fields and retain their original age.
-- Quitting closes that viewer’s observer stream. Other viewers keep their subscriptions. `--sample` remains a standalone local diagnostic.
+- Start with **1** for the overview. Use **2** to find a PID and its CPU or resident memory usage, **3** to inspect cores, **4** to compare device activity with mount capacity, and **5** for network rates. Use **6** for the recent in-memory history. In Processes, **m** switches the sort metric and **i** shows available process I/O counters.
+- Read the sample age and the trend window before attributing a resource spike. Warmup means the collector needs another valid interval. Restricted counters, unsupported observations and gaps have their own labels. Use the Devices tab to compare block-device traffic with I/O pressure and occupied mount capacity.
+- A bare launch opens the fleet grid when a remote peer reports fresh CPU or available memory. **d** keeps local diagnostics open. **g** returns to the grid and **s** opens slideshow. Press **a** to resume automatic view switching. The automatic view returns to diagnostics if live peers or the broker disappear.
+- In the fleet, use **Left/Right** or **BackTab/l** to select a host and **Enter** to inspect it. **Esc** returns to the previous view. **o** cycles grid sort through profile order, I/O pressure, CPU, available memory, connection state and name. **Space** pauses or resumes multi-host slideshow rotation while collection continues.
+- On a narrow terminal, use **1–6** or **Tab** to navigate local sections and **j/k** when a section scrolls. Press **?** for mode-specific help and **q** to quit. Closing a viewer releases its observer connection.
 
 ## Remove
 
@@ -143,3 +144,5 @@ Read the [requirements](PRD.md), [roadmap](ROADMAP.md) and [agent workflow](AGEN
 ## License and attribution
 
 [MIT](LICENSE). The bundled dotProgress specification and optional agent integration come from [upstream revision 64c6d08](https://github.com/ndx-au/dotProgress/tree/64c6d08a2dcc81d56f218dab9b0f9c55d0227bcc). Their [MIT notice](.progress/LICENSE) covers those materials.
+
+Press **h** or **H** for hints, **p** for pressure pinning and **/** to filter the fleet grid. **Esc** clears the filter. Both hints and pinning start enabled. See [pressure diagnosis](../docs/pressure-console.md).

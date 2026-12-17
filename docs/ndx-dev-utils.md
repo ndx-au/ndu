@@ -10,7 +10,21 @@ curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh
 
 The bootstrap verifies the native installer. The installer checks the signed release manifest and executable hashes before activation. To inspect the script first, read [install.sh](https://github.com/ndx-au/ndu/blob/main/install.sh). For binaries only, replace `| sh` with `| sh -s -- --binaries-only`. Add `$HOME/.local/bin` to PATH if necessary.
 
-## What the installer is doing
+## M7 candidate setup
+
+For the upcoming release, normal installation configures automatic participation on eligible tailnets. Interactive users can install skills and decide separately whether to share metrics on the current LAN. To opt out at installation, pass `--standalone` to the installer. A binaries-only install skips persistent service changes. See [mesh controls](meshd.md) for the participation policy.
+
+### Mesh connectivity
+
+Run `ndu doctor`, `ndu mesh status` and `ndu mesh peers` on both hosts. Check each direction separately. A listening broker can still be unreachable. A discovered peer may have no current measurements.
+
+- **No LAN listener.** Confirm the broker is running and has identified the current LAN. Use `ndu mesh lan allow` only on a trusted network. Use `ndu mesh lan deny` to withdraw LAN consent. Tailnet policy is independent.
+- **No LAN discovery.** Peers need multicast DNS on UDP 5353 to `224.0.0.251` on the same network. Check multicast support and wireless client isolation.
+- **Peers without telemetry.** Check that the source reports fresh local samples. Telemetry readers need outbound TCP to port 43111 on the source, and the source needs corresponding inbound permission. Check the selected transport and firewall logs before attributing a timeout to filtering.
+- **Linux and macOS.** On Linux, restrict any inbound permission to trusted peers on the intended interface. On macOS, check whether the application firewall is waiting for permission for the installed `meshd`. Keep firewalls enabled. The installer never changes firewall rules. Avoid public port forwarding.
+- **WSL 2.** Check `wslinfo --networking-mode` when available. NAT can separate guest multicast and inbound traffic from the physical LAN. Windows connectivity alone does not establish guest reachability. Check both host and guest policy. For local viewing use `ops-mon --standalone`. For remote monitoring use a configured SSH profile when the guest is reachable over SSH.
+
+## What the alpha.6 installer is doing
 
 The shell reports platform and catalogue selection before downloading the native installer. The installer verifies the signed release, checks local files and reports which executables it downloads or reuses. A moving bar indicates activity when the total is unknown. It does not estimate time remaining. Redirect output for plain logs or use `ndu update --quiet` for unattended refresh.
 
@@ -43,7 +57,7 @@ Save a profile as `~/.config/ndu/hosts.json` (or under `$XDG_CONFIG_HOME/ndu`). 
 {"version":1,"hosts":[{"id":"local","local":true},{"id":"worker","ssh":"worker"}]}
 ```
 
-Run `ops-mon --sample-all` to collect one report. Local collection works without a profile. SSH targets need noninteractive authentication. Mesh stays off unless explicitly enabled.
+Run `ops-mon --sample-all` to collect one report. Local collection works without a profile. SSH targets need noninteractive authentication. The one-shot report does not start Mesh.
 
 ## Ask your agent
 
@@ -118,3 +132,12 @@ removes a managed skill only while its files match the recorded hashes.
 Directories containing edits, added files or unmanaged content remain
 untouched. Check `--list-skills` for the status. Removing skills ends the
 opt-in. Binary rollback and uninstall handle binary state separately.
+
+### Isolate a discovery transport
+
+For a foreground diagnostic session with no broker already running, use
+`meshd run --auto --persistent --lan-only` or
+`meshd run --auto --persistent --tailnet-only`. Open Ops Mon in another
+terminal and check `ndu mesh status --json`. The excluded scope reports
+`excluded-by-mode`. Normal LAN consent still applies. Stop the foreground
+broker after testing. Use `meshd lan-scope` to diagnose an unidentified LAN.

@@ -16,13 +16,13 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
-const USAGE: &str = "Usage: ndu <install|update|check|doctor|status|version|help|rollback|uninstall|build|skills> [options]";
+const USAGE: &str = "Usage: ndu <install|update|check|doctor|status|version|help|rollback|uninstall|build|mesh|skills> [options]";
 const INTRO: &str = "NDX Dev Utilities coordinates Resource Cop, Sleepi, Ops Man and Ops Mon.";
 
 fn help(topic: Option<&str>) -> Result<(), String> {
     match topic {
         None => println!(
-            "{INTRO}\n\n{USAGE}\n\n  install     Install the suite\n  update      Refresh the installed suite\n  check       Compare the installed and selected release\n  doctor      Diagnose local installation and PATH problems\n  status      Show the active and previous installations\n  version     Show suite and component versions\n  rollback    Restore the previous verified installation\n  uninstall   Remove the managed suite\n  build       Submit a check, test or release to a configured worker\n  skills      Install, update, list or remove optional agent skills\n\nRun ndu help <command> for options.\nDocumentation: {WIKI_URL}"
+            "{INTRO}\n\n{USAGE}\n\n  install     Install the suite\n  update      Refresh the installed suite\n  check       Compare the installed and selected release\n  doctor      Diagnose local installation and PATH problems\n  status      Show the active and previous installations\n  version     Show suite and component versions\n  rollback    Restore the previous verified installation\n  uninstall   Remove the managed suite\n  build       Submit a check, test or release to a configured worker\n  mesh        Inspect or configure mesh participation\n  skills      Install, update, list or remove optional agent skills\n\nRun ndu help <command> for options.\nDocumentation: {WIKI_URL}"
         ),
         Some("install" | "update" | "check") => {
             let command = topic.unwrap();
@@ -33,7 +33,7 @@ fn help(topic: Option<&str>) -> Result<(), String> {
                 println!("  --json            Print release comparison as JSON");
             } else {
                 println!(
-                    "  --quiet           Suppress routine output and optional skill prompts\n  --binaries-only   Skip service changes and optional skill installation or refresh\n  --no-services     Skip service changes\n  --plain           Omit terminal artwork\n  --force           Restage the selected release\n  --replace         Permit replacement of conflicting commands"
+                    "  --quiet           Suppress routine output and optional skill prompts\n  --binaries-only   Skip service changes and optional skill installation or refresh\n  --no-services     Skip service changes\n  --standalone      Persistently opt out of mesh participation\n  --plain           Omit terminal artwork\n  --force           Restage the selected release\n  --replace         Permit replacement of conflicting commands"
                 );
             }
         }
@@ -45,6 +45,9 @@ fn help(topic: Option<&str>) -> Result<(), String> {
         }
         Some("skills") => println!(
             "Usage: ndu skills <install|update|list|remove> [--skill-harness NAME]... [--quiet]\n\nHarnesses: agents, codex, claude, opencode, agy\nUse ndu skills list --json for machine-readable output."
+        ),
+        Some("mesh") => println!(
+            "Usage: ndu mesh [status|peers|enable|disable|reset|lan <allow|deny|forget|enable|disable|reset> [SCOPE]] [--json]"
         ),
         Some("build") => {
             crate::build_client::run([OsString::from("--help")].into_iter());
@@ -90,6 +93,7 @@ fn release_options(
             "--replace" if install => options.replace = true,
             "--force" if install => options.force = true,
             "--no-services" if install => options.no_services = true,
+            "--standalone" if install => options.standalone = true,
             "--binaries-only" if install => {
                 options.no_services = true;
                 options.no_skills = true;
@@ -181,6 +185,8 @@ fn inspection(command: &str, json: bool) -> Result<i32, String> {
         .as_ref()
         .ok()
         .map(|home| runtime::Runtime::inspect(home));
+    let mesh = mesh_setup::report()
+        .unwrap_or_else(|error| json!({"state":"unavailable", "readiness_error":error}));
     if command == "status" {
         let previous = root
             .as_ref()
@@ -191,6 +197,7 @@ fn inspection(command: &str, json: bool) -> Result<i32, String> {
                 "active": active.as_ref().ok().and_then(Option::as_ref),
                 "active_error": active.as_ref().err(),
                 "previous": previous.as_ref().ok().and_then(Option::as_ref),
+                "mesh": mesh,
                 "previous_error": previous.as_ref().err(),
                 "runtime": runtime,
             }))?;
@@ -203,6 +210,7 @@ fn inspection(command: &str, json: bool) -> Result<i32, String> {
             if let Some(runtime) = &runtime {
                 runtime.print(false);
             }
+            mesh_setup::print_report(&mesh, false);
             match &previous {
                 Ok(Some(release)) => {
                     println!("Previous suite release: {}", release.installer.version)
@@ -247,6 +255,7 @@ fn inspection(command: &str, json: bool) -> Result<i32, String> {
     }
     if json {
         json_output(json!({
+            "mesh": mesh,
             "healthy": problems.is_empty(),
             "host": host.ok(),
             "active": active.as_ref().ok().and_then(Option::as_ref),
@@ -264,6 +273,7 @@ fn inspection(command: &str, json: bool) -> Result<i32, String> {
         if let Some(runtime) = &runtime {
             runtime.print(true);
         }
+        mesh_setup::print_report(&mesh, false);
     }
     Ok(i32::from(!problems.is_empty()))
 }
@@ -319,6 +329,12 @@ fn executable(path: &Path) -> bool {
         .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
 }
 
+pub fn offer_mesh(options: &Options) {
+    if let Err(error) = mesh_setup::offer(options) {
+        eprintln!("ndu: {error}");
+    }
+}
+
 pub fn offer_setup(options: &Options) -> Result<(), String> {
     if options.quiet || options.no_skills {
         return Ok(());
@@ -332,11 +348,6 @@ pub fn offer_setup(options: &Options) -> Result<(), String> {
         eprintln!("ndu: {error}. Add ~/.local/bin to PATH in your shell startup configuration.");
     }
     if let Err(error) = skills::offer_install(|question| terminal::confirm(&mut tty, question)) {
-        eprintln!("ndu: {error}");
-    }
-    if !options.no_services
-        && let Err(error) = mesh_setup::offer(&mut tty, options.plain)
-    {
         eprintln!("ndu: {error}");
     }
     Ok(())
@@ -415,6 +426,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> i32 {
                 }),
                 _ => updater::install(&options)
                     .and_then(|()| {
+                        offer_mesh(&options);
                         if command == "install" {
                             offer_setup(&options)
                         } else {
@@ -424,6 +436,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> i32 {
                     .map(|()| 0),
             }
         }
+        "mesh" => mesh_setup::run(&args),
         "doctor" | "status" | "version" => {
             if !args.is_empty() && args != ["--json"] {
                 return invalid(format!("usage: ndu {command} [--json]"));

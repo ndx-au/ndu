@@ -68,10 +68,45 @@ strip = true
 [patch.crates-io]
 crossterm = { path = "vendor/crossterm" }
 
-# Keep the sampler and its IPC code compact under the same 8 MiB
-# resident-memory ceiling exercised by the debug integration suite.
+# MCL_CURRENT faults in the entire daemon, including otherwise cold parser
+# and serialization code. Keep its largest dependencies compact in debug
+# builds too, retaining debug assertions and the 8 MiB RSS gate.
 [profile.dev.package.resource-copd]
-opt-level = "s"
+opt-level = "z"
+codegen-units = 1
 
 [profile.dev.package.rcop-ipc]
-opt-level = "s"
+opt-level = "z"
+codegen-units = 1
+
+[profile.dev.package.rcop-core]
+opt-level = "z"
+codegen-units = 1
+
+[profile.dev.package.rcop-linux]
+opt-level = "z"
+codegen-units = 1
+
+[profile.dev.package.clap_builder]
+opt-level = "z"
+codegen-units = 1
+
+[profile.dev.package.serde_json]
+opt-level = "z"
+codegen-units = 1
+
+[profile.dev.package.serde_core]
+opt-level = "z"
+codegen-units = 1
+
+[profile.dev.package.ndu-observation]
+opt-level = "z"
+codegen-units = 1
+
+[profile.dev.package.toml_edit]
+opt-level = "z"
+codegen-units = 1
+
+[profile.dev.package.winnow]
+opt-level = "z"
+codegen-units = 1

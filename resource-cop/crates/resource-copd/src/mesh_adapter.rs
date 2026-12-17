@@ -103,6 +103,9 @@ impl MeshAdapter {
             let metrics_clone = Arc::clone(&metrics);
             let interval = Duration::from_millis(export_interval_ms.max(100));
             thread::Builder::new()
+                // MCL_FUTURE makes the whole stack resident even while idle.
+                // The exporter processes one bounded summary at a time.
+                .stack_size(256 * 1024)
                 .name("rcop-mesh-adapter".to_string())
                 .spawn(move || worker_loop(socket_path, interval, slot_clone, metrics_clone))
                 .ok()

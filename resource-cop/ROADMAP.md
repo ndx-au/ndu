@@ -19,7 +19,7 @@
 - **Release / Qualification Criteria:**
   - `resource-copd` steady-state memory `< 8 MiB` RSS (hard cap `< 12 MiB`), idle CPU `< 0.2%`, and verified `mlockall` + `OOMScoreAdjust=-1000` in System Guard Mode.
   - Synthetic memory-pressure chaos test demonstrates `< 500 ms` containment latency from PSI trigger to `memory.high` / `cgroup.freeze` with `0` protected desktop processes affected.
-  - All Rust workspace checks pass on ephemeral GitHub-hosted `ubuntu-latest` CI.
+  - All Rust workspace checks pass on an approved private Linux worker.
 
 ### M1 — Agent-Ready CLI, Toolchain Guardrails & Safe Hygiene (Linux MVP Release)
 - **User Outcome:** Developers and AI coding agents use `rcop` (`--json` v1) and the bundled `skills/resource-cop/SKILL.md` to check resource headroom, acquire build concurrency leases, run Cargo/Docker workloads inside guarded cgroup scopes, detect duplicate MCP/orphan processes, audit OS/toolchain drift, safely sweep allowlisted caches with open-FD verification, and manage emergencies from `rcop tui`.

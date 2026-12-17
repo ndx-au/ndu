@@ -10,14 +10,14 @@ Suite-wide installation, updates, and `meshd` setup are owned by [ndx-au/ndu](ht
 
 The package contains one native x86-64 GNU/Linux executable. The initial 0.1.0 build was tested with glibc 2.41, the dynamic loader and libgcc_s. Its highest required glibc symbol was 2.39. The library requirements can change between builds. If the loader reports an unsupported version, build from the same source revision on the target distribution. Other platforms are unqualified.
 
-Use the [Linux candidate workflow](../.github/workflows/candidate.yml) for the intended revision or build locally with stable Rust, Cargo, Python 3.11+, Bash, GNU tar, gzip and coreutils. A local build uses the locked graph. Put the output in a new directory.
+Use an [approved private Linux worker](../../docs/private-builds.md) for the intended revision with stable Rust, Cargo, Python 3.11+, Bash, GNU tar, gzip and coreutils. A local build uses the locked graph. Put the output in a new directory.
 
 ```sh
 scripts/package.sh "$TMPDIR/candidate"
 cd "$TMPDIR/candidate"
 ```
 
-For a workflow build, unpack the downloaded artifact into an empty directory and enter it. Check the workflow run's revision. Get the archive and its checksum from a trusted build. The checksum detects damaged bytes and does not authenticate an unknown source.
+For a transferred package, unpack it into an empty directory and enter it. Check the source revision against the private build record. Get the archive and its checksum from a trusted build. The checksum detects damaged bytes and does not authenticate an unknown source.
 
 ## Install or upgrade
 

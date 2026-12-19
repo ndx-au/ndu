@@ -8,6 +8,8 @@ Run from any directory as your normal user on Linux x86-64 (including WSL 2) or 
 curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh
 ```
 
+On macOS, use the current script above even when installing a specific version. If a saved alpha.7 script reports an awk syntax error while downloading the catalogue, fetch the current script or run the saved copy with `sh install.sh --plain`. Plain output skips the animated progress bar and keeps checksum verification enabled.
+
 Linux ARM64 users can install the previous release by appending `-s -- --version v0.1.0-alpha.6` after `sh`. Alpha.7 does not include a Linux ARM64 build.
 
 The bootstrap verifies the native installer. The installer checks the signed release manifest and executable hashes before activation. To inspect the script first, read [install.sh](https://github.com/ndx-au/ndu/blob/main/install.sh). For binaries only, replace `| sh` with `| sh -s -- --binaries-only`. Add `$HOME/.local/bin` to PATH if necessary.

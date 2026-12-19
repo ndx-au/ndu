@@ -106,7 +106,7 @@ ndx_install() (
                 if (known) {
                     fill = int(percent / 5)
                     printf "["
-                    for (i = 0; i < 20; i++) printf "%s", i < fill ? "#" : "-"
+                    for (i = 0; i < 20; i++) printf "%s", (i < fill ? "#" : "-")
                     printf "] %5.1f%%  %ds", percent, elapsed
                 } else {
                     offset = elapsed % 34

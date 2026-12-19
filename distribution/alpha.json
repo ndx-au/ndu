@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "tag": "v0.1.0-alpha.7",
+  "tag": "v0.1.0-alpha.8",
   "installer_sha256_darwin-aarch64": "a4c4e66950e9e511beb63f18e89b344acd187af3b83ba3122c82770541b8cecb",
   "installer_sha256_darwin-x86_64": "f22f9d6cd016334bbb41185c5817bb1c43571446ea7ea712a2bda6a0b649ca3d",
   "installer_sha256_linux-x86_64": "785840ce3a9c3303fc2b34b79902494baabb42f2a49f3269bd947f06ba120d8c",

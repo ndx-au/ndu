@@ -1,6 +1,6 @@
 # NDU · NDX Developer Utilities
 
-**[Alpha.7](https://github.com/ndx-au/ndu/releases/tag/v0.1.0-alpha.7)** · [Diagnose compilation pressure](docs/pressure-console.md) with `ndu --agent`. In either viewer press **h** to toggle guidance and **p** to toggle anomaly pinning. Check installed help before using these options on older releases.
+**[Alpha.8](https://github.com/ndx-au/ndu/releases/tag/v0.1.0-alpha.8)** · [Diagnose compilation pressure](docs/pressure-console.md) with `ndu --agent`. In either viewer press **h** to toggle guidance and **p** to toggle anomaly pinning. Check installed help before using these options on older releases.
 
 
 Find out why a workstation is slowing down, decide where to run a build and monitor a fleet from a terminal or coding agent.
@@ -9,6 +9,10 @@ Find out why a workstation is slowing down, decide where to run a build and moni
 - [Sleepi](sleepi/) lets idle HTTP services sleep and wake on demand.
 - [Ops Man](ops-man/) brings service status and incident investigation into one console.
 - [Ops Mon](ops-mon/) displays local and remote telemetry in a grid or slideshow.
+
+## What changed in alpha.8
+
+The macOS installer now displays download progress without an awk syntax error. Existing alpha.7 installations already have the same executables.
 
 ## What changed in alpha.7
 
@@ -26,7 +30,7 @@ Run from any directory as your normal user on Linux x86-64 (including WSL 2) or 
 curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh
 ```
 
-Linux ARM64 users can install the previous release by appending `-s -- --version v0.1.0-alpha.6` after `sh`. Alpha.7 does not include a Linux ARM64 build.
+Linux ARM64 users can install alpha.6 by appending `-s -- --version v0.1.0-alpha.6` after `sh`. Alpha.8 does not include a Linux ARM64 build.
 
 The bootstrap verifies the native installer. The installer checks the signed release manifest and executable hashes before activation. To inspect the script first, read [install.sh](https://github.com/ndx-au/ndu/blob/main/install.sh). For binaries only, replace `| sh` with `| sh -s -- --binaries-only`. Add `$HOME/.local/bin` to PATH if necessary.
 

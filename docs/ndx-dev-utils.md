@@ -8,15 +8,15 @@ Run from any directory as your normal user on Linux x86-64 (including WSL 2) or 
 curl -fsSL https://raw.githubusercontent.com/ndx-au/ndu/main/install.sh | sh
 ```
 
-On macOS, use the current script above even when installing a specific version. If a saved alpha.7 script reports an awk syntax error while downloading the catalogue, fetch the current script or run the saved copy with `sh install.sh --plain`. Plain output skips the animated progress bar and keeps checksum verification enabled.
+Alpha.8 fixes the macOS progress display. Use the current script above even when installing a specific version. If a saved alpha.7 script reports an awk syntax error while downloading the catalogue, fetch the current script or run the saved copy with `sh install.sh --plain`. Plain output skips the animated progress bar and keeps checksum verification enabled.
 
-Linux ARM64 users can install the previous release by appending `-s -- --version v0.1.0-alpha.6` after `sh`. Alpha.7 does not include a Linux ARM64 build.
+Linux ARM64 users can install alpha.6 by appending `-s -- --version v0.1.0-alpha.6` after `sh`. Alpha.8 does not include a Linux ARM64 build.
 
 The bootstrap verifies the native installer. The installer checks the signed release manifest and executable hashes before activation. To inspect the script first, read [install.sh](https://github.com/ndx-au/ndu/blob/main/install.sh). For binaries only, replace `| sh` with `| sh -s -- --binaries-only`. Add `$HOME/.local/bin` to PATH if necessary.
 
-## Alpha.7 setup
+## Alpha.8 setup
 
-In alpha.7, normal installation configures automatic participation on eligible tailnets. Interactive users can install skills and decide separately whether to share metrics on the current LAN. To opt out at installation, pass `--standalone` to the installer. A binaries-only install skips persistent service changes. See [mesh controls](meshd.md) for the participation policy.
+In alpha.8, normal installation configures automatic participation on eligible tailnets. Interactive users can install skills and decide separately whether to share metrics on the current LAN. To opt out at installation, pass `--standalone` to the installer. A binaries-only install skips persistent service changes. See [mesh controls](meshd.md) for the participation policy.
 
 ### Mesh connectivity
 

@@ -529,3 +529,4 @@ The maintainer authorized Linux x86-64 and passing macOS builds for alpha.7. Dis
 | Slice | Outcome | Depends on |
 | --- | --- | --- |
 | [P38-S01](https://github.com/ndx-au/ndu/issues/219) | Publish and promote alpha.7 for verified targets | P37-S06 and explicit maintainer approval |
+| [P38-S02](https://github.com/ndx-au/ndu/issues/224) | Publish the macOS bootstrap patch with the same 27 executables | P38-S01 and [#222](https://github.com/ndx-au/ndu/issues/222) |

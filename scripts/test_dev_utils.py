@@ -1173,6 +1173,55 @@ class P01S03BootstrapAndPackagingTests(unittest.TestCase):
             )
             self.assertTrue((out_dir / "SHA256SUMS").is_file())
 
+    def test_darwin_terminal_bootstrap(self):
+        # macOS awk parses comparisons in printf differently from mawk.
+        # Use One True Awk on Linux when available and the system awk otherwise.
+        import shutil
+
+        script = Path(__file__).resolve().parent.parent / "install.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for command in ("sh", "mkdir", "mktemp", "rm", "rmdir", "chmod", "cp",
+                            "date", "sleep", "grep", "shasum", "openssl"):
+                if path := shutil.which(command):
+                    (root / command).symlink_to(path)
+            (root / "awk").symlink_to(shutil.which("original-awk") or shutil.which("awk"))
+            (root / "uname").write_text(
+                '#!/bin/sh\ncase "$1" in -s) echo Darwin;; -m) echo "$MACHINE";; esac\n'
+            )
+            (root / "curl").write_text(
+                '#!/bin/sh\nwhile [ "$1" != --output ]; do shift; done\n'
+                'case "$4" in\n'
+                '  */alpha.json) cp "$HOME/catalogue" "$2";;\n'
+                '  */ndx-dev-utils-"$EXPECTED") cp "$HOME/payload" "$2";;\n'
+                '  *) exit 1;;\nesac\n'
+            )
+            for name in ("uname", "curl"):
+                (root / name).chmod(0o700)
+            payload = b'#!/bin/sh\necho "$NDU_TARGET_HOST"\n'
+            (root / "payload").write_bytes(payload)
+            for machine, host in (("arm64", "darwin-aarch64"), ("x86_64", "darwin-x86_64")):
+                with self.subTest(machine=machine):
+                    (root / "catalogue").write_text(json.dumps({
+                        "schema": 1, "tag": "v0.1.0-alpha.7",
+                        f"installer_sha256_{host}": hashlib.sha256(payload).hexdigest(),
+                    }, indent=2))
+                    master, slave = pty.openpty()
+                    try:
+                        result = subprocess.run(
+                            ["sh", "-s", "--", "--binaries-only"], input=script.read_bytes(),
+                            env=dict(HOME=tmp, TMPDIR=tmp, PATH=tmp, TERM="xterm",
+                                     MACHINE=machine, EXPECTED=host),
+                            stderr=slave, stdout=subprocess.PIPE, timeout=10,
+                        )
+                        output = os.read(master, 4096)
+                    finally:
+                        os.close(slave)
+                        os.close(master)
+                    self.assertEqual(result.returncode, 0, output)
+                    self.assertIn(b"100.0%", output)
+                    self.assertEqual(result.stdout.strip(), host.encode())
+
     def test_bootstrap_python_free_private_public_wsl2_and_corrupt_control(self):
         import http.server
         import shutil

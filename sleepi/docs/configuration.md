@@ -271,3 +271,11 @@ to infer absence. Keep start scripts idempotent.
   declines an uncertain launch. No capacity decision authorizes a stop.
 - Remove the block and restart the daemon to return to standalone operation.
   Preserve state and wait for in-flight starts to settle first.
+
+## Related guides
+
+- [Staging and preview presets](staging-presets.md): copyable Sleepi, Caddy and
+  nginx recipes for idle web apps, API services and operator consoles,
+  including startup admission and rollback steps.
+- [Set up a service](setup.md): eligibility checklist, helper scripts and
+  activity signals.

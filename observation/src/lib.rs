@@ -238,6 +238,9 @@ fn routes(tool: &str, a: &[&str]) -> Result<Vec<Probe>, u8> {
                     | "test"
                     | "release"
                     | "check"
+                    | "go-test"
+                    | "go-build-cgo0"
+                    | "python-test"
                     | "--install-skills"
                     | "--disable-governor"
                     | "--rollback"
@@ -329,6 +332,7 @@ fn run(tool: &str, version: &str, mut a: Vec<&str>) -> (Value, u8) {
         if configured || !a.is_empty() {
             gaps.push(json!({"source":"build","reason":if !configured{"worker_unconfigured"}else if !client{"missing_client"}else{"readiness_unsupported"}}))
         }
+        observe_scratch(&mut facts, &mut anomalies, &mut gaps);
     }
     let jobs: Vec<_> = probes
         .into_iter()
@@ -706,4 +710,265 @@ pub fn finish(tool: &str, code: ExitCode) -> ExitCode {
         );
     }
     code
+}
+
+const SCRATCH_MIN_FREE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const SCRATCH_MIN_AVAILABLE_PERCENT: f64 = 5.0;
+
+#[cfg(unix)]
+fn statvfs_bytes(path: &std::path::Path) -> Option<(u64, u64)> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let c_path = CString::new(path.as_os_str().as_bytes()).ok()?;
+    // SAFETY: `c_path` is NUL-terminated and `buf` is a valid aligned `libc::statvfs`
+    // buffer initialized by the kernel on a zero return code.
+    let mut buf: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(c_path.as_ptr(), &mut buf) } != 0 {
+        return None;
+    }
+    #[allow(clippy::unnecessary_cast)]
+    let frsize = buf.f_frsize as u64;
+    #[allow(clippy::unnecessary_cast)]
+    let bsize = buf.f_bsize as u64;
+    let frag = if frsize > 0 { frsize } else { bsize };
+    #[allow(clippy::unnecessary_cast)]
+    let blocks = buf.f_blocks as u64;
+    #[allow(clippy::unnecessary_cast)]
+    let bavail = buf.f_bavail as u64;
+    let total_bytes = blocks.saturating_mul(frag);
+    let free_bytes = bavail.saturating_mul(frag);
+    Some((free_bytes, total_bytes))
+}
+
+#[cfg(not(unix))]
+fn statvfs_bytes(_path: &std::path::Path) -> Option<(u64, u64)> {
+    None
+}
+
+fn observe_scratch(facts: &mut Value, anomalies: &mut Vec<Value>, gaps: &mut Vec<Value>) {
+    observe_scratch_with(
+        facts,
+        anomalies,
+        gaps,
+        |key| env::var_os(key),
+        statvfs_bytes,
+        SCRATCH_MIN_FREE_BYTES,
+        SCRATCH_MIN_AVAILABLE_PERCENT,
+    );
+}
+
+fn observe_scratch_with<E, S>(
+    facts: &mut Value,
+    anomalies: &mut Vec<Value>,
+    gaps: &mut Vec<Value>,
+    env_lookup: E,
+    stat_fn: S,
+    min_free_bytes: u64,
+    min_available_percent: f64,
+) where
+    E: Fn(&str) -> Option<OsString>,
+    S: Fn(&std::path::Path) -> Option<(u64, u64)>,
+{
+    let candidate = ["NDU_SCRATCH_DIR", "TMPDIR"].into_iter().find_map(|key| {
+        env_lookup(key)
+            .filter(|val| !val.is_empty())
+            .map(|val| (key, PathBuf::from(val)))
+    });
+    let Some((source_env, path)) = candidate else {
+        return;
+    };
+    if !path.is_dir() {
+        gaps.push(json!({
+            "source": "scratch",
+            "reason": "missing_path",
+            "source_env": source_env,
+        }));
+        return;
+    }
+    let Some((free_bytes, total_bytes)) = stat_fn(&path) else {
+        gaps.push(json!({
+            "source": "scratch",
+            "reason": "stat_failed",
+            "source_env": source_env,
+        }));
+        return;
+    };
+    let available_percent = if total_bytes > 0 {
+        (free_bytes as f64 / total_bytes as f64) * 100.0
+    } else {
+        0.0
+    };
+    facts["scratch"] = json!({
+        "free_bytes": free_bytes,
+        "total_bytes": total_bytes,
+        "available_percent": available_percent,
+        "source_env": source_env,
+    });
+    if free_bytes < min_free_bytes || available_percent < min_available_percent {
+        anomalies.push(json!({
+            "source": "scratch",
+            "host": "local",
+            "kind": "scratch_low",
+            "source_env": source_env,
+            "free_bytes": free_bytes,
+            "total_bytes": total_bytes,
+            "available_percent": available_percent,
+            "threshold_free_bytes": min_free_bytes,
+            "threshold_available_percent": min_available_percent,
+            "recommendation": "Free space on the scratch mount before starting heavy builds or media renders",
+        }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scratch_observation_reads_live_directory_without_leaking_path() {
+        let dir = env::temp_dir();
+        let dir_str = dir.to_string_lossy().into_owned();
+        let (mut facts, mut anomalies, mut gaps) = (json!({}), vec![], vec![]);
+
+        observe_scratch_with(
+            &mut facts,
+            &mut anomalies,
+            &mut gaps,
+            |key| (key == "NDU_SCRATCH_DIR").then(|| dir.as_os_str().to_os_string()),
+            statvfs_bytes,
+            0,
+            0.0,
+        );
+
+        assert!(gaps.is_empty(), "unexpected gaps: {gaps:?}");
+        assert!(anomalies.is_empty(), "unexpected anomalies: {anomalies:?}");
+        let scratch = &facts["scratch"];
+        assert_eq!(scratch["source_env"], "NDU_SCRATCH_DIR");
+        let free = scratch["free_bytes"].as_u64().expect("free_bytes u64");
+        let total = scratch["total_bytes"].as_u64().expect("total_bytes u64");
+        let pct = scratch["available_percent"]
+            .as_f64()
+            .expect("available_percent f64");
+        assert!(total > 0);
+        assert!(free <= total);
+        assert!((0.0..=100.0).contains(&pct));
+        assert!(
+            !scratch.to_string().contains(&dir_str),
+            "scratch facts must not leak raw host path"
+        );
+    }
+
+    #[test]
+    fn scratch_observation_falls_back_to_tmpdir_and_detects_low_space_controls() {
+        let dir = env::temp_dir();
+
+        // Healthy control: above both 2 GiB and 5%.
+        let (mut facts, mut anomalies, mut gaps) = (json!({}), vec![], vec![]);
+        observe_scratch_with(
+            &mut facts,
+            &mut anomalies,
+            &mut gaps,
+            |key| (key == "TMPDIR").then(|| dir.as_os_str().to_os_string()),
+            |_| Some((10 * 1024 * 1024 * 1024, 100 * 1024 * 1024 * 1024)),
+            SCRATCH_MIN_FREE_BYTES,
+            SCRATCH_MIN_AVAILABLE_PERCENT,
+        );
+        assert_eq!(facts["scratch"]["source_env"], "TMPDIR");
+        assert!(anomalies.is_empty());
+        assert!(gaps.is_empty());
+
+        // Known-bad control 1: free bytes below 2 GiB even though percent is 25%.
+        let (mut facts, mut anomalies, mut gaps) = (json!({}), vec![], vec![]);
+        observe_scratch_with(
+            &mut facts,
+            &mut anomalies,
+            &mut gaps,
+            |key| (key == "NDU_SCRATCH_DIR").then(|| dir.as_os_str().to_os_string()),
+            |_| Some((512 * 1024 * 1024, 2 * 1024 * 1024 * 1024)),
+            SCRATCH_MIN_FREE_BYTES,
+            SCRATCH_MIN_AVAILABLE_PERCENT,
+        );
+        assert!(gaps.is_empty());
+        assert_eq!(anomalies.len(), 1);
+        assert_eq!(anomalies[0]["kind"], "scratch_low");
+        assert_eq!(anomalies[0]["source"], "scratch");
+        assert_eq!(anomalies[0]["source_env"], "NDU_SCRATCH_DIR");
+
+        // Known-bad control 2: available percent below 5% even though free bytes > 2 GiB.
+        let (mut facts, mut anomalies, mut gaps) = (json!({}), vec![], vec![]);
+        observe_scratch_with(
+            &mut facts,
+            &mut anomalies,
+            &mut gaps,
+            |key| (key == "TMPDIR").then(|| dir.as_os_str().to_os_string()),
+            |_| Some((4 * 1024 * 1024 * 1024, 100 * 1024 * 1024 * 1024)),
+            SCRATCH_MIN_FREE_BYTES,
+            SCRATCH_MIN_AVAILABLE_PERCENT,
+        );
+        assert!(gaps.is_empty());
+        assert_eq!(anomalies.len(), 1);
+        assert_eq!(anomalies[0]["kind"], "scratch_low");
+        assert_eq!(anomalies[0]["source_env"], "TMPDIR");
+    }
+
+    #[test]
+    fn scratch_nonexistent_ndu_scratch_dir_emits_coverage_gap_without_fallback() {
+        let missing = env::temp_dir().join("ndu-nonexistent-scratch-control-dir");
+        assert!(!missing.exists());
+        let missing_str = missing.to_string_lossy().into_owned();
+        let valid_tmp = env::temp_dir();
+
+        let (mut facts, mut anomalies, mut gaps) = (json!({}), vec![], vec![]);
+        observe_scratch_with(
+            &mut facts,
+            &mut anomalies,
+            &mut gaps,
+            |key| match key {
+                "NDU_SCRATCH_DIR" => Some(missing.as_os_str().to_os_string()),
+                "TMPDIR" => Some(valid_tmp.as_os_str().to_os_string()),
+                _ => None,
+            },
+            statvfs_bytes,
+            SCRATCH_MIN_FREE_BYTES,
+            SCRATCH_MIN_AVAILABLE_PERCENT,
+        );
+
+        assert!(facts.get("scratch").is_none());
+        assert!(anomalies.is_empty());
+        assert_eq!(gaps.len(), 1);
+        assert_eq!(gaps[0]["source"], "scratch");
+        assert_eq!(gaps[0]["reason"], "missing_path");
+        assert_eq!(gaps[0]["source_env"], "NDU_SCRATCH_DIR");
+        assert!(
+            !gaps[0].to_string().contains(&missing_str),
+            "coverage gap must not leak raw host path"
+        );
+    }
+
+    #[test]
+    fn scratch_unset_env_emits_no_fact_or_gap() {
+        let (mut facts, mut anomalies, mut gaps) = (json!({}), vec![], vec![]);
+        observe_scratch_with(
+            &mut facts,
+            &mut anomalies,
+            &mut gaps,
+            |_| None,
+            statvfs_bytes,
+            SCRATCH_MIN_FREE_BYTES,
+            SCRATCH_MIN_AVAILABLE_PERCENT,
+        );
+        assert!(facts.get("scratch").is_none());
+        assert!(anomalies.is_empty());
+        assert!(gaps.is_empty());
+    }
+
+    #[test]
+    fn agent_routes_refuse_polyglot_build_tasks() {
+        for task in ["go-test", "go-build-cgo0", "python-test"] {
+            assert_eq!(
+                routes("ndu", &["build", task, "--worker", "builder"]).err(),
+                Some(77)
+            );
+        }
+    }
 }

@@ -44,6 +44,8 @@ pub enum RunProfile {
     DockerBuild,
     #[value(name = "test")]
     Test,
+    #[value(name = "media-render")]
+    MediaRender,
     #[value(name = "agent-worker")]
     AgentWorker,
 }
@@ -61,6 +63,7 @@ impl RunProfile {
             Self::AiLocal => "ai-local",
             Self::DockerBuild => "docker-build",
             Self::Test => "test",
+            Self::MediaRender => "media-render",
             Self::AgentWorker => "agent-worker",
         }
     }
@@ -75,7 +78,7 @@ impl RunProfile {
             | Self::CppBuild
             | Self::BazelBuild => "build",
             Self::DockerBuild => "docker",
-            Self::Test => "heavy-test",
+            Self::Test | Self::MediaRender => "heavy-test",
             Self::AgentWorker | Self::AiLocal => "agent",
         }
     }
@@ -904,6 +907,13 @@ where
             insert_if_unset("RUST_TEST_THREADS", jobs.to_string());
             insert_if_unset("CARGO_BUILD_JOBS", jobs.to_string());
         }
+        RunProfile::MediaRender => {
+            let uv_threads = jobs.clamp(1, 8);
+            insert_if_unset("OMP_NUM_THREADS", jobs.to_string());
+            insert_if_unset("RAYON_NUM_THREADS", jobs.to_string());
+            insert_if_unset("UV_THREADPOOL_SIZE", uv_threads.to_string());
+            insert_if_unset("FFMPEG_THREADS", jobs.to_string());
+        }
         RunProfile::AgentWorker => {
             insert_if_unset("OMP_NUM_THREADS", "2".to_string());
             insert_if_unset("GOMEMLIMIT", format!("{mem_mib}MiB"));
@@ -1002,6 +1012,80 @@ mod tests {
         assert_eq!(
             node_override.get("UV_THREADPOOL_SIZE").map(String::as_str),
             Some("4")
+        );
+    }
+
+    #[test]
+    fn media_render_profile_metadata_and_env_injection() {
+        assert_eq!(RunProfile::MediaRender.as_str(), "media-render");
+        assert_eq!(RunProfile::MediaRender.lease_slot(), "heavy-test");
+
+        let parsed = <RunProfile as ValueEnum>::from_str("media-render", false)
+            .expect("media-render profile should parse");
+        assert_eq!(parsed.as_str(), "media-render");
+        assert!(<RunProfile as ValueEnum>::from_str("unknown-render", false).is_err());
+
+        let mem = 4 * 1024 * 1024 * 1024u64;
+        let injected = build_injected_env_with_lookup(RunProfile::MediaRender, 4, mem, |_| false);
+        assert_eq!(
+            injected.get("OMP_NUM_THREADS").map(String::as_str),
+            Some("4")
+        );
+        assert_eq!(
+            injected.get("RAYON_NUM_THREADS").map(String::as_str),
+            Some("4")
+        );
+        assert_eq!(
+            injected.get("UV_THREADPOOL_SIZE").map(String::as_str),
+            Some("4")
+        );
+        assert_eq!(
+            injected.get("FFMPEG_THREADS").map(String::as_str),
+            Some("4")
+        );
+
+        // Zero jobs clamps to 1; high job counts cap UV_THREADPOOL_SIZE at 8.
+        let min_jobs = build_injected_env_with_lookup(RunProfile::MediaRender, 0, mem, |_| false);
+        assert_eq!(
+            min_jobs.get("OMP_NUM_THREADS").map(String::as_str),
+            Some("1")
+        );
+        assert_eq!(
+            min_jobs.get("UV_THREADPOOL_SIZE").map(String::as_str),
+            Some("1")
+        );
+
+        let high_jobs = build_injected_env_with_lookup(RunProfile::MediaRender, 16, mem, |_| false);
+        assert_eq!(
+            high_jobs.get("OMP_NUM_THREADS").map(String::as_str),
+            Some("16")
+        );
+        assert_eq!(
+            high_jobs.get("RAYON_NUM_THREADS").map(String::as_str),
+            Some("16")
+        );
+        assert_eq!(
+            high_jobs.get("UV_THREADPOOL_SIZE").map(String::as_str),
+            Some("8")
+        );
+        assert_eq!(
+            high_jobs.get("FFMPEG_THREADS").map(String::as_str),
+            Some("16")
+        );
+
+        // Respect already-set user environment variables.
+        let overridden = build_injected_env_with_lookup(RunProfile::MediaRender, 6, mem, |k| {
+            matches!(k, "FFMPEG_THREADS" | "OMP_NUM_THREADS")
+        });
+        assert!(!overridden.contains_key("FFMPEG_THREADS"));
+        assert!(!overridden.contains_key("OMP_NUM_THREADS"));
+        assert_eq!(
+            overridden.get("RAYON_NUM_THREADS").map(String::as_str),
+            Some("6")
+        );
+        assert_eq!(
+            overridden.get("UV_THREADPOOL_SIZE").map(String::as_str),
+            Some("6")
         );
     }
 }

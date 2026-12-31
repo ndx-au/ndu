@@ -1,6 +1,7 @@
 # Local workstation files
 .DS_Store
 Thumbs.db
+.chat/
 
 /qa-skill-feedback-*.md
 /target/
